@@ -199,3 +199,52 @@ export const REG_CHANCE = 0.38;   // 손님이 올 때 단골일 확률
 export const LEGEND = [            // 무기의 여정 단계 (공적 수)
   { n: 0, name: '갓 태어난' }, { n: 2, name: '이름이 알려진' }, { n: 4, name: '노래가 된' }, { n: 7, name: '전설의' },
 ];
+
+/* ---------- 직접 사냥 ---------- */
+export const LOOT = {
+  hide:  { name: '짐승 가죽', icon: '🟫', price: 6 },
+  fang:  { name: '송곳니',    icon: '🦷', price: 14 },
+  slime: { name: '늪 점액',   icon: '🟢', price: 60 },
+  core:  { name: '마석',      icon: '🔮', price: 260 },
+  scale: { name: '비룡 비늘', icon: '🐉', price: 1500 },
+  shard: { name: '심연 파편', icon: '🌑', price: 6000 },
+};
+// foe: hp·atk·wind(공격 준비 초)·drops [{k(재료/보석/금속/gold), n:[a,b], p:확률}]
+export const HUNTS = [
+  { id: 'sewer', name: '골목 하수구', icon: '🕳️', stage: 0, bg: ['#5a5a4a', '#2e2a24'], desc: '쥐와 들개가 사는 곳. 맨손으로도 해볼 만하다.',
+    foes: [
+      { n: '시궁쥐', icon: '🐀', hp: 18, atk: 4, wind: 1.3, drops: [{ k: 'scrap', n: [1, 3], p: 1 }, { k: 'gold', n: [2, 6], p: 0.5 }] },
+      { n: '떠돌이 들개', icon: '🐕', hp: 32, atk: 7, wind: 1.15, drops: [{ k: 'hide', n: [1, 1], p: 0.8 }, { k: 'scrap', n: [2, 4], p: 1 }] },
+      { n: '쥐 대장', icon: '🐭', hp: 55, atk: 9, wind: 1.0, boss: true, drops: [{ k: 'gold', n: [15, 30], p: 1 }, { k: 'fang', n: [1, 1], p: 0.6 }] },
+    ] },
+  { id: 'forest', name: '뒷산 숲', icon: '🌲', stage: 1, bg: ['#5f9a5a', '#2a4a2e'], desc: '늑대와 멧돼지. 가죽과 송곳니가 나온다.',
+    foes: [
+      { n: '회색 늑대', icon: '🐺', hp: 70, atk: 12, wind: 1.05, drops: [{ k: 'hide', n: [1, 2], p: 1 }, { k: 'fang', n: [1, 1], p: 0.5 }] },
+      { n: '성난 멧돼지', icon: '🐗', hp: 110, atk: 16, wind: 1.2, drops: [{ k: 'hide', n: [2, 3], p: 1 }, { k: 'iron', n: [1, 3], p: 0.4 }] },
+      { n: '늑대 우두머리', icon: '🐺', hp: 170, atk: 20, wind: 0.9, boss: true, drops: [{ k: 'fang', n: [2, 3], p: 1 }, { k: 'ruby', n: [1, 1], p: 0.35 }, { k: 'gold', n: [60, 120], p: 1 }] },
+    ] },
+  { id: 'mine', name: '버려진 광산', icon: '⛏️', stage: 1, bg: ['#7a6a5a', '#2a2420'], desc: '고블린이 판 굴. 철과 강철 덩이가 굴러다닌다.',
+    foes: [
+      { n: '동굴 박쥐', icon: '🦇', hp: 60, atk: 11, wind: 0.85, drops: [{ k: 'iron', n: [1, 3], p: 1 }] },
+      { n: '고블린 광부', icon: '👺', hp: 120, atk: 17, wind: 1.1, drops: [{ k: 'iron', n: [2, 4], p: 1 }, { k: 'steel', n: [1, 2], p: 0.5 }] },
+      { n: '고블린 두목', icon: '👹', hp: 220, atk: 24, wind: 0.95, boss: true, drops: [{ k: 'steel', n: [3, 6], p: 1 }, { k: 'sapphire', n: [1, 1], p: 0.4 }, { k: 'gold', n: [120, 250], p: 1 }] },
+    ] },
+  { id: 'swamp', name: '안개 늪', icon: '🌫️', stage: 2, bg: ['#5a7a7a', '#1e3232'], desc: '트롤과 점액 괴물. 은과 마석이 잠겨 있다.',
+    foes: [
+      { n: '늪 점액괴물', icon: '🟢', hp: 300, atk: 30, wind: 1.2, drops: [{ k: 'slime', n: [1, 3], p: 1 }, { k: 'silver', n: [1, 2], p: 0.4 }] },
+      { n: '늪지 트롤', icon: '🧌', hp: 520, atk: 46, wind: 1.05, drops: [{ k: 'silver', n: [2, 4], p: 1 }, { k: 'core', n: [1, 1], p: 0.4 }] },
+      { n: '늪의 마녀', icon: '🧙', hp: 800, atk: 58, wind: 0.85, boss: true, drops: [{ k: 'core', n: [1, 3], p: 1 }, { k: 'emerald', n: [1, 2], p: 0.6 }, { k: 'gold', n: [2500, 5000], p: 1 }] },
+    ] },
+  { id: 'frost', name: '서리 협곡', icon: '🏔️', stage: 3, bg: ['#9ac0e0', '#2a3a5a'], desc: '와이번의 둥지. 별철이 얼음 속에 박혀 있다.',
+    foes: [
+      { n: '서리 늑대', icon: '🐺', hp: 1100, atk: 120, wind: 0.95, drops: [{ k: 'star', n: [1, 2], p: 1 }, { k: 'fang', n: [3, 6], p: 1 }] },
+      { n: '얼음 골렘', icon: '🗿', hp: 1900, atk: 150, wind: 1.3, drops: [{ k: 'star', n: [2, 4], p: 1 }, { k: 'core', n: [1, 2], p: 0.6 }] },
+      { n: '와이번', icon: '🐉', hp: 3200, atk: 210, wind: 0.85, boss: true, drops: [{ k: 'scale', n: [1, 2], p: 1 }, { k: 'dragon', n: [1, 1], p: 0.4 }, { k: 'gold', n: [60000, 120000], p: 1 }] },
+    ] },
+  { id: 'abyss', name: '심연의 문', icon: '🌀', stage: 4, bg: ['#5a3a8a', '#120820'], desc: '세상의 바닥. 심연석과 그 파편.',
+    foes: [
+      { n: '그림자 사냥개', icon: '🐕‍🦺', hp: 6000, atk: 600, wind: 0.85, drops: [{ k: 'abyss', n: [1, 2], p: 1 }] },
+      { n: '심연의 기사', icon: '🗡️', hp: 11000, atk: 800, wind: 0.95, drops: [{ k: 'abyss', n: [2, 4], p: 1 }, { k: 'shard', n: [1, 1], p: 0.5 }] },
+      { n: '고대 비룡', icon: '🐲', hp: 20000, atk: 1100, wind: 0.8, boss: true, drops: [{ k: 'shard', n: [1, 3], p: 1 }, { k: 'dragon', n: [1, 2], p: 1 }, { k: 'gold', n: [3e6, 6e6], p: 1 }] },
+    ] },
+];

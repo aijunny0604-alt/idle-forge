@@ -1,5 +1,5 @@
 /* 게임 규칙·경제 (화면과 분리된 순수 로직) */
-import { GRADES, METALS, GEMS, BLUEPRINTS, STAGES, ROLES, GIVEN, BIDDERS, BRANCH_TOWNS, PREFIX, EPITHET, OPTS, FLAVOR, NEWS, AWAKEN, FEEL, UPGRADES, BIZUP, KINDS, BP, MT, GM, QUESTS, FOES, PLACES, GEM_FX, REGULARS, TRAITS, REG_CHANCE, LEGEND } from './data.js';
+import { GRADES, METALS, GEMS, BLUEPRINTS, STAGES, ROLES, GIVEN, BIDDERS, BRANCH_TOWNS, PREFIX, EPITHET, OPTS, FLAVOR, NEWS, AWAKEN, FEEL, UPGRADES, BIZUP, KINDS, BP, MT, GM, QUESTS, FOES, PLACES, GEM_FX, REGULARS, TRAITS, REG_CHANCE, LEGEND, HUNTS, LOOT } from './data.js';
 
 export const SAVE_KEY = 'hammer-hearth-v2';
 export const now = () => Date.now();
@@ -33,7 +33,7 @@ export function fresh() {
     auction: null, branches: [], scav: null,
     chron: [], firsts: {}, uid: 1, ended: false, tut: 0,
     reviews: [], pendingRev: [], revStat: { n: 0, sum: 0 }, quests: { done: {} }, nextQuestAt: 0,
-    mastery: {}, regs: {}, ledger: [],
+    mastery: {}, regs: {}, ledger: [], loot: {}, equip: { w: null, a: null }, huntCD: 0, hunts: {},
     stats: { crafted: 0, sold: 0, earned: 0, best: null, firstSale: null, perfect: 0, start: now() },
     last: now(),
   };
@@ -43,7 +43,7 @@ export function load() {
   const f = fresh();
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (d && d.v === 2) S = { ...f, ...d, mats: { ...f.mats, ...d.mats }, gems: { ...f.gems, ...d.gems }, up: { ...f.up, ...d.up }, stats: { ...f.stats, ...d.stats }, quests: { ...f.quests, ...d.quests }, mastery: { ...d.mastery }, regs: { ...d.regs }, ledger: d.ledger || [], revStat: { ...f.revStat, ...d.revStat }, demand: { ...f.demand, ...d.demand }, matMod: { ...f.matMod, ...d.matMod } };
+    if (d && d.v === 2) S = { ...f, ...d, mats: { ...f.mats, ...d.mats }, gems: { ...f.gems, ...d.gems }, up: { ...f.up, ...d.up }, stats: { ...f.stats, ...d.stats }, quests: { ...f.quests, ...d.quests }, mastery: { ...d.mastery }, regs: { ...d.regs }, ledger: d.ledger || [], loot: { ...d.loot }, equip: { ...f.equip, ...d.equip }, hunts: { ...d.hunts }, revStat: { ...f.revStat, ...d.revStat }, demand: { ...f.demand, ...d.demand }, matMod: { ...f.matMod, ...d.matMod } };
     else S = f;
   } catch (e) { S = f; }
   S.customers = []; S.nextCustAt = now() + 4000; // 손님은 접속 때 새로 옴
@@ -121,7 +121,7 @@ export function codexStats() {
 }
 export function valueMult(it) {
   const c = codexStats();
-  return (1 + 0.01 * c.found + (c.rows[it.bp] ? 0.15 : 0) + (c.cols[it.metal] ? 0.15 : 0)) * Math.pow(1.12, S.up.route);
+  return (1 + Math.min(0.3, (it.hk || 0) * 0.01)) * (1 + 0.01 * c.found + (c.rows[it.bp] ? 0.15 : 0) + (c.cols[it.metal] ? 0.15 : 0)) * Math.pow(1.12, S.up.route);
 }
 export const itemValue = it => Math.round(it.base * valueMult(it));
 export const marketValue = it => Math.round(itemValue(it) * S.demand[BP[it.bp].kind]);
@@ -552,6 +552,61 @@ export function applyScav(loot) {
   return got;
 }
 
+/* ---------- 직접 사냥 ---------- */
+export const huntOpen = h => h.stage <= S.stage;
+export const huntCDLeft = () => Math.max(0, (S.huntCD || 0) - now());
+const itemById = id => id == null ? null : S.inv.find(x => x.id === id) || S.show.find(x => x.id === id);
+export function equipOf() {
+  let w = itemById(S.equip.w), a = itemById(S.equip.a);
+  if (w && !w.atk) w = null; if (a && !a.def) a = null;
+  return { w, a };
+}
+export function bestGear() {
+  const all = [...S.inv];
+  const w = all.filter(x => x.atk > 0).sort((a, b) => b.atk - a.atk)[0];
+  const a = all.filter(x => x.def > 0).sort((a, b) => b.def - a.def)[0];
+  return { w: w?.id ?? null, a: a?.id ?? null };
+}
+/** 리네의 전투 능력치 */
+export function huntStats() {
+  const { w, a } = equipOf();
+  const atk = (w ? w.atk : 4) * (1 + S.lv * 0.03) + 3;     // 맨손이면 망치
+  const def = a ? a.def : 0;
+  const hp = Math.round(60 + S.lv * 6 + def * 4);
+  return { atk, def, hp, w, a };
+}
+/** 적이 주는 피해 (막기 배율 반영 전) */
+export const foeHit = (foe, def) => Math.max(1, Math.round(foe.atk * 60 / (60 + def) * rnd(0.85, 1.15)));
+export function rollDrops(foe) {
+  const got = {};
+  for (const d of foe.drops) if (Math.random() < d.p) { const n = Math.round(rnd(d.n[0], d.n[1])); if (n > 0) got[d.k] = (got[d.k] || 0) + n; }
+  return got;
+}
+export const lootName = k => k === 'gold' ? '골드' : LOOT[k]?.name || MT[k]?.name || GM[k]?.name || k;
+export const lootIcon = k => k === 'gold' ? '💰' : LOOT[k]?.icon || (GM[k] ? '💎' : '⛏️');
+export function applyHunt(h, res) {
+  const got = res.loot;
+  for (const [k, n] of Object.entries(got)) {
+    if (k === 'gold') { S.gold += n; S.stats.earned += n; }
+    else if (k in S.mats) S.mats[k] += n;
+    else if (k in S.gems) S.gems[k] += n;
+    else S.loot[k] = (S.loot[k] || 0) + n;
+  }
+  const { w } = equipOf();
+  if (w && res.kills) w.hk = (w.hk || 0) + res.kills;
+  const H = S.hunts[h.id] ||= { runs: 0, kills: 0, boss: 0 };
+  H.runs++; H.kills += res.kills; if (res.boss) H.boss++;
+  gainXp(res.kills * (2 + h.stage * 3));
+  S.huntCD = now() + (res.won ? 45000 : 90000) / SPEED;
+  if (res.boss && H.boss === 1) { chron(`${h.name}의 ${res.bossName}을(를) 쓰러뜨렸다${w ? ` — 손에 든 건 직접 벼린 ${w.name}` : ''}.`); emitEv('banner', `🏹 ${h.name} 정복! ${res.bossName} 격파`); }
+  if (!S.firsts.hunt) { S.firsts.hunt = 1; chron(`처음으로 사냥에 나섰다. ${h.name}에서 ${res.kills}마리를 잡았다.`); }
+}
+export function sellLoot(k, n) {
+  const have = Math.floor(S.loot[k] || 0); n = Math.min(n, have); if (n <= 0) return 0;
+  const p = LOOT[k].price * n; S.loot[k] -= n; S.gold += p; S.stats.earned += p;
+  emitEv('money', { price: p, how: 'wholesale' }); return p;
+}
+
 /* ---------- 초당 수입 ---------- */
 function refValue() {
   let best = 0;
@@ -656,6 +711,6 @@ export function teaser() {
   if (nb) return `떠도는 소문 — "${STAGES[nb.stage].name}만 손댈 수 있다는 「${nb.name}」 도안이 있다더군."`;
   return '떠도는 소문 — "심연석 왕관을 전설 등급으로 벼린 자는 아직 없다."';
 }
-export { REGULARS, TRAITS, LEGEND, QUESTS, GRADES, METALS, GEMS, BLUEPRINTS, STAGES, KINDS, BP, MT, GM, UPGRADES, BIZUP, AWAKEN, ROLES };
+export { HUNTS, LOOT, REGULARS, TRAITS, LEGEND, QUESTS, GRADES, METALS, GEMS, BLUEPRINTS, STAGES, KINDS, BP, MT, GM, UPGRADES, BIZUP, AWAKEN, ROLES };
 /* 테스트용 */
 export const _debugSpawnReg = id => spawnRegular(REG[id]);

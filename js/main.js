@@ -5,6 +5,7 @@ import { W, initWorld, updateWorld, render, camTo, setStageLook, shake, walkTo, 
 import { FX } from './fx.js';
 import { SFX, unlockAudio, setBgm, setSfx, AUDIO } from './audio.js';
 import * as U from './ui.js';
+import { huntBattle } from './hunt.js';
 import { UI } from './ui.js';
 
 const params = new URLSearchParams(location.search);
@@ -152,6 +153,24 @@ async function forge() {
   U.openPanel('craft');
 }
 
+/* ---------- 직접 사냥 ---------- */
+async function hunt(id) {
+  const h = G.HUNTS.find(x => x.id === id);
+  if (!h || UI.busy || G.huntCDLeft() > 0 || !G.huntOpen(h)) return;
+  UI.busy = true; U.closePanel(); U.closeModal(); document.body.classList.add('busy');
+  const smith = W.smith;
+  camTo('shop'); SFX.whoosh();
+  await walkTo(smith, v3(6.5, 0, 2.6), Math.PI / 2);
+  const res = await huntBattle(h);
+  G.applyHunt(h, res);
+  smith.root.position.set(6.5, 0, 2.6);
+  camTo('home'); await walkTo(smith, SPOT.home.p, SPOT.home.r);
+  if (res.won) cheer(smith, 1); else smith.setMood('sad');
+  const parts = Object.entries(res.loot).filter(([, n]) => n > 0).map(([k, n]) => `${G.lootIcon(k)} ${G.lootName(k)} ${G.fmt(n)}`);
+  if (parts.length) U.toast(`🏹 ${h.name}에서 돌아왔어요<br><small>${parts.join(' · ')}</small>`);
+  UI.busy = false; document.body.classList.remove('busy'); G.save();
+  U.openPanel('hunt');
+}
 /* ---------- 고물 뒤지기 ---------- */
 async function scavenge() {
   if (UI.busy || !G.scavReady()) return;
@@ -242,6 +261,10 @@ document.addEventListener('click', e => {
     case 'selGem': S.sel.gem = id; U.renderPanel(); break;
     case 'forge': forge(); break;
     case 'quick': quickForge(n || 1); break;
+    case 'huntGo': hunt(id); break;
+    case 'equip': S.equip[el.dataset.k] = id ? +id : null; U.renderPanel(); break;
+    case 'equipBest': Object.assign(S.equip, G.bestGear()); U.renderPanel(); break;
+    case 'sellLoot': { const p = G.sellLoot(id, n); if (p) { SFX.coin(4); U.renderPanel(); } break; }
     case 'repair': doRepair(ctx.cid); break;
     case 'revTab': UI.revTab = id; U.renderPanel(); break;
     case 'workSet': Object.assign(S.work, { bp: S.sel.bp, metal: S.sel.metal, gem: S.sel.gem }); U.toast('🧑‍🏭 도제들에게 새 작업을 지시했어요'); U.renderPanel(); break;
