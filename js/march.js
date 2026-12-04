@@ -82,7 +82,7 @@ export function marchGame(h) {
       <div class="mCount"><span>0</span></div>
       <div class="mLoot"></div>
       <div class="mBoss"><b>${esc(bossF.n)}</b><div class="bb"><i></i></div><small>화면을 마구 눌러 망치를 던져요!</small></div>
-      <div class="hHint">← 끌어서 좌우 이동 → &nbsp;·&nbsp; <kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></div>
+      <div class="hHint">🖱️ 마우스를 좌우로 · 📱 끌어서 이동 &nbsp;·&nbsp; <kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></div>
       <div class="hChoice"></div>`;
     document.body.appendChild(box);
     const cv = box.querySelector('canvas'), cntEl = box.querySelector('.mCount'), cntN = cntEl.querySelector('span'), progI = box.querySelector('.prog i');
@@ -198,6 +198,8 @@ export function marchGame(h) {
     const ku = e => { keys[e.code] = false; };
     addEventListener('keydown', kd); addEventListener('keyup', ku);
     cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, tx }; cv.setPointerCapture(e.pointerId); if (phase === 'boss') throwHammer(); });
+    // PC: 마우스는 누르지 않고 좌우로 움직이기만 해도 따라간다
+    cv.addEventListener('pointermove', e => { if (!drag && e.pointerType === 'mouse' && phase === 'run') tx = Math.max(-ROAD + 0.9, Math.min(ROAD - 0.9, (e.clientX / innerWidth * 2 - 1) * ROAD * 1.25)); });
     cv.addEventListener('pointermove', e => { if (drag && phase === 'run') tx = Math.max(-ROAD + 0.9, Math.min(ROAD - 0.9, drag.tx + (e.clientX - drag.x) / innerWidth * ROAD * 3.2)); });
     cv.addEventListener('pointerup', () => { drag = null; });
 

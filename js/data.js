@@ -123,25 +123,54 @@ export const GM = Object.fromEntries(GEMS.map(g => [g.id, g]));
 export const QUESTS = [
   { id: 'q_teo', stage: 0, who: '견습 기사 테오', role: 'wanderer', icon: '🧒', bp: 'dagger', minMetal: 0, minGrade: 1,
     story: '"내일 처음으로 기사단 수련에 나가요! 형들이 쓰는 것처럼 날이 잘 선 단검이 있으면… 무섭지 않을 것 같아요."',
-    reward: { gold: 120, rep: 25, gems: { ruby: 1 } }, after: '테오가 수련장에서 허수아비를 단번에 베어 교관에게 칭찬받았다고 한다.' },
+    reward: { uniq: 'u_ember', gold: 120, rep: 25, gems: { ruby: 1 } }, after: '테오가 수련장에서 허수아비를 단번에 베어 교관에게 칭찬받았다고 한다.' },
   { id: 'q_dora', stage: 1, who: '국경 경비대장 도라', role: 'guard', icon: '💂‍♀️', bp: 'sword', minMetal: 1, minGrade: 1,
     story: '"고블린 무리가 밤마다 국경 마을을 넘봅니다. 병사들 검이 다 이가 나갔어요. 믿을 만한 장검 한 자루가 급합니다."',
-    reward: { gold: 900, rep: 80, bp: 'shield' }, after: '도라가 고블린 두목의 투구를 장검 한 번에 쪼갰다는 소문이 국경에 퍼졌다.' },
+    reward: { uniq: 'u_wolf', gold: 900, rep: 80, bp: 'shield' }, after: '도라가 고블린 두목의 투구를 장검 한 번에 쪼갰다는 소문이 국경에 퍼졌다.' },
   { id: 'q_barg', stage: 1, who: '늙은 농부 바르그', role: 'farmer', icon: '👴', bp: 'horseshoe', minMetal: 1, minGrade: 2,
     story: '"우리 집 늙은 말이 마지막으로 마을 경주에 나간다오. 평생 밭만 갈던 녀석이라… 한 번쯤은 이기게 해 주고 싶소."',
-    reward: { gold: 600, rep: 60, gems: { sapphire: 2 } }, after: '바르그의 늙은 말이 경주에서 2등을 했다. 마을 사람들이 울면서 박수를 쳤다.' },
+    reward: { uniq: 'u_dew', gold: 600, rep: 60, gems: { sapphire: 2 } }, after: '바르그의 늙은 말이 경주에서 2등을 했다. 마을 사람들이 울면서 박수를 쳤다.' },
   { id: 'q_serin', stage: 2, who: '은빛 기사단장 세린', role: 'knight', icon: '🛡️', bp: 'rapier', minMetal: 3, minGrade: 3,
     story: '"왕도 결투 대회에서 제국 검사와 겨룹니다. 가볍고, 빠르고, 부러지지 않는 세검이 필요해요. 기사단의 명예가 걸려 있습니다."',
-    reward: { gold: 60000, rep: 600, gems: { emerald: 3, amethyst: 2 } }, after: '세린이 결투 대회 결승에서 제국 검사의 검을 두 동강 냈다. 관중석이 뒤집어졌다.' },
+    reward: { uniq: 'u_moon', gold: 60000, rep: 600, gems: { emerald: 3, amethyst: 2 } }, after: '세린이 결투 대회 결승에서 제국 검사의 검을 두 동강 냈다. 관중석이 뒤집어졌다.' },
   { id: 'q_elba', stage: 2, who: '왕실 집사 엘바', role: 'noble', icon: '🎩', bp: 'helm', minMetal: 2, minGrade: 2,
     story: '"어린 왕자님의 첫 사냥 대회입니다. 다치시면 제 목이 날아가요. 가장 튼튼한 투구를 부탁드립니다. 값은 아끼지 않겠습니다."',
-    reward: { gold: 25000, rep: 300, bp: 'spear' }, after: '멧돼지가 왕자를 들이받았지만 투구 덕분에 혹 하나로 끝났다. 왕궁에서 감사 편지가 왔다.' },
+    reward: { uniq: 'u_oath', gold: 25000, rep: 300, bp: 'spear' }, after: '멧돼지가 왕자를 들이받았지만 투구 덕분에 혹 하나로 끝났다. 왕궁에서 감사 편지가 왔다.' },
   { id: 'q_kas', stage: 3, who: '방랑 용사 카스', role: 'adventurer', icon: '🗡️', bp: 'great', minMetal: 4, minGrade: 3,
     story: '"서리 협곡의 와이번을 잡으러 갑니다. 세 번 실패했어요. 검이 먼저 부러졌죠. 이번엔… 부러지지 않는 대검으로 가겠습니다."',
-    reward: { gold: 900000, rep: 3000, gems: { dragon: 3 } }, after: '카스가 와이번의 목을 베고 돌아왔다. 대검에는 이가 하나도 나가지 않았다.' },
+    reward: { uniq: 'u_frost', gold: 900000, rep: 3000, gems: { dragon: 3 } }, after: '카스가 와이번의 목을 베고 돌아왔다. 대검에는 이가 하나도 나가지 않았다.' },
   { id: 'q_orin', stage: 4, who: '왕자 오린', role: 'prince', icon: '👑', bp: 'crown', minMetal: 5, minGrade: 4,
     story: '"대관식이 한 달 남았습니다. 선왕의 왕관은 전쟁 때 녹아 버렸어요. 대륙이 기억할 왕관을… 당신이 만들어 주세요."',
-    reward: { gold: 80000000, rep: 50000 }, after: '대관식 날, 왕관이 햇빛을 받자 광장에 모인 십만 명이 동시에 숨을 멈췄다.' },
+    reward: { uniq: 'u_crown', gold: 80000000, rep: 50000 }, after: '대관식 날, 왕관이 햇빛을 받자 광장에 모인 십만 명이 동시에 숨을 멈췄다.' },
+];
+
+/* 유니크 소재: 특별 의뢰·현상 의뢰 보물상자·두목에게서만 나온다.
+   제작 때 하나 넣으면 등급 하한 보장 + 고유 이름·옵션 + 값/능력치 상승 */
+export const UNIQUES = [
+  { id: 'u_ember', name: '꺼지지 않는 불씨', icon: '🔥', col: '#ff7a3c', stage: 0, minG: 1, mult: 1.6, pre: '불씨 깃든', opt: '꺼지지 않는 열기', desc: '골목 화로에서 처음 피어난 불. 쇠가 식지 않는다.' },
+  { id: 'u_wolf', name: '우두머리의 송곳니', icon: '🦷', col: '#e8e0d0', stage: 1, minG: 2, mult: 1.8, pre: '이리 이빨', opt: '무리 사냥 +15%', desc: '숲의 왕이 남긴 송곳니. 날 끝에 박으면 물러서지 않는다.' },
+  { id: 'u_dew', name: '새벽 들판의 이슬', icon: '💧', col: '#7ad0ff', stage: 1, minG: 2, mult: 1.8, pre: '이슬 맺힌', opt: '지치지 않는 기운', desc: '늙은 말이 달린 들판에서 받은 이슬. 쇠가 가벼워진다.' },
+  { id: 'u_heart', name: '고블린 왕의 심장석', icon: '💠', col: '#5fe0b0', stage: 1, minG: 2, mult: 2, pre: '심장석 박힌', opt: '광맥 감지', desc: '고블린 두목이 품던 돌. 아직 뛰고 있다.' },
+  { id: 'u_oath', name: '왕실의 맹세 봉랍', icon: '📜', col: '#e0304a', stage: 2, minG: 3, mult: 2.2, pre: '맹세의', opt: '왕실 가호', desc: '왕실 집사가 찍어 준 봉랍. 이것이 박힌 물건은 왕궁이 보증한다.' },
+  { id: 'u_moon', name: '결투장의 달빛', icon: '🌙', col: '#c8d8ff', stage: 2, minG: 3, mult: 2.4, pre: '달빛 서린', opt: '결투 선공 +20%', desc: '결승전 밤에 칼날에 맺힌 달빛을 떠 왔다.' },
+  { id: 'u_tear', name: '늪 마녀의 눈물', icon: '🫧', col: '#9a7aff', stage: 2, minG: 3, mult: 2.4, pre: '마녀의', opt: '저주 반사', desc: '마녀가 쓰러지며 흘린 단 한 방울.' },
+  { id: 'u_frost', name: '와이번의 서리심장', icon: '❄️', col: '#9ae0ff', stage: 3, minG: 3, mult: 3, pre: '서리심장', opt: '얼어붙는 일격 +25%', desc: '와이번의 가슴에서 꺼낸 얼음. 녹지 않는다.' },
+  { id: 'u_void', name: '심연의 속삭임', icon: '🌀', col: '#b06bff', stage: 4, minG: 4, mult: 3.5, pre: '속삭이는', opt: '심연 관통', desc: '균열 밑바닥에서 누군가 건넨 무언가.' },
+  { id: 'u_crown', name: '선왕의 금박', icon: '👑', col: '#ffd24a', stage: 4, minG: 4, mult: 4, pre: '선왕의', opt: '대륙의 경외', desc: '녹아 버린 옛 왕관에서 긁어낸 마지막 금박.' },
+];
+export const UQ = Object.fromEntries(UNIQUES.map(u => [u.id, u]));
+/** 두목 → 유니크 드롭 (확률) */
+export const BOSS_UNIQ = { forest: ['u_wolf', 0.25], mine: ['u_heart', 0.25], swamp: ['u_tear', 0.2], frost: ['u_frost', 0.2] };
+
+/* 현상 의뢰 (매일 3개 · 다 끝내면 보물상자) */
+export const BOUNTY_T = [
+  { t: 'sell', name: '물건 {n}점 팔기', icon: '💰', n: [5, 12] },
+  { t: 'craft', name: '{g} 이상 {n}점 만들기', icon: '🔨', n: [1, 3], g: true },
+  { t: 'boss', name: '토벌 행군 두목 {n}번 쓰러뜨리기', icon: '🏹', n: [1, 2], st: 0 },
+  { t: 'rocks', name: '광산에서 바위 {n}개 깨기', icon: '⛏️', n: [10, 25], st: 1 },
+  { t: 'fold', name: '접쇠 단련 {n}겹 이상 만들기', icon: '✨', n: [32, 128], pow2: true, st: 1 },
+  { t: 'spin', name: '모루 룰렛 {n}번 돌리기', icon: '🎡', n: [1, 3] },
+  { t: 'scav', name: '고물 더미 {n}번 뒤지기', icon: '🥫', n: [2, 4], max: 0 },
 ];
 
 /* ---------- 전투 후기 재료 ---------- */

@@ -24,6 +24,8 @@ W.apprentices.forEach(p => p.working = S.work.on);
 /* ---------- 게임 이벤트 → 연출 ---------- */
 G.on('toast', t => U.toast(t));
 G.on('banner', t => { U.banner(t); SFX.fanfare(); });
+G.on('uniq', ({ u, first }) => { SFX.reveal(4); U.uniqCard(u, first); });
+G.on('bounty', () => { if (UI.panel === 'hunt' && UI.advTab === 'bounty') U.renderPanel(); });
 G.on('levelup', lv => { U.toast(`🔨 숙련도 <b>Lv.${lv}</b>! 판정이 조금 더 너그러워졌어요`); const s = toScreen(W.smith.root.position.clone().setY(2)); U.floatText(s.x, s.y, `Lv.${lv}!`, 'lvup'); });
 const GREET = ['안녕하세요~', '실례합니다!', '여기 대장간 맞죠?', '구경 좀 할게요!', '소문 듣고 왔어요!'];
 G.on('custIn', c => {
@@ -301,6 +303,9 @@ document.addEventListener('click', e => {
     case 'quick': quickForge(n || 1); break;
     case 'huntGo': hunt(id); break;
     case 'mineGo': mine(id); break;
+    case 'selUniq': S.sel.uniq = id || null; SFX.click(); U.renderPanel(); break;
+    case 'claimB': { const b = G.claimBounty(+id); if (b) { SFX.coin(5); U.toast(`📜 ${b.name}<br><small>💰 ${G.fmt(b.gold)} · 🎟️ 티켓 +1</small>`); G.save(); U.renderPanel(); } break; }
+    case 'openChest': { const r = G.openChest(); if (r) { SFX.fanfare(); U.toast(`🎁 보물상자! 🎟️ +${r.extra.tix} · 💰 ${G.fmt(r.extra.gold)}`); G.save(); U.renderPanel(); } break; }
     case 'special': S.special = !S.special; SFX.click(); U.renderPanel(); break;
     case 'spin': if (!isSpinning() && G.canSpin(id)) { U.renderPanel(); spinWheel(id, r => { U.toast(`🎡 ${r.slot.icon} <b>${r.slot.name}</b>${r.slot.big ? ' — 대박!' : ''}`); if (r.slot.big) U.floatText(innerWidth / 2, innerHeight / 2, r.slot.name + '!', 'perfect'); G.save(); U.renderPanel(); }); } break;
     case 'advTab': UI.advTab = id; U.renderPanel(); break;

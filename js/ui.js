@@ -170,6 +170,8 @@ function pCraft() {
     return `<button class="chip metal ${sel.metal === m.id ? 'on' : ''}" data-act="selMetal" data-id="${m.id}" ${open ? '' : 'disabled'}><i class="sw" style="background:linear-gradient(135deg,${m.c[0]},${m.c[1]} 55%,${m.c[2]})"></i><span>${open ? m.name : '???'}</span><small>${open ? `${ped ? '🎒 ' : ''}보유 ${fmt(S.mats[m.id])}` : STAGES[m.stage].name}</small></button>`;
   }).join('')}</div>`;
   h += `<div class="sec">보석 <small>(선택)</small></div><div class="chips">${GEMS.filter(g => G.gemUse(g.id)).map(g => `<button class="chip gem ${sel.gem === g.id ? 'on' : ''}" data-act="selGem" data-id="${g.id}">${g.id === 'none' ? '<i class="sw none"></i>' : `<i class="sw gemsw" style="--a:${g.c[0]};--b:${g.c[1]};--c:${g.c[2]}"></i>`}<span>${g.name}</span>${g.id !== 'none' ? `<small>${g.opt}${g.b ? ' · 등급↑' : ''}</small>` : ''}</button>`).join('')}</div>`;
+  const myU = G.UNIQUES.filter(u => S.uniq[u.id] > 0);
+  if (myU.length) h += `<div class="sec">유니크 소재 <small>(선택) 넣으면 등급 보장 + 고유 이름·옵션</small></div><div class="chips">${[{ id: null }, ...myU].map(u => u.id ? `<button class="chip uq ${sel.uniq === u.id ? 'on' : ''}" data-act="selUniq" data-id="${u.id}" style="--uc:${u.col}"><span class="big uqi">${u.icon}</span><span>${u.name.length > 7 ? u.name.slice(0, 7) + '…' : u.name}</span><small>${GRADES[u.minG].name}↑ · ×${S.uniq[u.id]}</small></button>` : `<button class="chip ${!sel.uniq ? 'on' : ''}" data-act="selUniq" data-id=""><i class="sw none"></i><span>안 넣기</span></button>`).join('')}</div>`;
   const cost = G.craftCost(sel), bp = BP[sel.bp];
   const lo = G.baseValue(sel, 0, 0.3), hi = G.baseValue(sel, 2, 1), top = G.baseValue(sel, 5, 1);
   const pr = G.gradeProbs(1, sel.gem, true), pn = G.gradeProbs(0.5, sel.gem, true);
@@ -199,8 +201,22 @@ function pCraft() {
 }
 
 function pHunt() {
-  const tabs = `<div class="tabs">${[['hunt', '🏹 사냥'], ['mine', '⛏️ 광산']].map(([k, n]) => `<button class="tab ${UI.advTab === k ? 'on' : ''}" data-act="advTab" data-id="${k}">${n}</button>`).join('')}</div>`;
-  return tabs + (UI.advTab === 'mine' ? pMine() : pHuntList());
+  const bReady = S.bounty && (S.bounty.list.some(b => b.done && !b.got) || G.chestReady());
+  const tabs = `<div class="tabs">${[['hunt', '🏹 사냥'], ['mine', '⛏️ 광산'], ['bounty', '📜 현상 의뢰' + (bReady ? ' •' : '')]].map(([k, n]) => `<button class="tab ${UI.advTab === k ? 'on' : ''}" data-act="advTab" data-id="${k}">${n}</button>`).join('')}</div>`;
+  return tabs + (UI.advTab === 'mine' ? pMine() : UI.advTab === 'bounty' ? pBounty() : pHuntList());
+}
+function pBounty() {
+  G.tickBounty();
+  const B = S.bounty;
+  let h = `<p class="hint">매일 새 의뢰 3개. 다 끝내면 <b>보물상자</b>에서 <b>유니크 소재</b>가 반드시 나와요. 특별 의뢰(손님 의뢰)를 끝내도 유니크 소재를 받습니다.</p>`;
+  h += B.list.map((b, i) => `<div class="row bnt ${b.done ? 'done' : ''} ${b.got ? 'got' : ''}"><span class="hIco">${b.icon}</span><div class="grow"><b>${b.name}</b><div class="bar"><i style="width:${Math.min(100, b.prog / b.n * 100)}%"></i></div><small>${b.t === 'fold' ? `최고 ${b.prog}겹` : `${fmt(b.prog)} / ${fmt(b.n)}`} · 보상 💰${fmt(b.gold)} 🎟️1</small></div>
+    ${b.got ? '<span class="ok">✔</span>' : `<button class="btn sm ${b.done ? 'primary' : ''}" data-act="claimB" data-id="${i}" ${b.done ? '' : 'disabled'}>받기</button>`}</div>`).join('');
+  const ready = G.chestReady(), opened = B.chest;
+  h += `<button class="chest ${ready ? 'ready' : ''} ${opened ? 'open' : ''}" data-act="openChest" ${ready ? '' : 'disabled'}><span class="cIco">${opened ? '📭' : '🎁'}</span><div><b>${opened ? '오늘 보물상자는 열었어요' : ready ? '보물상자 열기!' : '보물상자'}</b><small>${opened ? '내일 새 의뢰가 와요' : `의뢰 ${B.list.filter(b => b.got).length}/3 · 유니크 소재 확정 + 티켓 2장`}</small></div></button>`;
+  const own = G.UNIQUES.filter(u => S.firsts['u_' + u.id]).length;
+  h += `<div class="sec">유니크 소재 도감 <small>${own}/${G.UNIQUES.length}</small></div><div class="uqGrid">${G.UNIQUES.map(u => { const seen = S.firsts['u_' + u.id]; return `<div class="uqCard ${seen ? '' : 'lock'}" style="--uc:${u.col}" title="${seen ? u.desc : ''}"><span>${seen ? u.icon : '❔'}</span><b>${seen ? u.name : '???'}</b><small>${seen ? `보유 ${S.uniq[u.id] || 0} · ${GRADES[u.minG].name}↑ 보장` : STAGES[u.stage].name}</small></div>`; }).join('')}</div>`;
+  UI.live = null;
+  return h;
 }
 function pMine() {
   const cd = G.mineCDLeft();
@@ -655,4 +671,23 @@ export function offlineCard(r) {
     ${r.best.length ? `<div class="sec">도제의 수작</div><div class="grid">${r.best.map(it => `<div class="item g${it.g}" style="--gc:${GRADES[it.g].color}">${icon(it, 80)}<span class="nm">${esc(it.name)}</span></div>`).join('')}</div>` : ''}
     ${!r.n && !r.gold ? '<p class="hint">도제를 고용하면 자리를 비운 동안에도 물건을 만듭니다.</p>' : ''}
     <p class="fl">${G.teaser()}</p><div class="acts"><button class="btn primary" data-act="close">다시 망치를 든다</button></div>`, '#8a7ad8');
+}
+
+/* 유니크 소재 획득 연출 (게임 흐름을 막지 않는 덮개) */
+export function uniqCard(u, first) {
+  const d = document.createElement('div'); d.className = 'uqPop';
+  d.innerHTML = `<div class="uqIn" style="--uc:${u.col}"><div class="rays"></div><small>${first ? '✦ 처음 보는 유니크 소재 ✦' : '유니크 소재 획득'}</small><img class="uqBig" src="${emojiPng(u.icon)}" alt=""><b>${esc(u.name)}</b><p>${esc(u.desc)}</p><em>제작 때 넣으면 ${GRADES[u.minG].name} 이상 보장 · 「${esc(u.pre)} …」 · ${esc(u.opt)}</em><button class="btn primary">좋아!</button></div>`;
+  document.body.appendChild(d);
+  const close = () => { d.classList.add('out'); setTimeout(() => d.remove(), 300); };
+  d.querySelector('button').onclick = () => { SFX.click(); close(); };
+  setTimeout(close, 7000);
+}
+
+const EMO = new Map();
+/** 큰 이모지는 애니메이션 중 사라지는 문제가 있어 캔버스 그림으로 */
+function emojiPng(ch) {
+  if (EMO.has(ch)) return EMO.get(ch);
+  const c = document.createElement('canvas'); c.width = c.height = 160; const g = c.getContext('2d');
+  g.font = '120px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 80, 88);
+  const u = c.toDataURL(); EMO.set(ch, u); return u;
 }

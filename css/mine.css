@@ -136,3 +136,37 @@
 .wLegend i{width:10px;height:10px;border-radius:3px;background:var(--c);flex:none}
 .wLegend em{margin-left:auto;font-style:normal;color:#a89a88}
 .wLegend .big{box-shadow:0 0 0 2px #ffb020;font-weight:bold}
+
+/* ---------- 유니크 소재 · 현상 의뢰 ---------- */
+.chip.uq{box-shadow:0 0 0 2px var(--uc),0 0 12px color-mix(in srgb,var(--uc) 50%,transparent)}
+.chip.uq .uqi{filter:drop-shadow(0 0 6px var(--uc))}
+.row.bnt .bar{height:9px;margin:4px 0 2px}
+.row.bnt .bar i{background:linear-gradient(90deg,#ffc93c,#ff8a3c)}
+.row.bnt.done{box-shadow:0 0 0 2px #ffb648}
+.row.bnt.got{opacity:.6}
+.row.bnt .ok{font-size:22px;color:#2faa6a;padding:0 8px}
+.chest{display:flex;gap:12px;align-items:center;width:100%;margin:10px 0;border:0;border-radius:18px;padding:12px 14px;font:inherit;color:inherit;text-align:left;background:#f3e8da;cursor:pointer}
+.chest .cIco{font-size:40px}
+.chest b{font-family:'Jua';font-size:18px;display:block}
+.chest.ready{background:linear-gradient(135deg,#fff0b8,#ffd0e8);box-shadow:0 0 0 3px #ffb020,0 0 24px rgba(255,176,32,.6);animation:chestWiggle 1s ease-in-out infinite}
+.chest.ready .cIco{animation:pop .6s var(--spring) infinite alternate}
+.chest:disabled{cursor:default}
+@keyframes chestWiggle{0%,100%{transform:rotate(0)}10%{transform:rotate(-2deg)}20%{transform:rotate(2deg)}30%{transform:rotate(0)}}
+.uqGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.uqCard{background:#fff;border-radius:14px;padding:8px;text-align:center;box-shadow:0 0 0 2px var(--uc);display:flex;flex-direction:column;gap:2px}
+.uqCard span{font-size:30px;filter:drop-shadow(0 0 8px var(--uc))}
+.uqCard b{font-family:'Jua';font-size:13px}
+.uqCard small{font-size:11px;opacity:.75}
+.uqCard.lock{box-shadow:0 0 0 2px #e0d4c4;opacity:.6}
+.uqCard.lock span{filter:grayscale(1)}
+.uqPop{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:rgba(20,10,30,.55);animation:huntIn .3s ease}
+.uqPop.out{animation:fadeOut .3s ease forwards}
+.uqIn{position:relative;overflow:hidden;width:min(380px,88vw);background:var(--paper);border-radius:24px;padding:22px 20px;text-align:center;box-shadow:0 0 0 4px var(--uc),0 0 60px var(--uc);animation:pop .5s var(--spring) both;display:flex;flex-direction:column;gap:6px;align-items:center}
+.uqIn .rays{position:absolute;inset:-50%;background:repeating-conic-gradient(from 0deg,color-mix(in srgb,var(--uc) 22%,transparent) 0 10deg,transparent 10deg 20deg);animation:spinR 8s linear infinite;pointer-events:none}
+@keyframes spinR{to{transform:rotate(360deg)}}
+.uqIn>*{position:relative}
+.uqIn small{font-family:'Jua';color:#c07a00}
+.uqBig{width:96px;height:96px;filter:drop-shadow(0 0 18px var(--uc));animation:pop .7s var(--spring) both}
+.uqIn b{font-family:'Jua';font-size:24px}
+.uqIn p{margin:0;font-size:13px}
+.uqIn em{font-style:normal;font-size:12px;color:#8a6a4a}

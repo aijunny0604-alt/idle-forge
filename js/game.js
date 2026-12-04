@@ -1,5 +1,5 @@
 /* 게임 규칙·경제 (화면과 분리된 순수 로직) */
-import { GRADES, METALS, GEMS, BLUEPRINTS, STAGES, ROLES, GIVEN, BIDDERS, BRANCH_TOWNS, PREFIX, EPITHET, OPTS, FLAVOR, NEWS, AWAKEN, FEEL, UPGRADES, BIZUP, KINDS, BP, MT, GM, QUESTS, FOES, PLACES, GEM_FX, REGULARS, TRAITS, REG_CHANCE, LEGEND, HUNTS, LOOT, VEINS } from './data.js';
+import { GRADES, METALS, GEMS, BLUEPRINTS, STAGES, ROLES, GIVEN, BIDDERS, BRANCH_TOWNS, PREFIX, EPITHET, OPTS, FLAVOR, NEWS, AWAKEN, FEEL, UPGRADES, BIZUP, KINDS, BP, MT, GM, QUESTS, FOES, PLACES, GEM_FX, REGULARS, TRAITS, REG_CHANCE, LEGEND, HUNTS, LOOT, VEINS, UNIQUES, UQ, BOSS_UNIQ, BOUNTY_T } from './data.js';
 
 export const SAVE_KEY = 'hammer-hearth-v2';
 export const now = () => Date.now();
@@ -33,7 +33,7 @@ export function fresh() {
     auction: null, branches: [], scav: null,
     chron: [], firsts: {}, uid: 1, ended: false, tut: 0,
     reviews: [], pendingRev: [], revStat: { n: 0, sum: 0 }, quests: { done: {} }, nextQuestAt: 0,
-    mastery: {}, regs: {}, ledger: [], loot: {}, equip: { w: null, a: null }, huntCD: 0, hunts: {}, mines: {}, tix: 1, goldHam: 0, special: false, roul: { free: 0, n: 0, pity: 0 }, fold: { best: 0, runs: 0 }, shop: null, lot: null, lotNext: 0,
+    mastery: {}, regs: {}, ledger: [], loot: {}, equip: { w: null, a: null }, huntCD: 0, hunts: {}, mines: {}, tix: 1, goldHam: 0, uniq: {}, bounty: null, special: false, roul: { free: 0, n: 0, pity: 0 }, fold: { best: 0, runs: 0 }, shop: null, lot: null, lotNext: 0,
     stats: { crafted: 0, sold: 0, earned: 0, best: null, firstSale: null, perfect: 0, start: now() },
     last: now(),
   };
@@ -43,7 +43,7 @@ export function load() {
   const f = fresh();
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (d && d.v === 2) S = { ...f, ...d, mats: { ...f.mats, ...d.mats }, gems: { ...f.gems, ...d.gems }, up: { ...f.up, ...d.up }, stats: { ...f.stats, ...d.stats }, quests: { ...f.quests, ...d.quests }, mastery: { ...d.mastery }, regs: { ...d.regs }, ledger: d.ledger || [], loot: { ...d.loot }, equip: { ...f.equip, ...d.equip }, hunts: { ...d.hunts }, mines: { ...d.mines }, roul: { ...f.roul, ...d.roul }, fold: { ...f.fold, ...d.fold }, revStat: { ...f.revStat, ...d.revStat }, demand: { ...f.demand, ...d.demand }, matMod: { ...f.matMod, ...d.matMod } };
+    if (d && d.v === 2) S = { ...f, ...d, mats: { ...f.mats, ...d.mats }, gems: { ...f.gems, ...d.gems }, up: { ...f.up, ...d.up }, stats: { ...f.stats, ...d.stats }, quests: { ...f.quests, ...d.quests }, mastery: { ...d.mastery }, regs: { ...d.regs }, ledger: d.ledger || [], loot: { ...d.loot }, equip: { ...f.equip, ...d.equip }, hunts: { ...d.hunts }, mines: { ...d.mines }, roul: { ...f.roul, ...d.roul }, uniq: { ...d.uniq }, fold: { ...f.fold, ...d.fold }, revStat: { ...f.revStat, ...d.revStat }, demand: { ...f.demand, ...d.demand }, matMod: { ...f.matMod, ...d.matMod } };
     else S = f;
   } catch (e) { S = f; }
   S.customers = []; S.nextCustAt = now() + 4000; // 손님은 접속 때 새로 옴
@@ -85,6 +85,7 @@ export function craftCost(sel) {
 }
 export function canCraft(sel) {
   if (!S.bps[sel.bp] || !bpOpen(sel.bp) || !metalUse(sel.metal) || !gemUse(sel.gem)) return false;
+  if (sel.uniq && !(S.uniq[sel.uniq] > 0)) return false;
   const c = craftCost(sel);
   if ((!metalOpen(sel.metal) && c.lackMetal) || (!gemOpen(sel.gem) && c.lackGem)) return false;   // 행상 물건은 산 만큼만
   return c.gold <= S.gold;
@@ -94,6 +95,7 @@ function payCraft(sel) {
   S.gold -= c.gold;
   S.mats[sel.metal] = Math.max(0, S.mats[sel.metal] + c.lackMetal - BP[sel.bp].qty);
   if (sel.gem !== 'none') S.gems[sel.gem] = Math.max(0, S.gems[sel.gem] + c.lackGem - 1);
+  if (sel.uniq) { S.uniq[sel.uniq]--; if (S.uniq[sel.uniq] <= 0) { delete S.uniq[sel.uniq]; S.sel.uniq = null; } }
   return true;
 }
 export function baseValue(sel, g = 0, q = 0.5) {
@@ -137,11 +139,13 @@ function makeItem(sel, g, q) {
   if (gm.opt) opts.push(`${gm.opt} +${Math.round(rnd(5, 10 + g * 6))}%`);
   const pool = [...OPTS];
   for (let i = 0; i < [0, 1, 1, 2, 3, 4][g]; i++) opts.push(`${pool.splice(Math.floor(Math.random() * pool.length), 1)[0]} +${Math.round(rnd(2, 5 + g * 6))}%`);
-  const k = (1 + m.tier * 0.9) * Math.pow(GRADES[g].mult, 0.5) * (0.8 + 0.4 * q);
+  let k = (1 + m.tier * 0.9) * Math.pow(GRADES[g].mult, 0.5) * (0.8 + 0.4 * q);
+  const u = sel.uniq && UQ[sel.uniq];
+  if (u) { name = `${u.pre} ${name} ✦`; opts.unshift(`${u.icon} ${u.opt}`); k *= 1 + (u.mult - 1) * 0.25; }
   return {
     id: S.uid++, bp: sel.bp, metal: sel.metal, gem: sel.gem, g, q: +q.toFixed(2), name, opts,
     atk: Math.round(bp.atk * k), def: Math.round(bp.def * k),
-    base: Math.round(baseValue(sel, g, q)), flavor: pick(FLAVOR[g]), made: now(), ench: null,
+    base: Math.round(baseValue(sel, g, q) * (u ? u.mult : 1)), flavor: u ? u.desc : pick(FLAVOR[g]), made: now(), ench: null, uniq: u ? u.id : undefined,
   };
 }
 function gainXp(x) {
@@ -176,8 +180,9 @@ function recordItem(it, manual) {
 /* ---------- 직접 단조 ---------- */
 export function startForge(sel) {
   if (!canCraft(sel)) return null;
+  const copy = { ...sel };          // 유니크를 다 쓰면 S.sel.uniq가 비워지므로 먼저 복사
   payCraft(sel);
-  return { sel: { ...sel } };
+  return { sel: copy };
 }
 /* ---------- 숙련 (반복 해소) ---------- */
 export const MASTER_N = 3;
@@ -196,12 +201,16 @@ export function finishForge(job, q, quick = false, sp = 0) {
   const items = [];
   for (let i = 0; i < n; i++) {
     let g = rollGrade(Math.min(1.4, q + sp), job.sel.gem, true);
+    const uq = job.sel.uniq && UQ[job.sel.uniq];
+    if (uq && g < uq.minG) g = uq.minG;
     if (!quick && i === 0 && S.goldHam > 0 && g < 5) { S.goldHam--; g++; emitEv('toast', '🔨✨ 황금 망치! 등급이 한 단계 올랐습니다'); }
     const it = makeItem(job.sel, g, Math.min(1.25, q + sp));
     it.isNew = recordItem(it, true);
     gainXp(Math.ceil(Math.sqrt(it.base)) * (1 + q) * (quick ? 0.6 : 1));
     it.quick = quick;
     S.inv.push(it); items.push(it);
+    bountyProg('craft', it.g);
+    if (uq) chron(`${uq.icon} ${uq.name}을(를) 녹여 넣었다 — 「${it.name}」.`);
   }
   if (q >= 0.95 && !quick) S.stats.perfect++;
   if (n === 2) emitEv('toast', '🌅 새벽 단조! 한 번에 두 점이 나왔습니다');
@@ -212,6 +221,7 @@ export function finishForge(job, q, quick = false, sp = 0) {
 export function removeItem(id) { S.inv = S.inv.filter(x => x.id !== id); S.show = S.show.filter(x => x.id !== id); }
 function gotMoney(price, it, how) {
   S.gold += price; S.stats.earned += price; S.stats.sold++;
+  bountyProg('sell', 1);
   if (S.stats.sold % 8 === 0) { S.tix = (S.tix || 0) + 1; emitEv('toast', '🎟️ 판매 8건마다 — 룰렛 티켓 +1'); }
   if (!S.stats.firstSale) { S.stats.firstSale = { name: it.name, price, g: it.g }; chron(`첫 판매. ${josa(it.name, '을', '를')} ${fmt(price)}골드에 팔았다. 오늘은 빵을 먹는다.`); }
   if (!S.stats.best || price > S.stats.best.price) {
@@ -439,6 +449,7 @@ export function fulfillQuest(cid, itemId) {
   const R = q.reward;
   S.rep += R.rep || 0;
   if (R.gems) for (const [k, n] of Object.entries(R.gems)) S.gems[k] += n;
+  if (R.uniq) giveUniq(R.uniq, `${q.who}의 의뢰`);
   if (R.bp && !S.bps[R.bp]) { S.bps[R.bp] = true; chron(`${q.who}에게서 「${BP[R.bp].name}」 도안을 선물받았다.`); }
   S.quests.done[q.id] = true;
   chron(`<b>특별 의뢰 완료</b> — ${q.who}에게 ${it.name}을(를) 건넸다.`);
@@ -543,6 +554,7 @@ export function scavRoll(kind) {
   return {};
 }
 export function applyScav(loot) {
+  bountyProg('scav', 1);
   const got = {};
   for (const l of loot) for (const [k, n] of Object.entries(l)) got[k] = (got[k] || 0) + n;
   for (const [k, n] of Object.entries(got)) {
@@ -602,7 +614,7 @@ export function applyHunt(h, res) {
   H.runs++; H.kills += res.kills; if (res.boss) H.boss++;
   gainXp(res.kills * (2 + h.stage * 3));
   S.huntCD = now() + (res.won ? 45000 : 90000) / SPEED;
-  if (res.boss) S.tix = (S.tix || 0) + 1;
+  if (res.boss) { S.tix = (S.tix || 0) + 1; bountyProg('boss', 1); const bu = BOSS_UNIQ[h.id]; if (bu && Math.random() < bu[1]) { giveUniq(bu[0], res.bossName); res.uniq = bu[0]; } }
   if (res.boss && H.boss === 1) { chron(`${h.name}의 ${res.bossName}을(를) 쓰러뜨렸다${w ? ` — 손에 든 건 직접 벼린 ${w.name}` : ''}.`); emitEv('banner', `🏹 ${h.name} 정복! ${res.bossName} 격파`); }
   if (!S.firsts.hunt) { S.firsts.hunt = 1; chron(`처음으로 사냥에 나섰다. ${h.name}에서 ${res.kills}마리를 잡았다.`); }
 }
@@ -642,6 +654,7 @@ export function applyMine(v, res) {
   S.mineCD = now() + 45000 / SPEED;
   const M = S.mines[v.id] ||= { runs: 0, best: 0, rocks: 0 };
   const newBest = res.depth > M.best;
+  bountyProg('rocks', res.rocks);
   M.runs++; M.rocks += res.rocks; M.best = Math.max(M.best, res.depth);
   gainXp(res.rocks * (1 + v.stage));
   if (!S.firsts.mine) { S.firsts.mine = 1; chron(`처음으로 곡괭이를 들었다. ${v.name}에서 바위 ${res.rocks}개를 깼다.`); }
@@ -825,7 +838,7 @@ export function step(dt) {
     const iv = workInterval();
     if (S.workT >= iv) { S.workT -= iv; apprenticeCraft(false); }
   } else S.workT = 0;
-  tickAuction(); tickReviews(); tickQuests(); tickShop(); tickLot();
+  tickAuction(); tickReviews(); tickQuests(); tickShop(); tickBounty(); tickLot();
 }
 export function offline() {
   const el = Math.min((now() - (S.last || now())) / 1000, 8 * 3600);
@@ -857,6 +870,7 @@ export const _debugSpawnReg = id => spawnRegular(REG[id]);
 /** 최고 겹 수 → 품질 보너스 */
 export const foldBonus = best => best >= 1024 ? 0.6 : best >= 512 ? 0.45 : best >= 256 ? 0.34 : best >= 128 ? 0.25 : best >= 64 ? 0.17 : best >= 32 ? 0.1 : best >= 16 ? 0.05 : 0;
 export function recordFold(best) {
+  bountyProg('fold', best);
   const F = S.fold; F.runs++; const rec = best > F.best; if (rec) F.best = best;
   if (best >= 128 && !S.firsts.fold128) { S.firsts.fold128 = 1; chron(`쇠를 ${best}겹까지 접었다. 결이 물결처럼 살아났다.`); }
   return rec;
@@ -886,7 +900,7 @@ export function spin(how) {
   if (!canSpin(how)) return null;
   if (how === 'free') S.roul.free = S.shop?.day || 1; else if (how === 'tix') S.tix--; else S.gold -= ROUL_COST();
   const slots = roulSlots(); let i;
-  S.roul.n++; S.roul.pity++;
+  S.roul.n++; S.roul.pity++; bountyProg('spin', 1);
   if (S.roul.pity >= 10) i = Math.random() < 0.25 ? 7 : 6;
   else { let r = Math.random() * slots.reduce((a, x) => a + x.w, 0); for (i = 0; i < slots.length - 1; i++) { if (r < slots[i].w) break; r -= slots[i].w; } }
   const sl = slots[i];
@@ -896,4 +910,56 @@ export function spin(how) {
   if (sl.ham) S.goldHam = (S.goldHam || 0) + sl.ham;
   if (sl.id === 'jack') chron(`모루 룰렛 대박! ${sl.name} 골드가 쏟아졌다.`);
   return { i, slot: sl, n: slots.length };
+}
+
+/* ---------- 유니크 소재 ---------- */
+export { UNIQUES, UQ };
+export function giveUniq(id, from) {
+  const u = UQ[id]; if (!u) return;
+  const first = !S.uniq[id] && !(S.firsts['u_' + id]);
+  S.uniq[id] = (S.uniq[id] || 0) + 1; S.firsts['u_' + id] = 1;
+  chron(`${u.icon} <b>유니크 소재 「${u.name}」</b>을(를) 얻었다${from ? ` — ${from}` : ''}.`);
+  emitEv('uniq', { u, first });
+}
+
+/* ---------- 현상 의뢰 (일일) ---------- */
+const bDay = () => S.shop?.day || 1;
+export function newBounty() {
+  const pool = BOUNTY_T.filter(b => (b.st ?? 0) <= S.stage && (b.max ?? 9) >= S.stage).sort(() => Math.random() - 0.5).slice(0, 3);
+  const g = [1, 1, 2, 2, 3][S.stage];
+  S.bounty = { day: bDay(), chest: false, list: pool.map(b => {
+    let n = Math.round(rnd(b.n[0], b.n[1]));
+    if (b.pow2) n = Math.pow(2, Math.round(Math.log2(n)));
+    const name = b.name.replace('{n}', n).replace('{g}', GRADES[g].name);
+    return { t: b.t, icon: b.icon, name, n, g, prog: 0, done: false, got: false, gold: Math.round([30, 300, 3000, 30000, 300000][S.stage] * rnd(0.8, 1.3)) };
+  }) };
+}
+export function tickBounty() { if (!S.bounty || S.bounty.day !== bDay()) newBounty(); }
+export function bountyProg(t, v) {
+  if (!S.bounty) return;
+  for (const b of S.bounty.list) {
+    if (b.t !== t || b.done) continue;
+    if (t === 'fold') { b.prog = Math.max(b.prog, v); if (v >= b.n) b.done = true; }
+    else if (t === 'craft') { if (v >= b.g) b.prog++; }
+    else b.prog += v;
+    if (!b.done && b.prog >= b.n) b.done = true;
+    if (b.done) { b.prog = b.n; emitEv('toast', `📜 현상 의뢰 완료! ${b.icon} ${b.name} — 보상을 받으세요`); emitEv('bounty'); }
+  }
+}
+export function claimBounty(i) {
+  const b = S.bounty?.list[i]; if (!b || !b.done || b.got) return null;
+  b.got = true; S.gold += b.gold; S.stats.earned += b.gold; S.tix = (S.tix || 0) + 1;
+  return b;
+}
+export const chestReady = () => S.bounty && !S.bounty.chest && S.bounty.list.every(b => b.got);
+/** 보물상자: 유니크 소재 1개 확정 + 덤 */
+export function openChest() {
+  if (!chestReady()) return null;
+  S.bounty.chest = true;
+  const pool = UNIQUES.filter(u => u.stage <= S.stage);
+  const u = pool[Math.floor(Math.random() * pool.length)];
+  giveUniq(u.id, '현상 의뢰 보물상자');
+  const extra = { tix: 2, gold: Math.round([60, 600, 6000, 60000, 600000][S.stage]) };
+  S.tix += extra.tix; S.gold += extra.gold;
+  return { u, extra };
 }
