@@ -228,8 +228,15 @@ function gotMoney(price, it, how) {
     const old = S.stats.best; S.stats.best = { name: it.name, price, g: it.g };
     if (old && price >= 500 && price > old.price * 2) { chron(`최고가 판매 갱신 — ${it.name}, ${fmt(price)}골드 (${feel(price)})`); emitEv('record', { it, price }); }
   }
-  emitEv('money', { price, how });
+  // 연속 판매 콤보: 12초 안에 또 팔면 콤보가 쌓이고 보너스 골드 (최대 +30%)
+  const t = Date.now(), C = S.combo ||= { n: 0, at: 0 };
+  C.n = t - C.at < 12000 ? C.n + 1 : 1; C.at = t;
+  const bonus = C.n >= 2 ? Math.round(price * Math.min(0.3, (C.n - 1) * 0.05)) : 0;
+  if (bonus) { S.gold += bonus; S.stats.earned += bonus; }
+  emitEv('money', { price, how, combo: C.n, bonus });
 }
+export const comboLeft = () => S.combo ? Math.max(0, 12000 - (Date.now() - S.combo.at)) : 0;
+export const moneyTier = p => { const ref = [40, 400, 4000, 40000, 400000][S.stage] || 400000; return p >= ref * 5 ? 2 : p >= ref ? 1 : 0; };
 export function wholesale(it) {
   const price = Math.max(1, Math.round(marketValue(it) * 0.6));
   removeItem(it.id); gotMoney(price, it, 'wholesale');

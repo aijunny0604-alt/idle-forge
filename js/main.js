@@ -58,12 +58,12 @@ G.on('scav_old', got => {
   const r = document.getElementById('scavBtn').getBoundingClientRect(); U.floatText(r.x + r.width / 2, r.y, `+${got.scrap} 고철`, 'gain');
   if (UI.panel) U.renderPanel();
 });
-G.on('money', ({ price, how }) => {
+G.on('money', ({ price, how, combo = 0, bonus = 0 }) => {
   const from = how === 'customer' ? toScreen(v3(3.7, 1.3, 0.55)) : how === 'auction' ? (() => { const r = document.getElementById('auctionBox').getBoundingClientRect(); return { x: r.x + 40, y: r.y + 30 }; })() : toScreen(v3(-1.5, 1.2, -0.7));
-  U.coinsFly(from.x, from.y, Math.min(18, 4 + Math.floor(Math.log10(price + 1) * 3)));
-  U.floatText(from.x, from.y - 30, `+${G.fmt(price)}`, 'money');
-  SFX.coin(Math.min(8, 3 + Math.floor(Math.log10(price + 1))));
-  if (how === 'customer') FX.coins(v3(3.7, 1.25, 0.55), 12);
+  const tier = G.moneyTier(price + bonus);
+  U.moneyFx(from.x, from.y, price, tier, combo, bonus);
+  if (how === 'customer') FX.coins(v3(3.7, 1.25, 0.55), 12 + tier * 14);
+  if (tier >= 2) { shake(0.14); FX.burst(v3(3.7, 1.4, 0.55), '#ffd166', 50); }
 });
 G.on('record', ({ price }) => U.banner(`🏆 최고가 갱신! ${G.fmt(price)}골드 — ${G.feel(price)}`));
 G.on('bid', A => { SFX.pop(); const r = document.getElementById('auctionBox').getBoundingClientRect(); U.floatText(r.x + r.width - 40, r.y + 20, `↑ ${G.fmt(A.price)}`, 'money'); });

@@ -4,7 +4,7 @@
 import * as G from './game.js';
 import { SFX } from './audio.js';
 
-const W = 6, H = 5, TIME = 12000;
+const W = 6, H = 5, TIME = 20000;
 const key = (x, y) => x + ',' + y;
 
 function makeBoard() {
@@ -29,7 +29,7 @@ function makeBoard() {
     for (const [a, b] of path.slice(1, -1)) for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const k = key(a + dx, b + dy); if (a + dx >= 0 && b + dy >= 0 && a + dx < W && b + dy < H && !seen.has(k)) side.push(k); }
     if (side.length) gems.add(side[Math.floor(Math.random() * side.length)]);
     const rocks = new Set();
-    for (let a = 0; a < W; a++) for (let b = 0; b < H; b++) { const k = key(a, b); if (!seen.has(k) && !gems.has(k) && Math.random() < 0.38) rocks.add(k); }
+    for (let a = 0; a < W; a++) for (let b = 0; b < H; b++) { const k = key(a, b); if (!seen.has(k) && !gems.has(k) && Math.random() < 0.25) rocks.add(k); }
     return { start: [0, sy], goal, gems, rocks };
   }
   return { start: [0, 2], goal: [W - 1, 2], gems: new Set([key(2, 2), key(3, 2)]), rocks: new Set() };
@@ -49,7 +49,8 @@ export function foldGame(itemName) {
         const s = x === B.start[0] && y === B.start[1] ? 'start' : x === B.goal[0] && y === B.goal[1] ? 'goal' : '';
         return `<div class="rc ${c} ${s}" data-x="${x}" data-y="${y}"><i></i></div>`;
       }).join('')).join('')}</div>
-      <div class="hHint">시작 룬(주황)에서 끝 룬(파랑)까지 이어요 · 🖱️ 끌기/클릭 · <kbd>←↑↓→</kbd> · ✦를 많이 지날수록 품질↑ · 되돌아가면 지워져요</div>
+      <div class="rHow"><b>① 노란 ✦ 칸을 누르세요</b> → <b>② 마지막에 파란 칸을 누르면 완성!</b><small>길은 자동으로 이어져요 · ✦를 많이 지날수록 품질↑ · 길을 누르면 거기까지 지워져요</small></div>
+      <div class="btns rBtns"><button class="btn sm" data-r="help">❓ 방법 보기</button><button class="btn sm ghost" data-r="skip">건너뛰기</button></div>
       <div class="hChoice"></div>`;
     document.body.appendChild(box);
     const cell = (x, y) => box.querySelector(`.rc[data-x="${x}"][data-y="${y}"]`);
@@ -60,6 +61,8 @@ export function foldGame(itemName) {
       box.querySelectorAll('.rc').forEach(e => e.classList.remove('on', 'head'));
       path.forEach(([x, y], i) => { const e = cell(x, y); e.classList.add('on'); e.style.setProperty('--i', i); });
       const [hx, hy] = path[path.length - 1]; cell(hx, hy).classList.add('head');
+      box.querySelectorAll('.rc.nx').forEach(e => e.classList.remove('nx'));
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const e = cell(hx + dx, hy + dy); if (e && !e.classList.contains('rock') && !e.classList.contains('on')) e.classList.add('nx'); }
       box.querySelector('.gc').textContent = gemsOn();
       box.querySelector('.bq').textContent = '+' + Math.round(bonusOf(true, gemsOn(), 1) * 100) + '%';
     }
@@ -67,7 +70,16 @@ export function foldGame(itemName) {
       if (ended) return;
       if (!t0) { t0 = performance.now(); raf = requestAnimationFrame(loop); }
       const [hx, hy] = path[path.length - 1];
-      if (Math.abs(x - hx) + Math.abs(y - hy) !== 1) return;
+      if (x === hx && y === hy) return;
+      // 이미 그은 길을 누르면 거기까지 되돌린다
+      const at = path.findIndex(([a, b]) => a === x && b === y);
+      if (at >= 0 && at < path.length - 1) { path = path.slice(0, at + 1); SFX.click(); paint(); return; }
+      // 멀리 있는 칸을 누르면 빈 칸으로 가는 가장 짧은 길을 자동으로 잇는다
+      if (Math.abs(x - hx) + Math.abs(y - hy) !== 1) {
+        const route = bfs([hx, hy], [x, y]); if (!route) { const e = cell(x, y); if (e) { e.classList.remove('no'); void e.offsetWidth; e.classList.add('no'); } SFX.miss(); return; }
+        for (const [a, b] of route) { step(a, b); if (ended) return; }
+        return;
+      }
       const prev = path[path.length - 2];
       if (prev && prev[0] === x && prev[1] === y) { path.pop(); SFX.click(); paint(); return; }   // 되돌리기
       const k = key(x, y);
@@ -76,6 +88,32 @@ export function foldGame(itemName) {
       if (B.gems.has(k)) { SFX.perfect(); pop(x, y, '✦'); } else SFX.clank(0.5 + path.length * 0.02);
       paint();
       if (x === B.goal[0] && y === B.goal[1]) finish(true);
+    }
+    function bfs(from, to) {
+      const used = new Set(path.map(([a, b]) => key(a, b))), q = [[from, []]], seen = new Set([key(...from)]);
+      while (q.length) {
+        const [[cx, cy], r] = q.shift();
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = cx + dx, ny = cy + dy, k = key(nx, ny);
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H || seen.has(k) || used.has(k) || B.rocks.has(k)) continue;
+          const isGoal = nx === B.goal[0] && ny === B.goal[1];
+          if (isGoal && !(nx === to[0] && ny === to[1])) continue;     // 끝 룬은 마지막에만
+          const nr = [...r, [nx, ny]];
+          if (nx === to[0] && ny === to[1]) return nr;
+          seen.add(k); q.push([[nx, ny], nr]);
+        }
+      }
+      return null;
+    }
+    function help() {
+      const c = box.querySelector('.hChoice');
+      c.innerHTML = `<div class="hCard"><h3>✨ 룬 각인 하는 법</h3>
+        <div class="howRow"><span class="hw s"></span> 주황 = 시작 <span class="hw g"></span> 노란 ✦ = 마력석 <span class="hw e"></span> 파랑 = 끝 <span class="hw r"></span> 바위 = 못 지나감</div>
+        <p>① <b>노란 ✦ 칸을 눌러요</b> — 길이 자동으로 이어져요<br>② 다른 ✦도 눌러요 (많을수록 품질↑)<br>③ 마지막에 <b>파란 칸</b>을 누르면 완성!</p>
+        <small>잘못 이었으면 이미 그은 길의 칸을 눌러 거기까지 지워요 · 시간은 첫 칸을 누른 뒤부터 20초</small>
+        <div class="btns"><button class="btn primary" data-h="ok">알겠어요!</button></div></div>`;
+      c.classList.add('on');
+      c.onclick = e => { if (e.target.closest('[data-h]')) { SFX.click(); c.classList.remove('on'); c.innerHTML = ''; } };
     }
     function pop(x, y, t) {
       const e = cell(x, y), r = e.getBoundingClientRect(), p = document.createElement('div');
@@ -102,9 +140,12 @@ export function foldGame(itemName) {
     board.addEventListener('pointerup', () => { down = false; });
     board.style.touchAction = 'none';
     paint();
+    box.querySelector('[data-r=help]').onclick = () => { SFX.click(); help(); };
+    box.querySelector('[data-r=skip]').onclick = () => { SFX.click(); finish(false, true); };
+    if (!G.S.firsts.runeHow) { G.S.firsts.runeHow = 1; help(); }
     window.__rune = { B, step, st: () => ({ path: path.map(p => p.join(',')), ended }) };
 
-    async function finish(ok) {
+    async function finish(ok, skipped) {
       if (ended) return; ended = true; cancelAnimationFrame(raf); removeEventListener('keydown', onKey);
       const g = gemsOn(), timeK = t0 ? 1 - (performance.now() - t0) / TIME : 1, bonus = bonusOf(ok, g, timeK);
       const stars = ok ? g : 0;
@@ -112,8 +153,8 @@ export function foldGame(itemName) {
       if (ok) { box.classList.add('win'); SFX.fanfare(); } else SFX.sad();
       await new Promise(r => setTimeout(r, 500));
       const c = box.querySelector('.hChoice');
-      c.innerHTML = `<div class="hCard"><h3>${ok ? `✨ 각인 성공! ${'★'.repeat(g)}${'☆'.repeat(B.gems.size - g)}` : '⌛ 시간이 다 됐다…'}</h3>
-        <p>${ok ? `마력석 ${g}개 · ${timeK > 0.5 ? '빠른 손놀림 보너스 · ' : ''}품질 <b class="up">+${Math.round(bonus * 100)}%</b>` : '각인 없이 그대로 담금질로 넘어가요'}</p>
+      c.innerHTML = `<div class="hCard"><h3>${skipped ? '⏭️ 건너뛰었어요' : ok ? `✨ 각인 성공! ${'★'.repeat(g)}${'☆'.repeat(B.gems.size - g)}` : '⌛ 시간이 다 됐다…'}</h3>
+        <p>${skipped ? '이번엔 각인 없이 넘어가요' : ok ? `마력석 ${g}개 · ${timeK > 0.5 ? '빠른 손놀림 보너스 · ' : ''}품질 <b class="up">+${Math.round(bonus * 100)}%</b>` : '각인 없이 그대로 담금질로 넘어가요'}</p>
         <div class="btns"><button class="btn primary" data-c="ok">담금질하러 가기</button></div></div>`;
       c.classList.add('on');
       await new Promise(res => { c.onclick = e => { if (e.target.closest('[data-c]')) { SFX.click(); res(); } }; });

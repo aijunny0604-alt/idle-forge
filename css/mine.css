@@ -227,3 +227,15 @@
 .enCard.lose{animation:rockHit .3s ease}
 .enCard.shatter,.enCard.broke{box-shadow:0 0 0 4px #ff4a4a,0 0 50px #ff4a4a}
 .btn.enhB{background:linear-gradient(135deg,#ffe8b0,#ffc070)}
+.rHow{margin-top:16px;background:rgba(255,247,234,.95);border-radius:16px;padding:8px 16px;text-align:center;font-size:15px;box-shadow:var(--shadow)}
+.rHow b{font-family:'Jua';color:#7a3fd0}
+.rHow small{display:block;font-size:12px;opacity:.75;margin-top:2px}
+.rBtns{margin-top:10px}
+.rc.nx{box-shadow:inset 0 0 0 3px rgba(255,255,255,.55)}
+.rc.gem:not(.on){cursor:pointer}
+.rc.gem:not(.on)::after{content:'👇';position:absolute;left:50%;top:-22px;transform:translateX(-50%);font-size:18px;animation:weakPulse .5s ease-in-out infinite alternate;pointer-events:none}
+.rc.goal::after{content:'끝';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'Jua';color:#fff;font-size:20px}
+.rc.start::after{content:'시작';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'Jua';color:#fff;font-size:16px}
+.howRow{display:flex;flex-wrap:wrap;gap:6px 10px;justify-content:center;align-items:center;font-size:13px;margin:4px 0}
+.hw{display:inline-block;width:20px;height:20px;border-radius:6px;vertical-align:middle}
+.hw.s{background:#ff9a3c}.hw.g{background:linear-gradient(135deg,#fff,#ffd24a 40%,#ff9a3c)}.hw.e{background:#3a8ae0}.hw.r{background:#2a2430}

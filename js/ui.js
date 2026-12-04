@@ -692,3 +692,48 @@ function emojiPng(ch) {
   g.font = '120px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 80, 88);
   const u = c.toDataURL(); EMO.set(ch, u); return u;
 }
+
+/* ---------- 돈 버는 연출 (단계별: 0 보통 · 1 두둑 · 2 대박) ---------- */
+let comboEl = null, comboT = 0;
+export function moneyFx(x, y, price, tier, combo, bonus) {
+  const fx = $('#fx2d');
+  // 1) 숫자가 0부터 굴러 올라가는 큰 금액
+  const p = document.createElement('div'); p.className = 'mPop t' + tier;
+  p.style.left = x + 'px'; p.style.top = (y - 40) + 'px';
+  p.innerHTML = `<span>+0</span>${tier >= 1 ? `<small>${tier >= 2 ? '대박!' : '두둑하다!'}</small>` : ''}`;
+  fx.appendChild(p);
+  const sp = p.querySelector('span'), dur = 450 + tier * 350, t0 = performance.now();
+  const roll = t => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); sp.textContent = '+' + fmt(Math.round(price * e)); if (k < 1) requestAnimationFrame(roll); else p.classList.add('done'); };
+  requestAnimationFrame(roll);
+  setTimeout(() => p.remove(), 1500 + tier * 500);
+  // 2) 동전: 튀어 오른 뒤 금고로 빨려 들어간다
+  coinsFly(x, y, [8, 18, 32][tier]);
+  // 3) 소리: 동전이 쏟아지는 소리, 콤보가 높을수록 길게
+  SFX.coin(Math.min(12, 4 + tier * 3 + Math.min(4, combo)));
+  if (tier >= 1) SFX.perfect();
+  if (tier >= 2) { SFX.fanfare(); bigWin(price); }
+  // 4) 금고(골드 칸) 반짝 + 들어온 금액 꼬리표
+  const gb = $('#goldBox'); gb.classList.remove('rich'); void gb.offsetWidth; gb.classList.add('rich');
+  const r = gb.getBoundingClientRect(), tag = document.createElement('div');
+  tag.className = 'gTag'; tag.textContent = '+' + fmt(price + bonus); tag.style.left = (r.left + r.width / 2) + 'px'; tag.style.top = (r.bottom + 4) + 'px';
+  fx.appendChild(tag); setTimeout(() => tag.remove(), 1600);
+  // 5) 연속 판매 콤보
+  if (combo >= 2) showCombo(combo, bonus);
+}
+function bigWin(price) {
+  const fx = $('#fx2d');
+  const fl = document.createElement('div'); fl.className = 'goldFlash'; fx.appendChild(fl); setTimeout(() => fl.remove(), 900);
+  const st = document.createElement('div'); st.className = 'bigStamp'; st.innerHTML = `<b>💰 대박 판매!</b><span>${fmt(price)} 골드</span>`; fx.appendChild(st); setTimeout(() => st.remove(), 2200);
+  for (let i = 0; i < 40; i++) {   // 위에서 쏟아지는 동전 비
+    const c = document.createElement('div'); c.className = 'coin rain'; fx.appendChild(c);
+    const x0 = Math.random() * innerWidth, d = 900 + Math.random() * 900, rot = (Math.random() - 0.5) * 720;
+    c.animate([{ transform: `translate(${x0}px,-40px) rotate(0)` }, { transform: `translate(${x0 + (Math.random() - 0.5) * 120}px,${innerHeight + 40}px) rotate(${rot}deg)` }], { duration: d, delay: Math.random() * 500, easing: 'cubic-bezier(.4,0,.8,.6)', fill: 'both' }).onfinish = () => c.remove();
+  }
+}
+function showCombo(n, bonus) {
+  if (!comboEl) { comboEl = document.createElement('div'); comboEl.className = 'comboPill'; document.body.appendChild(comboEl); }
+  comboEl.innerHTML = `<b>🔥 연속 판매 ×${n}</b><small>보너스 +${fmt(bonus)} (+${Math.min(30, (n - 1) * 5)}%)</small><i></i>`;
+  comboEl.classList.remove('on', 'hot'); void comboEl.offsetWidth; comboEl.classList.add('on'); if (n >= 5) comboEl.classList.add('hot');
+  const bar = comboEl.querySelector('i'); bar.animate([{ width: '100%' }, { width: '0%' }], { duration: 12000, fill: 'forwards' });
+  clearTimeout(comboT); comboT = setTimeout(() => comboEl.classList.remove('on'), 12000);
+}

@@ -374,3 +374,35 @@ kbd{font-family:'Jua';background:#fff;border-radius:6px;padding:0 5px;box-shadow
 .say.on{animation:sayIn .45s var(--spring) forwards}
 .say.out{animation:toastOut .3s ease-in forwards}
 @keyframes sayIn{0%{opacity:0;margin-top:14px;scale:.6}100%{opacity:1;margin-top:0;scale:1}}
+
+/* ---------- 돈 버는 연출 ---------- */
+.mPop{position:fixed;transform:translate(-50%,-50%);pointer-events:none;z-index:60;text-align:center;font-family:'Jua';white-space:nowrap;animation:mPopIn .5s var(--spring) both,mPopOut .5s ease 1s forwards}
+.mPop span{display:block;font-size:30px;color:#ffd166;text-shadow:0 3px 0 #a86a00,0 0 14px rgba(255,200,60,.7),0 0 2px #000}
+.mPop small{display:block;font-size:18px;color:#fff;text-shadow:0 2px 0 #c0502a}
+.mPop.t1 span{font-size:42px}
+.mPop.t2{animation:mPopIn .6s var(--spring) both,mPopOut .6s ease 1.8s forwards}
+.mPop.t2 span{font-size:60px;color:#fff3a0;text-shadow:0 4px 0 #c07a00,0 0 30px #ffb020,0 0 2px #000}
+.mPop.t2 small{font-size:26px;color:#ff5a3a;text-shadow:0 2px 0 #fff}
+.mPop.done span{animation:mPunch .3s var(--spring)}
+@keyframes mPopIn{from{transform:translate(-50%,-20%) scale(.3);opacity:0}to{transform:translate(-50%,-90%) scale(1);opacity:1}}
+@keyframes mPopOut{to{transform:translate(-50%,-200%) scale(.9);opacity:0}}
+@keyframes mPunch{50%{transform:scale(1.25)}}
+#goldBox.rich{animation:bump .35s var(--spring),richGlow 1.2s ease}
+@keyframes richGlow{0%{box-shadow:0 0 0 3px #ffd166,0 0 30px #ffc020}100%{box-shadow:var(--shadow)}}
+.gTag{position:fixed;transform:translateX(-50%);z-index:60;font-family:'Jua';font-size:16px;color:#2faa6a;background:#fff;border-radius:10px;padding:1px 10px;box-shadow:0 2px 0 rgba(0,0,0,.15);pointer-events:none;animation:gTag 1.6s ease forwards}
+@keyframes gTag{0%{opacity:0;transform:translate(-50%,-8px)}15%{opacity:1;transform:translate(-50%,0)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,10px)}}
+.coin{animation:coinSpin .4s linear infinite}
+@keyframes coinSpin{50%{filter:brightness(1.35)}}
+.coin.rain{width:26px;height:26px;z-index:59}
+.goldFlash{position:fixed;inset:0;z-index:58;pointer-events:none;background:radial-gradient(circle,rgba(255,230,140,.75),rgba(255,190,60,.25) 50%,transparent 75%);animation:fadeOut .9s ease forwards}
+.bigStamp{position:fixed;left:50%;top:34%;z-index:61;transform:translate(-50%,-50%);pointer-events:none;text-align:center;font-family:'Jua';animation:stampIn .5s var(--spring) both,mPopOut .5s ease 1.7s forwards}
+.bigStamp b{display:block;font-size:54px;color:#fff;text-shadow:0 4px 0 #c0502a,0 0 24px #ffb020;transform:rotate(-6deg)}
+.bigStamp span{display:block;font-size:30px;color:#ffd166;text-shadow:0 3px 0 #a86a00}
+@keyframes stampIn{from{transform:translate(-50%,-50%) scale(2.6);opacity:0}to{transform:translate(-50%,-50%) scale(1);opacity:1}}
+.comboPill{position:fixed;left:50%;top:86px;transform:translate(-50%,-30px);opacity:0;z-index:57;pointer-events:none;background:linear-gradient(135deg,#ff8a3c,#ff4a6a);color:#fff;border-radius:18px;padding:6px 18px 9px;text-align:center;box-shadow:0 4px 0 #b02a3a,0 0 18px rgba(255,90,60,.5);transition:all .3s var(--spring);overflow:hidden}
+.comboPill.on{opacity:1;transform:translate(-50%,0)}
+.comboPill.on b{display:block;font-family:'Jua';font-size:20px;animation:mPunch .35s var(--spring)}
+.comboPill small{font-size:12px}
+.comboPill i{position:absolute;left:0;bottom:0;height:4px;background:#fff3a0}
+.comboPill.hot{animation:hotPulse .5s ease-in-out infinite alternate}
+@keyframes hotPulse{to{box-shadow:0 4px 0 #b02a3a,0 0 34px rgba(255,200,60,.9)}}
