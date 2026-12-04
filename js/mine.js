@@ -1,6 +1,7 @@
 /* 광산 채굴 미니게임: 바위의 빛나는 약점을 때려 빨리 깨고, 깰수록 더 깊이 내려간다 */
 import * as G from './game.js';
-import { SFX } from './audio.js';
+import { SFX, pushScene, popScene } from './audio.js';
+import { FXUI } from './fx.js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -18,6 +19,7 @@ function pop(box, text, cls, x, y) {
 
 export function mineGame(v) {
   return new Promise(resolve => {
+    pushScene('mine');
     const M = S0().mines[v.id];
     let depth = Math.floor((M?.best || 0) / 2), rocks = 0, combo = 0, bestCombo = 0, ended = false;
     let T = 15000, t0 = performance.now(), bonus = 0;
@@ -64,6 +66,7 @@ export function mineGame(v) {
       if (weak) { combo++; bestCombo = Math.max(bestCombo, combo); dmg = combo >= 5 ? 4 : 3; pop(box, combo >= 5 ? '쩡!!' : '쩡!', 'crit', x, y); SFX.clank(1.2); placeWeak(r); }
       else { combo = 0; dmg = 1; pop(box, '탁', 'weak', x, y); SFX.clank(0.6); }
       setCombo();
+      if (weak) FXUI.impact(x, y, combo >= 5 ? 0.85 : 0.55, r._ore.c); else FXUI.hit(x, y, '#e8d8c0', 6);
       r._hp -= dmg; r._pips();
       r.classList.remove('hit'); void r.offsetWidth; r.classList.add('hit');
       if (r._hp <= 0) breakRock(r, x, y);
@@ -76,6 +79,7 @@ export function mineGame(v) {
       if (o.gem) { SFX.perfect(); SFX.fanfare(); } else SFX.good();
       T = Math.min(T + 400, 24000);      // 깰 때마다 시간 조금 (최대 24초)
       r.classList.add('broke');
+      { const b = r.getBoundingClientRect(); FXUI.rockBreak(b.x + b.width / 2, b.y + b.height / 2, '#a8a096', !!o.gem); if (o.gem) FXUI.sparkle(b.x + b.width / 2, b.y + b.height / 2, o.c || '#9fe8ff', 14, 0.4); }
       setTimeout(() => { if (!ended) makeRock(r); }, 260);
     }
     rocksEl.addEventListener('pointerdown', e => {
@@ -106,7 +110,7 @@ export function mineGame(v) {
       c.classList.add('on');
       await new Promise(res => { c.onclick = e => { if (e.target.closest('[data-c]')) { SFX.click(); res(); } }; });
       box.classList.add('end'); setTimeout(() => box.remove(), 400);
-      resolve({ got, rocks, depth, combo: bestCombo });
+      popScene('mine'); resolve({ got, rocks, depth, combo: bestCombo });
     }
   });
 }

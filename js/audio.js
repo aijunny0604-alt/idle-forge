@@ -1,72 +1,219 @@
-/* 합성 효과음 + 잔잔한 오르골 배경음 (외부 파일 없음) */
-let ctx, master, sfxGain, bgmGain, started = false;
-export const AUDIO = { sfx: true, bgm: true };
+/* 오디오 — 실제 녹음/작곡 파일만 사용 (합성음 없음)
+ * assets/audio/bgm/<key>.(ogg|m4a)  : 끊김 없는 루프 BGM (-16 LUFS)
+ * assets/audio/sfx/<name>_<n>.(ogg|m4a) : 효과음 변형들
+ * 출처: assets/audio/CREDITS.md (CC0 / ACE-Step 1.5 MIT)
+ *
+ * 공개 API (기존 호출부 호환):
+ *   AUDIO, unlockAudio, setBgm, setSfx, SFX.*
+ * 추가:
+ *   setScene(base)          기본 장면 'shop' | 'alley' (대장간/노숙 골목)
+ *   pushScene(name)         덮어쓰는 장면 'battle' | 'mine' | 'market' | 'story' …
+ *   popScene(name)          해당 장면을 빼고 이전 곡으로 복귀
+ *   playBgm(key)            곡 직접 재생(크로스페이드). null이면 장면 곡으로 복귀
+ *   setBgmVolume(v) / setSfxVolume(v)  0..1, 저장됨
+ */
+const BASE = 'assets/audio/';
+const BGM_KEYS = ['shop', 'alley', 'battle', 'mine', 'market', 'story'];
+const SFX_N = { clank: 6, perfect: 3, good: 3, miss: 4, hiss: 3, whoosh: 4, fire: 2, coin: 4, coin_pile: 3, pop: 3, click: 4, bell: 3, reveal: 3, fanfare: 4, sad: 3 };
+// 연타 방지: 최소 간격(ms), 동시 재생 수, 기본 볼륨
+const LIMIT = {
+  click: [45, 2, 0.55], clank: [35, 4, 0.9], perfect: [60, 2, 0.8], good: [60, 2, 0.7], miss: [60, 2, 0.7],
+  hiss: [250, 2, 0.75], whoosh: [90, 2, 0.7], fire: [200, 2, 0.7], coin: [45, 4, 0.75], coin_pile: [120, 2, 0.8],
+  pop: [45, 3, 0.7], bell: [90, 2, 0.6], reveal: [150, 3, 0.85], fanfare: [600, 1, 0.8], sad: [400, 1, 0.75],
+};
+const XFADE = 1.8;          // BGM 크로스페이드(초)
+const BGM_VOL = 0.55;       // BGM 기본 볼륨 (×AUDIO.bgmVol)
+const AMB_VOL = 0.16;       // 화로 앰비언스
+const AMB_SCENES = new Set(['shop', 'alley']);
+const MAX_BGM_CACHE = 3;    // 디코딩된 BGM 버퍼 보관 수 (곡당 ~35MB)
+const STORE = 'idleforge.audio';
+
+export const AUDIO = { sfx: true, bgm: true, bgmVol: 1, sfxVol: 1 };
+try { Object.assign(AUDIO, JSON.parse(localStorage.getItem(STORE)) || {}); } catch (e) {}
+const persist = () => { try { localStorage.setItem(STORE, JSON.stringify(AUDIO)); } catch (e) {} };
+
+let ctx = null, master, sfxGain, bgmGain, ambGain, ext = 'ogg', unlocked = false;
+const sfxBuf = {};                 // name -> [AudioBuffer|undefined]
+const bgmBuf = new Map();          // key -> Promise<AudioBuffer>  (LRU 순서)
+const lastVar = {}, lastAt = {}, voices = {};
+const offsets = {};                // key -> 마지막 재생 위치 (복귀 시 이어서)
+let cur = null;                    // { key, src, gain, startAt, offset, dur }
+let base = 'shop', stack = [], override = null, amb = null;
+const dbg = { log: [], get state() { return ctx ? ctx.state : 'none'; }, get track() { return cur && cur.key; }, get scene() { return sceneKey(); }, get loaded() { return { sfx: Object.keys(sfxBuf).filter(k => sfxBuf[k].some(Boolean)), bgm: [...bgmBuf.keys()] }; } };
+if (typeof window !== 'undefined') window.__audio = dbg;
+const log = (...a) => { dbg.log.push(a.join(' ')); if (dbg.log.length > 60) dbg.log.shift(); };
+
 function ensure() {
   if (ctx) return ctx;
-  ctx = new (window.AudioContext || window.webkitAudioContext)();
-  master = ctx.createGain(); master.gain.value = 0.8; master.connect(ctx.destination);
-  sfxGain = ctx.createGain(); sfxGain.gain.value = 0.7; sfxGain.connect(master);
-  bgmGain = ctx.createGain(); bgmGain.gain.value = 0.22; bgmGain.connect(master);
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+  ctx = new AC();
+  const a = document.createElement('audio');
+  ext = a.canPlayType && a.canPlayType('audio/ogg; codecs="vorbis"') ? 'ogg' : 'm4a';
+  master = ctx.createGain(); master.gain.value = 0.9; master.connect(ctx.destination);
+  sfxGain = ctx.createGain(); sfxGain.gain.value = AUDIO.sfx ? AUDIO.sfxVol : 0; sfxGain.connect(master);
+  bgmGain = ctx.createGain(); bgmGain.gain.value = AUDIO.bgm ? BGM_VOL * AUDIO.bgmVol : 0; bgmGain.connect(master);
+  ambGain = ctx.createGain(); ambGain.gain.value = 0; ambGain.connect(sfxGain);
   return ctx;
 }
-export function unlockAudio() { ensure(); if (ctx.state === 'suspended') ctx.resume(); if (!started) { started = true; startBgm(); } }
-export function setBgm(on) { AUDIO.bgm = on; if (bgmGain) bgmGain.gain.setTargetAtTime(on ? 0.22 : 0, ctx.currentTime, 0.3); }
-export function setSfx(on) { AUDIO.sfx = on; if (sfxGain) sfxGain.gain.value = on ? 0.7 : 0; }
-
-function tone(freq, dur, type = 'sine', vol = 0.3, when = 0, dest) {
-  const t = ctx.currentTime + when;
-  const o = ctx.createOscillator(), g = ctx.createGain();
-  o.type = type; o.frequency.setValueAtTime(freq, t);
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g); g.connect(dest || sfxGain); o.start(t); o.stop(t + dur + 0.02);
-  return o;
+async function decode(url) {
+  const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status);
+  const ab = await r.arrayBuffer();
+  return await new Promise((res, rej) => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.catch) p.catch(rej); });
 }
-function noise(dur, vol, filterFreq, type = 'bandpass', when = 0) {
-  const t = ctx.currentTime + when;
-  const len = Math.floor(ctx.sampleRate * dur), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-  const s = ctx.createBufferSource(); s.buffer = buf;
-  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = filterFreq; f.Q.value = 1.2;
-  const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  s.connect(f); f.connect(g); g.connect(sfxGain); s.start(t);
-}
-export const SFX = {
-  clank(q = 1) { if (!ctx) return; const b = 520 + Math.random() * 60; [1, 2.76, 5.4, 8.9].forEach((m, i) => tone(b * m, 0.5 / (i + 1) + 0.1, 'triangle', 0.22 / (i + 1) * q)); noise(0.06, 0.4 * q, 3000); },
-  perfect() { if (!ctx) return; [0, 0.06, 0.12].forEach((w, i) => tone([1046, 1318, 1568][i], 0.25, 'sine', 0.18, w)); },
-  good() { if (!ctx) return; tone(880, 0.18, 'sine', 0.15); },
-  miss() { if (!ctx) return; tone(220, 0.25, 'square', 0.06); },
-  hiss() { if (!ctx) return; noise(1.4, 0.35, 5000, 'highpass'); },
-  whoosh() { if (!ctx) return; noise(0.5, 0.25, 900); },
-  fire() { if (!ctx) return; noise(0.8, 0.18, 400, 'lowpass'); },
-  coin(n = 5) { if (!ctx) return; for (let i = 0; i < n; i++) { tone(1600 + Math.random() * 400, 0.12, 'square', 0.04, i * 0.05); tone(2400, 0.08, 'sine', 0.06, i * 0.05 + 0.02); } },
-  pop() { if (!ctx) return; tone(660, 0.08, 'sine', 0.15); tone(990, 0.08, 'sine', 0.1, 0.04); },
-  click() { if (!ctx) return; tone(1200, 0.04, 'sine', 0.08); },
-  bell() { if (!ctx) return; tone(1760, 0.8, 'sine', 0.12); tone(2637, 0.6, 'sine', 0.06); },
-  reveal(g) { if (!ctx) return; const base = [523, 587, 659, 784, 880, 1046]; for (let i = 0; i <= g + 2; i++) tone(base[i % 6] * (i >= 6 ? 2 : 1), 0.4, 'triangle', 0.12, i * 0.09); if (g >= 4) tone(1046, 1.6, 'sine', 0.12, (g + 2) * 0.09); },
-  fanfare() { if (!ctx) return; [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, 0.3, 'triangle', 0.14, i * 0.12)); },
-  sad() { if (!ctx) return; tone(392, 0.25, 'triangle', 0.1); tone(330, 0.35, 'triangle', 0.1, 0.15); },
-};
-
-/* 오르골풍 펜타토닉 루프 */
-function startBgm() {
-  const scale = [0, 2, 4, 7, 9, 12, 14, 16];
-  const chords = [[0, 4, 7], [-3, 0, 4], [-7, -3, 0], [-5, -1, 2]];
-  const root = 60, bpm = 76, beat = 60 / bpm;
-  let bar = 0, next = ctx.currentTime + 0.2;
-  const midi = m => 440 * Math.pow(2, (m - 69) / 12);
-  function schedule() {
-    while (next < ctx.currentTime + 1.5) {
-      const ch = chords[bar % 4];
-      ch.forEach(n => tone(midi(root - 12 + n), beat * 3.8, 'sine', 0.05, next - ctx.currentTime, bgmGain));
-      for (let s = 0; s < 8; s++) {
-        if (Math.random() < (s % 2 ? 0.35 : 0.7)) {
-          const n = scale[Math.floor(Math.random() * scale.length)] + ch[0] % 12;
-          tone(midi(root + 12 + n), beat * 1.2, 'triangle', 0.045, next - ctx.currentTime + s * beat / 2, bgmGain);
-        }
-      }
-      next += beat * 4; bar++;
-    }
-    setTimeout(schedule, 400);
+function loadSfx() {
+  for (const [name, n] of Object.entries(SFX_N).concat([['fire_loop', 0]])) {
+    const arr = sfxBuf[name] = [];
+    const files = n ? Array.from({ length: n }, (_, i) => `${name}_${i + 1}`) : [name];
+    files.forEach((f, i) => decode(`${BASE}sfx/${f}.${ext}`).then(b => { arr[i] = b; if (name === 'fire_loop') updateAmb(); }).catch(e => log('sfx load fail', f, e.message)));
   }
-  schedule();
 }
+function getBgm(key) {
+  let p = bgmBuf.get(key);
+  if (p) { bgmBuf.delete(key); bgmBuf.set(key, p); return p; }   // LRU 갱신
+  p = decode(`${BASE}bgm/${key}.${ext}`).catch(e => { log('bgm load fail', key, e.message); bgmBuf.delete(key); return null; });
+  bgmBuf.set(key, p);
+  while (bgmBuf.size > MAX_BGM_CACHE) { const old = bgmBuf.keys().next().value; if (old === (cur && cur.key)) { const v = bgmBuf.get(old); bgmBuf.delete(old); bgmBuf.set(old, v); continue; } bgmBuf.delete(old); }
+  return p;
+}
+
+export function unlockAudio() {
+  if (!ensure()) return;
+  if (ctx.state === 'suspended') ctx.resume();
+  if (unlocked) return;
+  unlocked = true; log('unlock', ext);
+  loadSfx(); updateBgm();
+}
+export function setBgm(on) {
+  AUDIO.bgm = on; persist(); log('bgm', on);
+  if (!ctx) return;
+  bgmGain.gain.cancelScheduledValues(ctx.currentTime);
+  bgmGain.gain.setTargetAtTime(on ? BGM_VOL * AUDIO.bgmVol : 0, ctx.currentTime, 0.25);
+  if (on) updateBgm(); else setTimeout(() => { if (!AUDIO.bgm) { stopCur(0.05); want = null; } }, 1200);
+}
+export function setSfx(on) {
+  AUDIO.sfx = on; persist(); log('sfx', on);
+  if (ctx) sfxGain.gain.setTargetAtTime(on ? AUDIO.sfxVol : 0, ctx.currentTime, 0.05);
+  updateAmb();
+}
+export function setBgmVolume(v) { AUDIO.bgmVol = Math.max(0, Math.min(1, +v || 0)); persist(); if (ctx && AUDIO.bgm) bgmGain.gain.setTargetAtTime(BGM_VOL * AUDIO.bgmVol, ctx.currentTime, 0.1); }
+export function setSfxVolume(v) { AUDIO.sfxVol = Math.max(0, Math.min(1, +v || 0)); persist(); if (ctx && AUDIO.sfx) sfxGain.gain.setTargetAtTime(AUDIO.sfxVol, ctx.currentTime, 0.05); }
+
+/* ---------- 장면 / BGM ---------- */
+function sceneKey() { return stack.length ? stack[stack.length - 1] : base; }
+export function setScene(name) {
+  if (!name) return;
+  if (name === 'shop' || name === 'alley') { if (base === name) return; base = name; log('scene base', name); }
+  else return pushScene(name);
+  updateBgm(); updateAmb();
+}
+export function pushScene(name) {
+  if (stack[stack.length - 1] === name) return;
+  stack = stack.filter(s => s !== name); stack.push(name); log('scene push', name);
+  updateBgm(); updateAmb();
+}
+export function popScene(name) {
+  if (!stack.includes(name)) return;
+  stack = stack.filter(s => s !== name); log('scene pop', name, '->', sceneKey());
+  updateBgm(); updateAmb();
+}
+export function playBgm(key) { override = key && BGM_KEYS.includes(key) ? key : null; log('playBgm', key); updateBgm(); }
+
+let want = null;
+function updateBgm() {
+  const key = override || sceneKey();
+  if (!ctx || !unlocked || !AUDIO.bgm) return;
+  if (want === key) return;
+  want = key;
+  if (cur && cur.key === key) return;
+  getBgm(key).then(buf => {
+    if (!buf) { if (want === key) want = null; return; }
+    if (want !== key || !AUDIO.bgm) return;
+    if (cur && cur.key === key) return;
+    stopCur(XFADE);
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const g = ctx.createGain(); src.connect(g); g.connect(bgmGain);
+    const t = ctx.currentTime, off = (offsets[key] || 0) % buf.duration;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(1, t + XFADE);
+    src.start(t, off);
+    cur = { key, src, gain: g, startAt: t, offset: off, dur: buf.duration };
+    log('bgm play', key, off.toFixed(1));
+  });
+}
+function stopCur(fade) {
+  if (!cur) return;
+  const c = cur; cur = null;
+  const t = ctx.currentTime;
+  offsets[c.key] = (c.offset + (t - c.startAt)) % c.dur;
+  // 전투·광산 등 일회성 장면은 다음에 처음부터
+  if (!(c.key === 'shop' || c.key === 'alley')) offsets[c.key] = 0;
+  c.gain.gain.cancelScheduledValues(t); c.gain.gain.setValueAtTime(Math.max(0.0001, c.gain.gain.value), t);
+  c.gain.gain.linearRampToValueAtTime(0.0001, t + fade);
+  try { c.src.stop(t + fade + 0.05); } catch (e) {}
+  setTimeout(() => { try { c.src.disconnect(); c.gain.disconnect(); } catch (e) {} }, (fade + 0.3) * 1000);
+}
+function updateAmb() {
+  if (!ctx || !unlocked) return;
+  const on = AUDIO.sfx && AMB_SCENES.has(sceneKey());
+  if (on && !amb) {
+    const buf = sfxBuf.fire_loop && sfxBuf.fire_loop[0]; if (!buf) return;
+    const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(ambGain); s.start(0, Math.random() * buf.duration); amb = s;
+  }
+  ambGain.gain.cancelScheduledValues(ctx.currentTime);
+  ambGain.gain.setTargetAtTime(on ? AMB_VOL : 0, ctx.currentTime, on ? 0.6 : 0.3);
+}
+
+/* ---------- 효과음 ---------- */
+const db = d => Math.pow(10, d / 20);
+function pick(name) {
+  const arr = sfxBuf[name]; if (!arr) return null;
+  const ok = arr.map((b, i) => b ? i : -1).filter(i => i >= 0); if (!ok.length) return null;
+  let i = ok[Math.floor(Math.random() * ok.length)];
+  if (ok.length > 1 && i === lastVar[name]) i = ok[(ok.indexOf(i) + 1 + Math.floor(Math.random() * (ok.length - 1))) % ok.length];
+  lastVar[name] = i; return arr[i];
+}
+/** play(name, {vol, rate, when, force}) — 변형 무작위 + ±4% 피치 + ±1.5dB */
+function play(name, o = {}) {
+  if (!ctx || !AUDIO.sfx || ctx.state !== 'running') return false;
+  const [cd, maxV, baseV] = LIMIT[name] || [40, 3, 0.7];
+  const now = performance.now();
+  if (!o.force && now - (lastAt[name] || 0) < cd) return false;
+  if ((voices[name] || 0) >= maxV) return false;
+  const buf = pick(name); if (!buf) return false;
+  lastAt[name] = now;
+  const s = ctx.createBufferSource(); s.buffer = buf;
+  s.playbackRate.value = (o.rate || 1) * (1 + (Math.random() * 2 - 1) * 0.04);
+  const g = ctx.createGain(); g.gain.value = baseV * (o.vol ?? 1) * db((Math.random() * 2 - 1) * 1.5);
+  s.connect(g); g.connect(sfxGain);
+  voices[name] = (voices[name] || 0) + 1;
+  s.onended = () => { voices[name]--; try { g.disconnect(); } catch (e) {} };
+  s.start(ctx.currentTime + (o.when || 0));
+  return true;
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const SFX = {
+  clank(q = 1) { play('clank', { vol: clamp(0.35 + 0.55 * q, 0.3, 1.1), rate: 0.96 + 0.06 * clamp(q, 0, 1.5) }); },
+  perfect() { play('perfect'); },
+  good() { play('good'); },
+  miss() { play('miss'); },
+  hiss() { play('hiss'); },
+  whoosh() { play('whoosh'); },
+  fire() { play('fire'); },
+  coin(n = 5) {
+    const k = clamp(n, 1, 12);
+    if (k >= 8) { play('coin_pile', { vol: clamp(0.7 + (k - 8) * 0.08, 0.7, 1) }); play('coin', { vol: 0.6, force: true }); }
+    else if (k >= 5) { play('coin', { vol: 0.85 }); play('coin_pile', { vol: 0.45 + (k - 5) * 0.08, when: 0.06 }); }
+    else play('coin', { vol: 0.6 + k * 0.08 });
+  },
+  pop() { play('pop'); },
+  click() { play('click'); },
+  bell() { play('bell'); },
+  reveal(g = 0) {
+    g = clamp(g | 0, 0, 5);
+    play('reveal', { vol: 0.75 + g * 0.05, rate: 1 + g * 0.015, force: true });
+    if (g >= 2) play('bell', { vol: 0.35 + g * 0.08, rate: 1.12 + g * 0.04, when: 0.12, force: true });   // 반짝
+    if (g >= 4) { play('reveal', { vol: 0.55, rate: 1.19, when: 0.2, force: true }); play('perfect', { vol: 0.6, rate: 1.06, when: 0.35, force: true }); }
+    if (g >= 5) play('fanfare', { vol: 0.7, when: 0.55 });
+  },
+  fanfare() { play('fanfare'); },
+  sad() { play('sad'); },
+};

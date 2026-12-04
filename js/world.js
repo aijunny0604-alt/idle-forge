@@ -1,12 +1,21 @@
 import * as THREE from 'three';
-import { EffectComposer } from '../vendor/three/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from '../vendor/three/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from '../vendor/three/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from '../vendor/three/jsm/postprocessing/OutputPass.js';
+import { initPost } from './post.js';
 import { buildTextures, buildSprites, SPR, toon } from './toon.js';
 import { buildRoom, buildPerson, buildHammer, buildItem, buildCat } from './models.js';
 import { initFx, updateFx, FX, emit } from './fx.js';
 import { GRADES, ROLES, MT, REGULARS } from './data.js';
+import { charsReady, hasChar, buildCharPerson, CH } from './chars.js';
+import { buildRoomV2 } from './env.js';
+
+// 리깅 캐릭터(GLB) 로딩을 잠깐 기다린다 (실패·지연 시 절차 모델로 폴백)
+await Promise.race([charsReady, new Promise(r => setTimeout(r, 12000))]);
+/** GLB가 있으면 리깅 캐릭터, 없으면 기존 절차 모델 */
+function makePerson(glbName, procOpts, height) {
+  if (glbName && hasChar(glbName)) {
+    try { return buildCharPerson(glbName, { height }); } catch (e) { console.warn('[chars] build failed', glbName, e); }
+  }
+  return buildPerson(procOpts);
+}
 
 export const W = {}; // 공유 월드 상태
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -43,12 +52,12 @@ export function initWorld(container) {
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
 
-  W.room = buildRoom(scene);
+  W.room = buildRoomV2(scene); // env.js (CC0 에셋 키트), 실패 시 내부에서 buildRoom으로 대체
   // 계산대를 오른쪽 옆으로 세워 손님 얼굴이 보이게
   W.room.counter.rotation.y = Math.PI / 2; W.room.counter.position.set(3.7, 0, 0.55);
 
   // 주인공
-  W.smith = buildPerson({ female: true, height: 1.62, skin: '#ffe2cc', hair: '#e8553a', hairStyle: 'ponytail', hairTie: '#ffd166', eye: '#d98a2a', top: '#f6f0e6', sleeve: '#ffe2cc', bottom: '#3d4b6e', legs: '#3d4b6e', boots: '#6a4028', apron: '#8a5232', gloves: '#a86e3e', goggles: true });
+  W.smith = makePerson('rine', { female: true, height: 1.62, skin: '#ffe2cc', hair: '#e8553a', hairStyle: 'ponytail', hairTie: '#ffd166', eye: '#d98a2a', top: '#f6f0e6', sleeve: '#ffe2cc', bottom: '#3d4b6e', legs: '#3d4b6e', boots: '#6a4028', apron: '#8a5232', gloves: '#a86e3e', goggles: true }, 1.62);
   scene.add(W.smith.root);
   W.hammer = buildHammer(); W.hammer.rotation.x = Math.PI / 2; W.hammer.position.set(0, -0.02, 0.02);
   W.smith.P.arms[0].hand.add(W.hammer);
@@ -57,8 +66,7 @@ export function initWorld(container) {
 
   // 고양이
   W.cat = buildCat(); W.cat.position.set(-4.3, 0, 2.5); W.cat.rotation.y = 0.6; scene.add(W.cat);
-  const cushion = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.45, 0.1, 20), toon('#7aa0d8')); cushion.position.set(-4.3, 0.05, 2.5); cushion.receiveShadow = true; scene.add(cushion);
-  W.cat.position.y = 0.1;
+  W.cat.position.y = 0.03;
 
   // 도제들, 손님, 진열품
   W.apprentices = []; W.customers = new Map(); W.showItems = [];
@@ -72,16 +80,12 @@ export function initWorld(container) {
   W.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: SPR.soft, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.9 }));
   W.glow.scale.setScalar(2.4); W.revealG.add(W.glow);
 
-  // 후처리 (외곽선은 지오메트리, 여기선 부드러운 빛 번짐만)
-  const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { samples: 4, type: THREE.HalfFloatType });
-  const composer = new EffectComposer(renderer, rt);
-  composer.addPass(new RenderPass(scene, camera));
-  W.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.32, 0.5, 0.86);
-  composer.addPass(W.bloom); composer.addPass(new OutputPass());
-  W.composer = composer;
+  // 후처리 (js/post.js: 블룸·색보정·비네트·품질 단계 / 외곽선은 지오메트리)
+  const post = initPost(renderer, scene, camera);
+  W.post = post; W.bloom = post.bloom; W.composer = post.composer;
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-    renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+    post.setSize(innerWidth, innerHeight);
   });
   W.cam = { pos: CAM.home.pos.clone(), look: CAM.home.look.clone(), tPos: CAM.home.pos.clone(), tLook: CAM.home.look.clone(), shake: 0 };
   W.raycaster = new THREE.Raycaster();
@@ -133,6 +137,7 @@ export function swing(p) { return new Promise(res => { p.anim.swing = 0; p.anim.
 export function cheer(p, power = 1) { p.anim.cheer = 1.2 * power; p.setMood('wow'); setTimeout(() => p.setMood('smile'), 1400); }
 function angLerp(a, b, t) { let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI; if (d < -Math.PI) d += Math.PI * 2; return a + d * t; }
 function updatePerson(p, dt) {
+  if (p.rig) return updateChar(p, dt);
   const A = p.anim, P = p.P, root = p.root; A.t += dt;
   const [armR, armL] = P.arms, [legR, legL] = P.legs;
   let walkK = 0;
@@ -190,6 +195,53 @@ function updatePerson(p, dt) {
   if (A.blinkAt < -0.12) A.blinkAt = R(2, 5);
 }
 
+/* ---------- 리깅 캐릭터 애니메이터 (클립 크로스페이드) ---------- */
+const _cq = new THREE.Quaternion(), _cv = new THREE.Vector3();
+function updateChar(p, dt) {
+  const A = p.anim, root = p.root, Rg = p.rig; A.t += dt;
+  if (p.mood !== p._mood) { // 표정 대신 몸짓
+    p._mood = p.mood;
+    if (p.mood === 'sad' && A.swing < 0) Rg.play('sad', { fade: 0.2, speed: 1.2 });
+  }
+  let walkK = 0;
+  if (A.mode === 'walk' && A.target) {
+    const d = A.target.clone().sub(root.position); d.y = 0;
+    const dist = d.length();
+    if (dist < 0.04) {
+      A.mode = 'idle'; root.position.x = A.target.x; root.position.z = A.target.z;
+      if (A.resolve) { const r = A.resolve; A.resolve = null; r(); }
+    } else {
+      d.normalize(); root.position.addScaledVector(d, Math.min(dist, A.speed * dt));
+      root.rotation.y = angLerp(root.rotation.y, Math.atan2(d.x, d.z), Math.min(1, dt * 10));
+      walkK = 1;
+    }
+  }
+  if (A.mode === 'idle' && A.faceR != null) root.rotation.y = angLerp(root.rotation.y, A.faceR, Math.min(1, dt * 6));
+  // 기본 상태
+  const base = A.cheer > 0 ? 'cheer' : walkK ? 'walk' : A.work ? (root.position.distanceTo(SPOT.junk.p) < 0.6 ? 'dig' : 'work') : (p.idleClip || 'idle');
+  Rg.setBase(base, 0.25);
+  if (Rg.base) Rg.base.timeScale = base === 'walk' ? A.speed / 1.15 : 1;
+  if (A.cheer > 0) A.cheer -= dt;
+  root.position.y = 0;
+  // 망치질: 타격 프레임에서 resolve
+  if (A.swing >= 0) {
+    const hit = CH.swingHit ?? 0.8, top = CH.swingTop ?? 0.4;
+    if (!A.swingAct) {
+      const from = Math.max(0, top - 0.25), speed = (hit - from) / 0.27;
+      A.swingSpd = speed; A.swingImpact = (hit - from) / speed;
+      A.swingAct = Rg.play('swing', { speed, from, fade: 0.06 });
+      A.swing = 0;
+    }
+    A.swing += dt;
+    if (A.swing >= A.swingImpact && A.swingRes) { const r = A.swingRes; A.swingRes = null; r(); }
+    if (A.swing >= A.swingImpact + 0.2 || !A.swingAct) { Rg.stopOneShot(0.15); A.swingAct = null; A.swing = -1; if (A.swingRes) { const r = A.swingRes; A.swingRes = null; r(); } }
+  }
+  Rg.update(dt);
+  // 들고 가기: 왼팔을 앞으로 (클립 위에 덮어쓰기)
+  A.carryW = lerp(A.carryW || 0, A.carry ? 1 : 0, Math.min(1, dt * 8));
+  if (A.carryW > 0.01) Rg.armPose('L', [0.08, -0.75, 0.66], [0.05, 0.05, 1], A.carryW);
+}
+
 /* ---------- 손님 ---------- */
 const HAIRS = ['#3a2a20', '#8a5a2a', '#e8c46a', '#2a2a3a', '#b0503a', '#d0d0d8', '#6a3a7a'];
 const SKINS = ['#ffe2cc', '#f6d0b0', '#e8b890', '#c99a70', '#a8785a'];
@@ -199,13 +251,15 @@ export function spawnCustomerModel(c) {
   const role = ROLES.find(r => r.id === c.role);
   const L = c.reg ? REGULARS.find(r => r.id === c.reg)?.look : null;
   const female = L ? L.female : Math.random() < 0.5;
-  const p = buildPerson({
+  const glb = c.reg ? c.reg.replace(/^r_/, '') : c.role;
+  const p = makePerson(glb, {
     female, height: L ? (female ? 1.6 : 1.7) : R(1.45, 1.72), skin: SKINS[L ? L.skin : Math.floor(Math.random() * SKINS.length)],
     hair: L ? L.hair : HAIRS[Math.floor(Math.random() * HAIRS.length)], hairStyle: L ? L.hairStyle : female ? (Math.random() < .5 ? 'long' : 'ponytail') : 'short',
     eye: L ? L.eye : ['#5a8fd8', '#4a9a5a', '#8a5a3a', '#7a5ad8'][Math.floor(Math.random() * 4)],
     top: role.cloth, bottom: '#4a3a30', boots: '#4a3020', hat: role.hat, hatColor: role.cloth,
-  });
+  }, CH.meta[glb]?.h ? CH.meta[glb].h * (c.reg ? 1 : R(0.96, 1.04)) : undefined);
   setupAnimator(p);
+  if (p.rig) p.idleClip = ['idle', 'wait', 'idle', 'talk'][Math.floor(Math.random() * 4)];
   p.root.position.copy(DOOR); W.scene.add(p.root);
   p.cid = c.id; p.root.traverse(o => { if (o.isMesh) o.userData.cid = c.id; });
   W.customers.set(c.id, p);
@@ -238,7 +292,7 @@ export function syncApprentices(n) {
   const want = Math.min(3, n);
   while (W.apprentices.length < want) {
     const i = W.apprentices.length;
-    const p = buildPerson({ female: i % 2 === 1, height: 1.38, skin: SKINS[i + 1], hair: ['#5a3a20', '#2a2a3a', '#e8c46a'][i], hairStyle: i % 2 ? 'ponytail' : 'short', eye: '#5a8fd8', top: '#c8a070', bottom: '#5a4a3a', apron: '#6a4a2a', boots: '#4a3020' });
+    const p = makePerson(i % 2 ? 'appr_girl' : 'appr_boy', { female: i % 2 === 1, height: 1.38, skin: SKINS[i + 1], hair: ['#5a3a20', '#2a2a3a', '#e8c46a'][i], hairStyle: i % 2 ? 'ponytail' : 'short', eye: '#5a8fd8', top: '#c8a070', bottom: '#5a4a3a', apron: '#6a4a2a', boots: '#4a3020' }, 1.38);
     setupAnimator(p);
     const [x, z, r] = APPR_SPOTS[i]; p.root.position.set(x, 0, z); p.anim.faceR = r; p.root.rotation.y = r;
     const h = buildHammer(); h.scale.setScalar(0.8); h.rotation.x = Math.PI / 2; p.P.arms[0].hand.add(h);

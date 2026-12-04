@@ -1,6 +1,7 @@
 /* 모루 룰렛: 돌림판이 돌아가며 칸마다 딸깍, 천천히 멈춘다 */
 import * as G from './game.js';
 import { SFX } from './audio.js';
+import { FXUI } from './fx.js';
 
 export function roulWheelHtml() {
   const sl = G.roulSlots(), n = sl.length, a = 360 / n;
@@ -34,6 +35,8 @@ export async function spinWheel(how, onDone) {
     requestAnimationFrame(step);
   });
   if (r.slot.big) { SFX.fanfare(); SFX.perfect(); } else SFX.coin(4);
+  { const b = (document.querySelector('#panel .wPin') || wheel).getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height + 30;   // 당첨 칸 위 이펙트
+    if (r.slot.big) { FXUI.burst(x, y, r.slot.col || '#ffd166', 60); FXUI.flash('#fff2c0', 0.3, 0.4); } else FXUI.sparkle(x, y, r.slot.col || '#ffd166', 10, 0.3); }
   spinning = false;
   onDone(r);
 }

@@ -1,0 +1,97 @@
+/* 후처리(메인 장면 전용) — three.js 공식 패스만 사용
+   RenderPass → UnrealBloomPass(밝은 발광부만) → ColorCorrection(따뜻한 공방 톤) → Vignette → OutputPass → (저사양) FXAA
+   품질 단계: 기기 감지로 시작 → 실제 FPS가 낮으면 자동으로 한 단계씩 낮춘다(해상도 → 블룸 → 파티클 수). */
+import * as THREE from 'three';
+import { EffectComposer } from '../vendor/three/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from '../vendor/three/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from '../vendor/three/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from '../vendor/three/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from '../vendor/three/jsm/postprocessing/ShaderPass.js';
+import { VignetteShader } from '../vendor/three/jsm/shaders/VignetteShader.js';
+import { ColorCorrectionShader } from '../vendor/three/jsm/shaders/ColorCorrectionShader.js';
+import { FXAAShader } from '../vendor/three/jsm/shaders/FXAAShader.js';
+
+const mobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900);
+const weak = (navigator.hardwareConcurrency || 8) <= 4;
+/* 단계: 0 저사양 · 1 보통 · 2 고사양 */
+const TIERS = [
+  { prCap: 1, msaa: 0, bloom: false, fxaa: true, particles: 0.45, lights: 1 },
+  { prCap: 1.5, msaa: 2, bloom: true, fxaa: false, particles: 0.75, lights: 2 },
+  { prCap: 2, msaa: 4, bloom: true, fxaa: false, particles: 1, lights: 2 },
+];
+const forced = new URLSearchParams(location.search).get('q');
+export const QUALITY = {
+  tier: forced != null ? Math.max(0, Math.min(2, +forced)) : mobile ? 0 : weak ? 1 : 2,
+  reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  get particles() { return TIERS[this.tier].particles; },
+  get lights() { return TIERS[this.tier].lights; },
+};
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', e => { QUALITY.reduceMotion = e.matches; });
+
+let P = null;
+export function initPost(renderer, scene, camera) {
+  const T = TIERS[QUALITY.tier];
+  let pr = Math.min(devicePixelRatio, T.prCap);
+  renderer.setPixelRatio(pr);
+  const rt = new THREE.WebGLRenderTarget(innerWidth * pr, innerHeight * pr, { samples: T.msaa, type: THREE.HalfFloatType });
+  const composer = new EffectComposer(renderer, rt);
+  composer.setPixelRatio(pr);
+  composer.addPass(new RenderPass(scene, camera));
+  // 블룸: 임계값을 높게 잡아 불꽃·발광 재질·가산 파티클만 번지게 (벽·옷은 번지지 않음)
+  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.32, 0.5, 0.86);
+  bloom.enabled = T.bloom;
+  composer.addPass(bloom);
+  // 색보정: 아주 살짝 따뜻하게(주황빛 공방), 어두운 쪽은 붉은 갈색으로
+  const grade = new ShaderPass(ColorCorrectionShader);
+  grade.uniforms.powRGB.value.set(1.02, 1.0, 1.04);
+  grade.uniforms.mulRGB.value.set(1.02, 1.0, 0.97);
+  grade.uniforms.addRGB.value.set(0.004, 0.0, -0.004);
+  composer.addPass(grade);
+  // 비네트: 가장자리만 은은하게
+  const vig = new ShaderPass(VignetteShader);
+  vig.uniforms.offset.value = 0.62; vig.uniforms.darkness.value = 0.95;   // 모서리 약 17% 어둡게
+  composer.addPass(vig);
+  composer.addPass(new OutputPass());
+  const fxaa = new ShaderPass(FXAAShader);
+  fxaa.enabled = T.fxaa;
+  composer.addPass(fxaa);
+  const setSize = (w, h) => {
+    renderer.setPixelRatio(pr); renderer.setSize(w, h);
+    composer.setPixelRatio(pr); composer.setSize(w, h);
+    fxaa.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
+  };
+  setSize(innerWidth, innerHeight);
+  P = { composer, bloom, grade, vig, fxaa, setSize, renderer, get pr() { return pr; }, set pr(v) { pr = v; } };
+  // 화면 번쩍임(3D 화면 위, UI 아래)
+  const fl = document.createElement('div'); fl.id = 'fxFlash';
+  renderer.domElement.parentElement?.appendChild(fl);
+  P.flashEl = fl;
+  return P;
+}
+
+/** 화면 번쩍임: 3D 화면만 살짝 밝힌다 (모션 줄이기 설정이면 약하게) */
+export function screenFlash(color = '#fff6d8', strength = 0.6, dur = 0.35) {
+  if (!P?.flashEl) return;
+  if (QUALITY.reduceMotion) strength *= 0.35;
+  const el = P.flashEl;
+  el.style.background = `radial-gradient(ellipse at 50% 50%, ${color} 0%, ${color} 35%, transparent 100%)`;
+  el.animate([{ opacity: strength }, { opacity: 0 }], { duration: dur * 1000, easing: 'cubic-bezier(.2,.7,.3,1)' });
+}
+
+/* 자동 품질 조절: 3초 평균 FPS가 42 아래면 한 단계 내린다 (최대 4번) */
+let acc = 0, frames = 0, drops = 0, grace = 4;
+export function postTick(dt) {
+  if (!P || document.hidden) return;
+  if (grace > 0) { grace -= dt; return; }       // 로딩 직후 스파이크 무시
+  acc += dt; frames++;
+  if (acc < 3) return;
+  const fps = frames / acc; acc = 0; frames = 0;
+  if (fps >= 42 || drops >= 4) return;
+  drops++;
+  if (P.pr > 1.01) { P.pr = Math.max(1, P.pr - 0.25); P.setSize(innerWidth, innerHeight); }
+  else if (P.bloom.enabled) { P.bloom.enabled = false; }
+  else if (QUALITY.tier > 0) { QUALITY.tier--; }
+  grace = 1.5;
+  console.info(`[post] fps ${fps.toFixed(0)} → 품질 낮춤 (pr ${P.pr}, bloom ${P.bloom.enabled}, tier ${QUALITY.tier})`);
+}
+export const POST = () => P;

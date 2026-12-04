@@ -1,0 +1,195 @@
+/* =========================================================
+   UI v4 — 일러스트 장식 레이어 (ui2.css 위에 덮어씀)
+   SDXL / Animagine 으로 생성한 황동 필리그리 프레임·리본·보석·담쟁이 양피지를
+   9-slice / 배경 레이어로 잘라 쓴다.  출처·라이선스: assets/ui/CREDITS.md
+   ※ transform/filter/animation 은 position:fixed 자식을 가진 조상(#ui,#modal,body)에 걸지 않는다.
+   ========================================================= */
+:root{
+  --fr:url(../assets/ui/kit2/fr_panel.webp);
+  --rib:url(../assets/ui/kit2/rb.webp);
+  --ivy:url(../assets/ui/kit2/iv_bl.webp) left 0 bottom 0/124px no-repeat,
+        url(../assets/ui/kit2/iv_br.webp) right 0 bottom 0/124px no-repeat;
+  --ivyM:url(../assets/ui/kit2/iv_tl.webp) left 0 top 0/104px no-repeat,
+         url(../assets/ui/kit2/iv_tr.webp) right 0 top 0/104px no-repeat,
+         url(../assets/ui/kit2/iv_bl.webp) left 0 bottom 0/104px no-repeat,
+         url(../assets/ui/kit2/iv_br.webp) right 0 bottom 0/104px no-repeat;
+  --vig:radial-gradient(120% 90% at 50% 40%,transparent 55%,rgba(150,95,35,.16) 100%);
+}
+
+/* ---------- 패널: 필리그리 황동 프레임 + 담쟁이 양피지 ---------- */
+#panel{
+  border-image:none;
+  background:url(../assets/ui/kit2/iv_bl.webp) left bottom/124px no-repeat padding-box,url(../assets/ui/kit2/iv_br.webp) right bottom/124px no-repeat padding-box,
+    var(--vig) padding-box,linear-gradient(180deg,rgba(255,252,240,.55),rgba(246,228,190,.35)) padding-box,var(--tx-paper) padding-box,linear-gradient(#f8ebcd,#f8ebcd) padding-box,
+    linear-gradient(135deg,rgba(255,200,130,.14),rgba(0,0,0,.38)) border-box,var(--tx-wood) border-box,var(--wal2) border-box;
+  box-shadow:0 0 0 3px var(--wal4),0 0 0 7px var(--wal2),0 0 0 9px var(--wal4),var(--lift);
+}
+#panel::after{
+  content:'';position:absolute;inset:0;border:38px solid transparent;border-image:var(--fr) 108 / 38px stretch;
+  pointer-events:none;z-index:6;filter:drop-shadow(0 2px 2px rgba(30,12,2,.55));
+}
+#panel header{margin:-22px -22px 0;padding:34px 44px 12px 36px!important;border-bottom:0;box-shadow:inset 0 -2px 0 rgba(0,0,0,.5),0 6px 10px rgba(40,20,5,.35)}
+#panel header::before{content:'';position:absolute;left:22px;right:22px;bottom:0;height:3px;background:linear-gradient(90deg,transparent,var(--br2) 12%,var(--br1) 50%,var(--br2) 88%,transparent)}
+#panel header::after{left:0;right:0;bottom:-24px;height:24px;background:url(../assets/ui/kit2/dv.webp) center/auto 24px no-repeat;opacity:.95}
+#panel h2{
+  min-height:40px;margin-left:-14px;padding:0 4px;border:solid transparent;border-width:0 68px 0 62px;border-image:var(--rib) 0 165 0 165 fill / 0 68px 0 62px stretch;
+  background:none;color:#fff3d6;text-shadow:0 2px 0 #5a0d0a,0 0 10px rgba(255,120,80,.45);font-size:21px;line-height:40px;filter:none
+}
+#panel h2 .emo,#panel h2 img{margin-top:-2px}
+#panelBody{padding-top:28px}
+/* 스크롤바: 황동 */
+#panelBody::-webkit-scrollbar-thumb{background:linear-gradient(90deg,#fff0b8,#b07a24);border:2px solid #e9d3a2;border-radius:8px}
+
+/* ---------- 섹션 제목: 일러스트 리본 ---------- */
+.sec{
+  min-height:34px;margin:22px -2px 12px;padding:6px 0;line-height:1.25;align-content:center;row-gap:0;gap:var(--s2);justify-content:center;text-align:center;
+  border:solid transparent;border-width:0 58px;border-image:var(--rib) 0 165 0 165 fill / 0 58px stretch;
+  color:#fff3d6;text-shadow:0 2px 0 #5a0d0a;font-size:16px;letter-spacing:.3px;position:relative;
+}
+.sec::before,.sec::after{display:none}
+.sec small{color:#ffd9b0;text-shadow:0 1px 0 #5a0d0a}
+.sec .btn{margin-left:var(--s2)}
+
+/* ---------- 카드 깊이: 안쪽 비네팅 + 상단 하이라이트 ---------- */
+.row,.rev,.jour,.reg,.qCard,.recipe,.mastery,.codexHead,.stat2>div,.wall>div,.trends>div,.meCard,.repairReq,.story,.reqBox,.offerItem,.deal,.lotCard,.uqCard,.stat3{
+  background:radial-gradient(130% 120% at 50% 0%,rgba(255,255,255,.55),transparent 55%),radial-gradient(140% 120% at 50% 50%,transparent 58%,rgba(170,115,45,.22) 100%),linear-gradient(180deg,rgba(255,253,244,.96),rgba(250,234,198,.96)),var(--tx-paper);
+}
+.hint{background:linear-gradient(90deg,rgba(200,150,60,.22),rgba(200,150,60,.08));box-shadow:inset 3px 0 0 var(--br2),inset 0 0 0 1px rgba(180,130,60,.3)}
+
+/* ---------- 아이템 카드: 등급별 일러스트 프레임 ---------- */
+.item{--cf:url(../assets/ui/kit2/cf0.webp);overflow:visible}
+.item.g1{--cf:url(../assets/ui/kit2/cf1.webp)}.item.g2{--cf:url(../assets/ui/kit2/cf2.webp)}
+.item.g3{--cf:url(../assets/ui/kit2/cf3.webp)}.item.g4{--cf:url(../assets/ui/kit2/cf4.webp)}.item.g5{--cf:url(../assets/ui/kit2/cf5.webp)}
+.item,.item.g0,.item.g1,.item.g2,.item.g3,.item.g4,.item.g5{
+  box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--gc) 55%,#5a3a1a),inset 0 -16px 20px -10px color-mix(in srgb,var(--gc) 35%,transparent),0 5px 0 -1px var(--wal4),0 9px 12px rgba(40,20,5,.28);
+  border-radius:9px;
+}
+.item::before,.item.g1::before,.item.g2::before,.item.g3::before,.item.g4::before,.item.g5::before{
+  content:'';position:absolute;inset:-7px;width:auto;height:auto;transform:none;border-radius:0;background:none;box-shadow:none;
+  border:solid transparent;border-width:30px;border-image:var(--cf) 72 / 30px stretch;pointer-events:none;z-index:2;
+  filter:drop-shadow(0 1px 1px rgba(0,0,0,.4));
+}
+.item.g5::before{filter:drop-shadow(0 0 5px #ff9ad0) drop-shadow(0 1px 1px rgba(0,0,0,.4))}
+.item.g4::before{filter:drop-shadow(0 0 4px #ffb040) drop-shadow(0 1px 1px rgba(0,0,0,.4))}
+.item::after{overflow:hidden}
+.item .tagS{z-index:3}
+.cc{border-radius:7px}
+
+/* ---------- 슬롯칩 선택 보석 ---------- */
+.chip.on::after{width:30px;height:30px;top:-13px;right:-13px;border-radius:0;background:url(../assets/ui/kit2/gem_g.webp) center/contain no-repeat;box-shadow:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.45))}
+.chip.on::before{top:-4px;right:-1px;width:6px;height:11px;z-index:3}
+
+/* ---------- 탭: 보석 소켓 ---------- */
+.tab,.tab.on{border:0;border-image:none;border-radius:10px;min-height:38px;position:relative;padding:8px 2px 6px 23px;font-size:14px;line-height:1.15;letter-spacing:-.3px}
+.tab{background:linear-gradient(180deg,rgba(255,200,130,.1),rgba(0,0,0,.3)),var(--tx-wood),var(--wal2);color:#e8cf9c;
+  box-shadow:inset 0 0 0 1.5px var(--br3),inset 0 2px 3px rgba(255,210,140,.18),0 3px 0 var(--wal4);text-shadow:0 1px 0 #000}
+.tab.on{background:linear-gradient(180deg,#fff3c0,#e8b955 60%,#c08a2a);color:#4a2a00;text-shadow:0 1px 0 rgba(255,255,255,.55);
+  box-shadow:inset 0 0 0 2px #7a4e10,inset 0 2px 0 rgba(255,255,255,.55),0 4px 0 var(--wal4),0 0 14px rgba(255,190,70,.45);transform:translateY(-2px)}
+.tab::before{content:'';position:absolute;left:3px;top:50%;width:20px;height:20px;margin-top:-10px;background:url(../assets/ui/kit2/gem_d.webp) center/contain no-repeat;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))}
+.tab.on::before{background-image:url(../assets/ui/kit2/gem_r.webp);filter:drop-shadow(0 0 6px rgba(255,70,70,.9))}
+
+/* ---------- 독: 조각된 나무 레일 ---------- */
+#dock{padding:24px 14px 20px;border-radius:12px;box-shadow:0 0 0 2px var(--wal4),0 0 0 4px var(--br3),0 0 0 6px var(--wal4),0 12px 0 6px rgba(25,12,4,.9),0 24px 30px rgba(25,12,4,.4)}
+#dock::before,#dock::after{
+  content:'';position:absolute;left:0;right:0;height:22px;top:0;bottom:auto;opacity:1;background:none;border-radius:0;
+  border:solid transparent;border-width:22px 0 0;border-image:url(../assets/ui/kit2/dk.webp) 42 177 0 197 / 22px 98px 0 108px round;pointer-events:none;
+}
+#dock::after{top:auto;bottom:0;transform:scaleY(-1)}
+#dock button{min-width:70px}
+
+/* ---------- HUD: 모서리 리벳 + 하이라이트 ---------- */
+.hcard::after{content:'';position:absolute;inset:3px;border-radius:11px;pointer-events:none;background:radial-gradient(120% 80% at 50% 0,rgba(255,215,150,.16),transparent 60%)}
+#goal{background:var(--vig),var(--paperBG)}
+
+/* ---------- 모달 카드 ---------- */
+#card,.howCard .hc{
+  border:26px solid transparent;border-image:var(--fr) 108 / 34px stretch;
+  background:var(--ivyM),var(--vig),var(--paperBG);
+  box-shadow:0 0 0 3px var(--wal4),0 0 0 7px var(--wal2),0 0 0 9px var(--wal4),0 0 0 15px color-mix(in srgb,var(--gc,#c8925a) 40%,transparent),0 0 60px color-mix(in srgb,var(--gc,#c8925a) 38%,transparent),var(--lift);
+}
+#card h2::after{background:url(../assets/ui/kit2/dv.webp) center/auto 22px no-repeat;height:22px;bottom:-4px;opacity:.95}
+#card h2{padding-bottom:22px}
+#modal.side #card{box-shadow:0 0 0 3px var(--wal4),0 0 0 7px var(--wal2),0 0 0 9px var(--wal4),0 0 0 14px color-mix(in srgb,var(--gc,#c8925a) 45%,transparent),var(--lift)}
+@keyframes glowC3{50%{box-shadow:0 0 0 3px var(--wal4),0 0 0 7px var(--wal2),0 0 0 9px var(--wal4),0 0 0 16px var(--gc),0 0 50px var(--gc),var(--lift)}}
+#modal.side.g4 #card,#modal.side.g5 #card{animation:sideIn2 .6s var(--ease),glowC3 1.8s ease-in-out infinite}
+
+/* 타이틀(시작) 화면 */
+.introKey{box-shadow:inset 0 0 0 2px var(--br2),inset 0 -40px 50px -26px var(--pp1);margin:-8px -12px 4px}
+.introKey img{filter:saturate(1.08) contrast(1.04)}
+.introTitle{
+  display:table;margin:-30px auto 6px;padding:0 6px;min-height:58px;line-height:58px;font-size:31px;letter-spacing:1px;
+  border:solid transparent;border-width:0 100px;border-image:var(--rib) 0 165 0 165 fill / 0 100px stretch;
+  background:none;-webkit-background-clip:border-box;background-clip:border-box;color:#fff3d6;filter:none;
+  text-shadow:0 3px 0 #5a0d0a,0 0 18px rgba(255,150,80,.6);
+}
+.introTitle+.sub{color:var(--wal1);font-weight:700;letter-spacing:3px;margin-top:0}
+
+/* ---------- 대화창: 프레임 + 리본 명패 ---------- */
+.vnBox{
+  border:28px solid transparent;border-image:var(--fr) 108 / 36px stretch;border-radius:0;padding:14px 22px 6px;min-height:176px;
+  background:var(--ivyM),var(--vig),var(--paperBG);
+  box-shadow:0 0 0 3px var(--wal4),0 0 0 7px var(--wal2),0 0 0 9px var(--wal4),0 14px 0 8px rgba(25,12,4,.85),0 30px 50px rgba(0,0,0,.5);
+}
+.vnName{
+  top:-58px;left:6px;height:44px;padding:0 4px;border-radius:0;box-shadow:none;background:none;gap:8px;align-items:center;
+  border:solid transparent;border-width:0 76px 0 68px;border-image:var(--rib) 0 165 0 165 fill / 0 76px 0 68px stretch;
+  filter:drop-shadow(0 4px 3px rgba(0,0,0,.45));
+}
+.vnName::before{content:'';width:12px;height:12px;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 30%,#fff,var(--c,#ff7a45) 60%);box-shadow:0 0 0 2px #e8b955,0 0 8px var(--c,#ff7a45)}
+.vnName b{color:#fff3d6;text-shadow:0 2px 0 #5a0d0a;font-size:20px;line-height:44px}
+.vnName small{color:#ffd9b0;text-shadow:0 1px 0 #5a0d0a}
+.vnText{padding:0 4px}
+.vnNext{right:14px;bottom:4px}
+
+/* ---------- 배너: 리본 ---------- */
+#banner{
+  background:none;clip-path:none;box-shadow:none;border:solid transparent;border-width:0 120px;border-image:var(--rib) 0 165 0 165 fill / 0 120px stretch;
+  padding:0 30px;min-height:70px;line-height:70px;font-size:23px;color:#fff3d6;text-shadow:0 2px 0 #5a0d0a,0 0 16px rgba(255,140,80,.6);
+  filter:drop-shadow(0 8px 10px rgba(0,0,0,.45));
+}
+
+/* ---------- 알림: 보석 소켓 두루마리 ---------- */
+.toast{padding:10px 16px 10px 30px;margin-left:12px;border-radius:6px;
+  background:linear-gradient(90deg,rgba(255,220,150,.45),transparent 30%),var(--paperBG);
+  box-shadow:inset 0 0 0 1.5px #c79d5c,inset 0 0 0 3.5px rgba(255,255,255,.5),0 0 0 2px var(--wal3),0 0 0 4px var(--br2),0 6px 12px rgba(20,8,2,.4);position:relative}
+.toast::before{content:'';position:absolute;left:-17px;top:50%;width:34px;height:34px;margin-top:-17px;background:url(../assets/ui/kit2/gem_r.webp) center/contain no-repeat;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))}
+
+/* ---------- 볼륨 슬라이더 (황동) ---------- */
+.vol{display:flex;align-items:center;gap:var(--s3);margin:10px 0 6px;padding:8px 14px;border-radius:10px;
+  background:linear-gradient(180deg,rgba(255,253,244,.9),rgba(250,234,198,.9));box-shadow:inset 0 0 0 1.5px #d2ad6e,inset 0 0 0 3px rgba(255,255,255,.6),0 3px 0 #b88e4c}
+.vol>span{flex:none;width:76px;font-family:var(--fd);font-weight:var(--fdw);font-size:14px;color:var(--wal2);display:flex;align-items:center;gap:4px}
+.vol>b{flex:none;width:42px;text-align:right;font-family:var(--fd);font-weight:var(--fdw);font-size:14px;color:var(--ember2)}
+input.brass{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:32px;margin:0;background:transparent;cursor:pointer;--p:100%}
+input.brass:focus-visible{outline:2px solid var(--br2);outline-offset:3px;border-radius:8px}
+input.brass::-webkit-slider-runnable-track{height:12px;border-radius:7px;
+  background:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,0) 50%) 0 0/var(--p) 100% no-repeat,linear-gradient(90deg,#ff8a3c,#ffd25a) 0 0/var(--p) 100% no-repeat,linear-gradient(#1b0f06,#3a2412);
+  box-shadow:inset 0 2px 3px rgba(0,0,0,.7),0 0 0 2px var(--br3),0 1px 0 2px var(--wal4)}
+input.brass::-moz-range-track{height:12px;border-radius:7px;background:linear-gradient(#1b0f06,#3a2412);box-shadow:inset 0 2px 3px rgba(0,0,0,.7),0 0 0 2px var(--br3),0 1px 0 2px var(--wal4)}
+input.brass::-moz-range-progress{height:12px;border-radius:7px;background:linear-gradient(90deg,#ff8a3c,#ffd25a)}
+input.brass::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:34px;height:34px;margin-top:-11px;border:0;border-radius:0;background:url(../assets/ui/kit2/gem_r.webp) center/contain no-repeat;filter:drop-shadow(0 2px 2px rgba(0,0,0,.55));transition:transform .15s var(--ease)}
+input.brass::-moz-range-thumb{width:34px;height:34px;border:0;border-radius:0;background:url(../assets/ui/kit2/gem_r.webp) center/contain no-repeat}
+input.brass:hover::-webkit-slider-thumb{transform:scale(1.12)}
+input.brass:active::-webkit-slider-thumb{transform:scale(.94)}
+
+/* ---------- 모바일 ---------- */
+@media(max-width:760px){
+  #panel::after{border-width:28px;border-image-width:28px}
+  #panel header{margin:-16px -16px 0;padding:26px 18px 10px 26px!important}
+  #panel h2{border-width:0 52px 0 46px;border-image-width:0 52px 0 46px;min-height:34px;line-height:34px;font-size:18px;margin-left:-8px}
+  #banner{border-width:0 76px;border-image-width:0 76px;min-height:46px;line-height:46px;font-size:17px;padding:0 10px}
+  .sec{border-width:0 44px;border-image-width:0 44px;min-height:30px;font-size:14.5px}
+  #dock{padding:20px 6px 16px}
+  #dock button{min-width:0}
+  .tab,.tab.on{white-space:normal;text-overflow:clip;line-height:1.15;font-size:13px;padding:5px 1px 5px 21px;letter-spacing:-.4px}
+  .tab::before{width:17px;height:17px;margin-top:-8px}
+  #dock::before,#dock::after{border-width:16px 0 0;height:16px;border-image-width:16px 60px 0 66px}
+  #card,.howCard .hc{border-width:20px;border-image-width:26px}
+  .vnBox{border-width:22px;border-image-width:28px;padding:10px 12px 4px}
+  .vnName{top:-50px;left:0;height:38px;border-width:0 60px 0 54px;border-image-width:0 60px 0 54px}
+  .vnName b{font-size:17px;line-height:38px}
+  .introTitle{font-size:24px;min-height:46px;line-height:46px;border-width:0 74px;border-image-width:0 74px;margin-top:-22px}
+  .vol>span{width:64px}
+  .sec small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;line-height:1.25;max-width:100%}
+  #dock,#dock *{scrollbar-width:none}
+  #dock::-webkit-scrollbar,#dock *::-webkit-scrollbar{display:none}
+}

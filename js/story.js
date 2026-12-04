@@ -2,7 +2,8 @@
    기본은 자유 플레이. 퀘스트는 길잡이와 보상일 뿐 막지 않는다. 등장인물·대사는 모두 오리지널. */
 import * as G from './game.js';
 import { S, fmt, BP, GRADES, KINDS, STAGES, MT } from './game.js';
-import { SFX } from './audio.js';
+import { SFX, pushScene, popScene } from './audio.js';
+import { emoSrc } from './emoji.js';
 
 /* ---------- 등장인물 ---------- */
 export const CAST = {
@@ -179,6 +180,7 @@ export const isTalking = () => talking;
 /* 초상: assets/portraits/{id}.webp (애니 일러스트, 투명 배경). 파일이 없으면 이모지로 대신 */
 const pCache = {};
 function emojiPortrait(who) {
+  { const s = emoSrc(CAST[who] ? CAST[who].icon : '🙂'); if (s) return s.replace('.webp', '@2x.webp'); }
   const c = CAST[who], cv = document.createElement('canvas'); cv.width = 320; cv.height = 360;
   const g = cv.getContext('2d');
   g.font = '230px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -194,6 +196,7 @@ const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;'
 window.__pfb = portraitFallback;
 export function talk(lines, meta = {}) {
   return new Promise(res => {
+    pushScene('story');
     const box = document.createElement('div'); box.className = 'vn';
     const others = [...new Set(lines.map(l => l[0]).filter(w => w !== 'rine'))];
     const right = others[0] || null;
@@ -223,7 +226,7 @@ export function talk(lines, meta = {}) {
       typing = setInterval(() => { k += 2; textEl.textContent = full.slice(0, k); if (k % 6 === 0) SFX.click(); if (k >= full.length) { clearInterval(typing); typing = null; } }, 28);
     };
     const next = () => { if (typing) { clearInterval(typing); typing = null; textEl.textContent = full; return; } show(); };
-    const end = () => { clearInterval(typing); removeEventListener('keydown', key); box.classList.add('out'); setTimeout(() => box.remove(), 250); res(); };
+    const end = () => { clearInterval(typing); removeEventListener('keydown', key); popScene('story'); box.classList.add('out'); setTimeout(() => box.remove(), 250); res(); };
     const key = e => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); next(); } else if (e.code === 'Escape') { e.preventDefault(); skip(); } };
     const skip = () => { if (meta.reward && !box.dataset.rew) { i = lines.length - 1; clearInterval(typing); typing = null; show(); } else end(); };
     box.addEventListener('click', e => { if (e.target.closest('.vnSkip')) { skip(); return; } next(); });

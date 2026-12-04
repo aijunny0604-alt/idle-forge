@@ -1,0 +1,25 @@
+/* 이펙트 레이어 (js/fx.js · js/post.js) — 조상 요소에 transform/filter를 걸지 않는다(고정 위치 함정) */
+#fxFlash{position:absolute;inset:0;pointer-events:none;opacity:0;mix-blend-mode:screen}
+#fxUI{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:80;visibility:hidden}
+.fxUIFlash{position:fixed;inset:0;pointer-events:none;z-index:79;mix-blend-mode:screen;opacity:0}
+
+/* 데미지·판정 숫자: 튀어나왔다가 살짝 흔들리며 떠오름 */
+.fxNum{position:fixed;z-index:81;pointer-events:none;transform:translate(-50%,-50%);white-space:nowrap;
+  font-family:var(--fd,'GmarketSans',sans-serif);font-weight:var(--fdw,700);font-size:34px;line-height:1;color:#fff;
+  -webkit-text-stroke:5px #3a1f12;paint-order:stroke fill;text-shadow:0 4px 0 rgba(58,31,18,.55);
+  animation:fxNumPop 1.05s cubic-bezier(.2,.9,.3,1) forwards}
+.fxNum.crit{font-size:46px;color:#ffe066;-webkit-text-stroke-color:#8a2a00;
+  background:linear-gradient(#fff6b0,#ffb020 55%,#ff6a00);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 3px 0 #6a1a00) drop-shadow(0 0 10px rgba(255,170,40,.75))}
+.fxNum.heal{color:#8ff0a4;-webkit-text-stroke-color:#145a2a}
+.fxNum.miss{font-size:26px;color:#d8d0c8;-webkit-text-stroke-color:#4a4038}
+.fxNum.gold{color:#ffd84a;-webkit-text-stroke-color:#7a4a00}
+@keyframes fxNumPop{
+  0%{transform:translate(-50%,-50%) scale(.2);opacity:0}
+  14%{transform:translate(calc(-50% + var(--dx,0px)*.3),-62%) scale(1.35);opacity:1}
+  26%{transform:translate(calc(-50% + var(--dx,0px)*.5),-66%) scale(.95)}
+  36%{transform:translate(calc(-50% + var(--dx,0px)*.6),-70%) scale(1.05)}
+  75%{transform:translate(calc(-50% + var(--dx,0px)),-120%) scale(1);opacity:1}
+  100%{transform:translate(calc(-50% + var(--dx,0px)),-150%) scale(.9);opacity:0}
+}
+@media (prefers-reduced-motion: reduce){ .fxNum{animation-duration:.8s} }

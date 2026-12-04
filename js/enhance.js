@@ -2,6 +2,7 @@
 import * as G from './game.js';
 import { SFX } from './audio.js';
 import { itemIcon } from './world.js';
+import { FXUI } from './fx.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -36,7 +37,9 @@ export function enhanceOpen(id, onClose) {
     const it = find(); if (busy || !it || !G.canEnh(it)) return;
     busy = true;
     const card = box.querySelector('.enCard'); card.classList.add('charging');
-    for (let i = 0; i < 3; i++) { SFX.clank(0.7 + i * 0.2); card.classList.remove('hit'); void card.offsetWidth; card.classList.add('hit'); await sleep(260 + i * 90); }
+    const ico = () => { const b = (box.querySelector('.enIco') || card).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const gc = G.GRADES[it.g].color;
+    for (let i = 0; i < 3; i++) { SFX.clank(0.7 + i * 0.2); card.classList.remove('hit'); void card.offsetWidth; card.classList.add('hit'); FXUI.impact(...ico(), 0.4 + i * 0.35); await sleep(260 + i * 90); }
     const r = G.enhance(cur, guard && S.guard > 0);
     card.classList.remove('charging');
     let msg = '';
@@ -48,6 +51,11 @@ export function enhanceOpen(id, onClose) {
     render(msg);
     const nc = box.querySelector('.enCard');
     nc.classList.add(r.res === 'up' ? 'win' : r.res === 'broke' ? 'shatter' : 'lose');
+    { const [x, y] = ico();   // 결과 이펙트 (three.quarks 오버레이)
+      if (r.res === 'up') { FXUI.burst(x, y, gc, 30 + r.en * 4); FXUI.magic(x, y, gc); if (r.en >= 7) FXUI.flash(gc, 0.35, 0.5); }
+      else if (r.res === 'guarded') FXUI.shield(x, y, '#9ad8ff');
+      else if (r.res === 'broke') { FXUI.shatter(x, y); FXUI.flash('#ff5a3a', 0.35, 0.4); }
+      else FXUI.fizzle(x, y); }
     busy = false;
     G.save();
   }

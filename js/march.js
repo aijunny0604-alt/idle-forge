@@ -2,9 +2,11 @@
    좌우로 끌어 관문(인원 +/×, 숫돌, 방패)을 고르고, 적 무리와 부딪혀 싸우고, 상자를 줍고, 끝에서 두목과 붙는다. */
 import * as THREE from 'three';
 import * as G from './game.js';
-import { SFX } from './audio.js';
+import { SFX, pushScene, popScene } from './audio.js';
 import { toon, mk, rbox } from './toon.js';
 import { W } from './world.js';
+import { createFx } from './fx.js';
+import { emoSrc } from './emoji.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -16,6 +18,7 @@ const MAXV = 160;          // 화면에 그릴 최대 병사 수
 const texCache = new Map();
 function emojiTex(ch) {
   if (texCache.has(ch)) return texCache.get(ch);
+  { const s = emoSrc(ch); if (s) { const t = new THREE.TextureLoader().load(s.replace('.webp', '@2x.webp')); t.colorSpace = THREE.SRGBColorSpace; texCache.set(ch, t); return t; } }
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
   g.font = '100px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(ch, 64, 72);
@@ -67,6 +70,7 @@ function gatePair(i) {
 /* ---------- 본편 ---------- */
 export function marchGame(h) {
   return new Promise(resolve => {
+    pushScene('battle');
     const st = G.huntStats();
     const foes = h.foes.filter(f => !f.boss), bossF = h.foes.find(f => f.boss);
     const rec = bossF.hp / 6;                                   // 패널의 '권장 공격'과 같은 기준
@@ -181,14 +185,11 @@ export function marchGame(h) {
     const bossHpMax = Math.round(60 + 12 * h.stage); let bossHp = bossHpMax;
 
     // 파편
+    // 이펙트: three.quarks 월드 (이 장면 전용, 멀리서 보는 카메라라 2.2배 크기)
+    const fx = createFx(scene, { k: 2.2 });
     const bits = [];
-    const bitG = new THREE.BoxGeometry(0.16, 0.16, 0.16);
-    function burst(p, color, n = 10) {
-      for (let i = 0; i < n; i++) {
-        const m = new THREE.Mesh(bitG, toon(color)); m.position.copy(p); scene.add(m);
-        bits.push({ m, v: new THREE.Vector3(rnd(-4, 4), rnd(3, 7), rnd(-4, 4)), life: rnd(0.5, 0.9) });
-      }
-    }
+    function burst(p, color, n = 10) { fx.hit(p, color, n); }
+    let dustT = 0;
     // 던지는 망치
     const throws = [];
 
@@ -238,7 +239,7 @@ export function marchGame(h) {
       const lose = ourPow >= enemyPow ? Math.ceil(enemyPow / pow * dmgK * rnd(0.35, 0.55)) : N;
       const steps = Math.max(e.units.length, 1);
       for (let i = 0; i < steps; i++) {
-        const u = e.units[i]; if (u) { burst(u.position, '#ff8a6a', 6); u.visible = false; }
+        const u = e.units[i]; if (u) { fx.hit(u.position, '#ff8a6a', 8); if (i % 3 === 0) fx.slash(u.position, '#ffffff', 1.4); u.visible = false; }
         if (i % 2 === 0) SFX.clank(0.6 + Math.random() * 0.4);
         if (ourPow < enemyPow && i >= Math.floor(steps * ourPow / enemyPow)) break;
         await new Promise(r => setTimeout(r, 45));
@@ -264,11 +265,11 @@ export function marchGame(h) {
       else if (g.k === 'atk') { pow *= g.v; setPow(); }
       else if (g.k === 'def') { dmgK *= g.v; setPow(); }
       pop(g.sub || g.t, g.good ? 'crit' : 'hurt', sx, sy - 40);
-      if (g.good) { SFX.pop(); burst(new THREE.Vector3(x, 1.2, z), '#7ac8ff', 12); } else SFX.sad();
+      if (g.good) { SFX.pop(); fx.burst(new THREE.Vector3(x, 1.2, z), '#7ac8ff', 30); } else { SFX.sad(); fx.fizzle(new THREE.Vector3(x, 1.2, z)); }
     }
     function crate(e) {
       if (Math.abs(x - e.x) > 1.6) return;
-      e.objs.forEach(o => o.visible = false); burst(new THREE.Vector3(e.x, 0.6, e.z), '#e0a860', 10);
+      e.objs.forEach(o => o.visible = false); { const cp = new THREE.Vector3(e.x, 0.6, e.z); fx.rockBreak(cp, '#c08a4a'); fx.coins(cp, 10); }
       const got = G.rollDrops(e.foe); for (const k in got) got[k] = Math.max(1, Math.round(got[k] * 0.6));
       if (!Object.keys(got).length) got.gold = Math.round(rnd(3, 8) * (1 + h.stage * h.stage * 6));
       const [sx, sy] = toScr(new THREE.Vector3(e.x, 1, e.z));
@@ -307,7 +308,7 @@ export function marchGame(h) {
         if (bossT > 0.45) {
           bossT = 0;
           const k = Math.max(1, Math.round((1 + h.stage * 0.15) * dmgK * rnd(0.8, 1.6)));
-          setN(N - k); burst(new THREE.Vector3(x + rnd(-1.5, 1.5), 0.8, z + rnd(-1, 1)), '#4a8fe0', 5);
+          setN(N - k); fx.hit(new THREE.Vector3(x + rnd(-1.5, 1.5), 0.8, z + rnd(-1, 1)), '#4a8fe0', 6);
           bossS.position.z = -L - 3.4; setTimeout(() => bossS.position.z = -L - 4, 120);
           if (Math.random() < 0.4) SFX.clank(0.5);
         }
@@ -324,7 +325,7 @@ export function marchGame(h) {
         if (th.t >= 1) {
           scene.remove(th.m); throws.splice(i, 1);
           const dmg = pow * 1.6; bossHp -= dmg;
-          burst(bossS.position, '#ffd166', 6); SFX.clank(1.1);
+          fx.impact(bossS.position.clone().add(new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), 1.5)), 1.2, '#ffd166'); fx.slash(bossS.position.clone().add(new THREE.Vector3(0, 0, 1.5)), '#fff2c0', 2.4); SFX.clank(1.1);
           const [sx, sy] = toScr(bossS.position); pop('쾅!', 'crit', sx + rnd(-60, 60), sy + rnd(-40, 20));
           bossS.scale.set(5.9, 5.1, 1); setTimeout(() => bossS.scale.set(5.5, 5.5, 1), 80);
         }
@@ -341,6 +342,9 @@ export function marchGame(h) {
       cam.position.set(x * 0.4, 9.5, camZ); cam.lookAt(x * 0.25, 0, camZ - 15);
       progI.style.width = Math.min(100, -z / L * 100) + '%';
       const [cx, cy] = toScr(new THREE.Vector3(x, 2.4, z)); cntEl.style.transform = `translate(${cx}px,${cy}px)`;
+      // 행군 흙먼지 + 이펙트 갱신
+      if (phase === 'run' && (dustT -= dt) <= 0) { dustT = 0.12; fx.spawn('dustPuff', new THREE.Vector3(x + rnd(-1, 1), 0.1, z + 1.2), 2, { color: '#e8dcc8', size: 1.2 }); }
+      fx.update(dt);
       renderer.render(scene, cam);
       if (!ended) raf = requestAnimationFrame(tick);
     }
@@ -356,9 +360,10 @@ export function marchGame(h) {
     async function finish() {
       if (ended) return; ended = true; cancelAnimationFrame(raf);
       const won = !lost;
-      if (won) { kills++; slain++; const got = G.rollDrops(bossF); const [sx, sy] = toScr(bossS.position); addLoot(got, sx, sy); bossS.visible = false; burst(bossS.position, '#ffd166', 30); SFX.fanfare(); SFX.perfect(); }
+      if (won) { kills++; slain++; const got = G.rollDrops(bossF); const [sx, sy] = toScr(bossS.position); addLoot(got, sx, sy); bossS.visible = false; fx.burst(bossS.position, '#ffd166', 80); fx.rockBreak(bossS.position, '#d8cbb4'); SFX.fanfare(); SFX.perfect(); }
       else { for (const k in loot) loot[k] = Math.floor(loot[k] / 2); SFX.sad(); }
       renderer.render(scene, cam);
+      { let lt = performance.now(); const fxLoop = now => { if (!box.isConnected || renderer.getContext().isContextLost()) return; fx.update(Math.min(0.05, (now - lt) / 1000)); lt = now; renderer.render(scene, cam); requestAnimationFrame(fxLoop); }; requestAnimationFrame(fxLoop); }   // 끝난 뒤에도 폭발 이펙트는 마저 재생
       bossEl.classList.remove('on');
       await new Promise(r => setTimeout(r, 700));
       box.classList.add('done');
@@ -371,9 +376,9 @@ export function marchGame(h) {
       await new Promise(res => { c.onclick = e => { if (e.target.closest('[data-c]')) { SFX.click(); res(); } }; });
       removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('resize', resize);
       box.classList.add('end');
-      setTimeout(() => { box.remove(); renderer.dispose(); renderer.forceContextLoss(); W.mg = false; }, 400);
+      setTimeout(() => { box.remove(); fx.dispose(); renderer.dispose(); renderer.forceContextLoss(); W.mg = false; }, 400);
       for (const k in loot) if (!loot[k]) delete loot[k];
-      resolve({ won, kills, loot, boss: won, bossName: bossF.n, slain });
+      popScene('battle'); resolve({ won, kills, loot, boss: won, bossName: bossF.n, slain });
     }
   });
 }

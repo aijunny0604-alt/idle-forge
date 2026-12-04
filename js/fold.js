@@ -3,6 +3,7 @@
    조작: 마우스로 끌기/클릭 · 터치로 끌기 · 방향키/WASD. 왔던 칸으로 되돌아가면 지워진다. */
 import * as G from './game.js';
 import { SFX } from './audio.js';
+import { FXUI } from './fx.js';
 
 const W = 6, H = 5, TIME = 20000;
 const key = (x, y) => x + ',' + y;
@@ -86,6 +87,8 @@ export function foldGame(itemName) {
       if (x < 0 || y < 0 || x >= W || y >= H || B.rocks.has(k) || path.some(([a, b]) => a === x && b === y)) { const e = cell(x, y); if (e) { e.classList.remove('no'); void e.offsetWidth; e.classList.add('no'); } SFX.miss(); return; }
       path.push([x, y]);
       if (B.gems.has(k)) { SFX.perfect(); pop(x, y, '✦'); } else SFX.clank(0.5 + path.length * 0.02);
+      { const e = cell(x, y); if (e) { const r = e.getBoundingClientRect(), cx = r.x + r.width / 2, cy = r.y + r.height / 2;   // 룬 새김 빛
+        if (B.gems.has(k)) { FXUI.magic(cx, cy, '#9ad8ff'); FXUI.ring(cx, cy, '#bfe6ff', 0.8); } else FXUI.sparkle(cx, cy, '#ffd98a', 3, 0.12); } }
       paint();
       if (x === B.goal[0] && y === B.goal[1]) finish(true);
     }
@@ -150,7 +153,7 @@ export function foldGame(itemName) {
       const g = gemsOn(), timeK = t0 ? 1 - (performance.now() - t0) / TIME : 1, bonus = bonusOf(ok, g, timeK);
       const stars = ok ? g : 0;
       G.recordFold(ok, stars);
-      if (ok) { box.classList.add('win'); SFX.fanfare(); } else SFX.sad();
+      if (ok) { box.classList.add('win'); SFX.fanfare(); const r = box.querySelector('.rBoard')?.getBoundingClientRect(); if (r) { FXUI.burst(r.x + r.width / 2, r.y + r.height / 2, '#9ad8ff', 60); FXUI.flash('#d8f0ff', 0.3, 0.4); } } else SFX.sad();
       await new Promise(r => setTimeout(r, 500));
       const c = box.querySelector('.hChoice');
       c.innerHTML = `<div class="hCard"><h3>${skipped ? '⏭️ 건너뛰었어요' : ok ? `✨ 각인 성공! ${'★'.repeat(g)}${'☆'.repeat(B.gems.size - g)}` : '⌛ 시간이 다 됐다…'}</h3>

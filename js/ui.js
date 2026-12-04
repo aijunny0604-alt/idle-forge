@@ -3,7 +3,8 @@ import * as Q from './story.js';
 import * as G from './game.js';
 import { S, fmt, fmtR, feel, BP, MT, GM, GRADES, METALS, GEMS, BLUEPRINTS, STAGES, KINDS, UPGRADES, BIZUP, AWAKEN, REGULARS, TRAITS, LEGEND } from './game.js';
 import { itemIcon, toScreen, W } from './world.js';
-import { SFX, AUDIO, setBgm, setSfx } from './audio.js';
+import { emoSrc } from './emoji.js';
+import { SFX, AUDIO, setBgm, setSfx, setBgmVolume, setSfxVolume, pushScene, popScene } from './audio.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -188,13 +189,13 @@ function auctionBox() {
 const PANELS = { hunt: '🏹 모험', craft: '🔨 제작', inv: '📦 창고', market: '🛒 시장', codex: '📖 도감', grow: '⭐ 성장', biz: '🏪 사업', rev: '💬 모험가 후기', chron: '📜 연대기', quest: '📖 퀘스트' };
 export function openPanel(name) {
   if (UI.busy) return;
-  UI.panel = name;
+  UI.panel = name; name === 'market' ? pushScene('market') : popScene('market');
   $('#panel').classList.remove('hidden');
   $('#panelTitle').textContent = PANELS[name];
   document.querySelectorAll('#dock button').forEach(b => b.classList.toggle('on', b.dataset.id === name));
   renderPanel(); W.onPanel?.(true);
 }
-export function closePanel() { W.onPanel?.(false); UI.panel = null; UI.live = null; $('#panel').classList.add('hidden'); document.querySelectorAll('#dock button').forEach(b => b.classList.remove('on')); }
+export function closePanel() { popScene('market'); W.onPanel?.(false); UI.panel = null; UI.live = null; $('#panel').classList.add('hidden'); document.querySelectorAll('#dock button').forEach(b => b.classList.remove('on')); }
 export function renderPanel() {
   const b = $('#panelBody'); UI.live = null;
   const f = { hunt: pHunt, craft: pCraft, inv: pInv, market: pMarket, codex: pCodex, grow: pGrow, biz: pBiz, rev: pRev, chron: pChron, quest: pQuest }[UI.panel];
@@ -519,13 +520,24 @@ export function questOpen(cid) {
     ${list.length ? `<div class="sec">건넬 물건</div><div class="grid">${list.map(it => `<button class="item g${it.g}" style="--gc:${GRADES[it.g].color}" data-act="questGive" data-id="${it.id}">${icon(it, 88)}<span class="nm">${esc(it.name)}</span></button>`).join('')}</div>` : `<p class="hint">조건에 맞는 물건이 아직 없어요. 의뢰인은 한동안 기다려 줍니다.</p>`}
     <div class="acts"><button class="btn ghost" data-act="close">조금만 기다려 주세요</button></div>`, '#ffc93c', 'quest');
 }
+/* 볼륨 슬라이더 (황동) — audio.js 의 setBgmVolume/setSfxVolume 에 연결 */
+function volRow(k, label, v) {
+  const p = Math.round(v * 100);
+  return `<label class="vol"><span>${label}</span><input type="range" class="brass" min="0" max="100" step="1" value="${p}" data-vol="${k}" style="--p:${p}%" aria-label="${label} 볼륨"><b>${p}%</b></label>`;
+}
+document.addEventListener('input', e => {
+  const t = e.target; if (!t.matches || !t.matches('input[data-vol]')) return;
+  const v = +t.value; t.style.setProperty('--p', v + '%'); const b = t.parentNode.querySelector('b'); if (b) b.textContent = v + '%';
+  (t.dataset.vol === 'bgm' ? setBgmVolume : setSfxVolume)(v / 100);
+});
+document.addEventListener('change', e => { const t = e.target; if (t.matches && t.matches('input[data-vol="sfx"]')) SFX.click(); });
 function pChron() {
   const s = S.stats, mins = Math.floor((G.now() - s.start) / 60000);
   let h = '';
   if (s.firstSale) h += `<div class="wall"><div>🖼️ 벽에 걸린 첫 작품<br><b>${esc(s.firstSale.name)}</b><br><small>${fmt(s.firstSale.price)}골드</small></div><div>🏆 최고 판매<br><b style="color:${GRADES[s.best.g].color}">${esc(s.best.name)}</b><br><small>${fmt(s.best.price)}골드 · 첫 판매의 ${fmt(s.best.price / s.firstSale.price)}배</small></div></div>`;
   h += `<div class="stat2"><div>만든 작품 <b>${fmt(s.crafted)}</b></div><div>판 작품 <b>${fmt(s.sold)}</b></div><div>완벽 단조 <b>${fmt(s.perfect)}</b></div><div>번 돈 <b>${fmt(s.earned)}</b></div><div>플레이 <b>${Math.floor(mins / 60)}시간 ${mins % 60}분</b></div></div>`;
   h += `<div class="sec">연대기</div><ol class="chron">${[...S.chron].reverse().map(c => `<li>${c.html}</li>`).join('')}</ol>`;
-  h += `<div class="sec">설정</div><div class="btns"><button class="btn sm" data-act="bgm">${AUDIO.bgm ? '🎵 배경음 켜짐' : '🔇 배경음 꺼짐'}</button><button class="btn sm" data-act="sfx">${AUDIO.sfx ? '🔊 효과음 켜짐' : '🔈 효과음 꺼짐'}</button><button class="btn sm ghost" data-act="reset">처음부터 다시</button></div>`;
+  h += `<div class="sec">설정</div>${volRow('bgm', '🎵 배경음', AUDIO.bgmVol)}${volRow('sfx', '🔊 효과음', AUDIO.sfxVol)}<div class="btns"><button class="btn sm" data-act="bgm">${AUDIO.bgm ? '🎵 배경음 켜짐' : '🔇 배경음 꺼짐'}</button><button class="btn sm" data-act="sfx">${AUDIO.sfx ? '🔊 효과음 켜짐' : '🔈 효과음 꺼짐'}</button><button class="btn sm ghost" data-act="reset">처음부터 다시</button></div>`;
   return h;
 }
 
@@ -534,7 +546,12 @@ export function modal(html, color = '#c8925a', cls = '') {
   const m = $('#modal'); m.className = cls; const c = $('#card');
   c.style.setProperty('--gc', color); c.innerHTML = html; m.classList.remove('hidden');
 }
-export function closeModal() { $('#modal').classList.add('hidden'); UI.modalCtx = null; }
+export function closeModal() {
+  const m = $('#modal'); UI.modalCtx = null;
+  if (m.classList.contains('hidden') || m.classList.contains('leaving')) return;
+  m.classList.add('leaving');            // 페이드 아웃 후 숨김 (그 사이 새 modal()이 열리면 취소됨)
+  setTimeout(() => { if (m.classList.contains('leaving')) { m.classList.remove('leaving'); m.classList.add('hidden'); } }, 170);
+}
 export function itemDetail(it) {
   UI.modalCtx = { type: 'item', id: it.id };
   const inShow = S.show.some(x => x.id === it.id);
@@ -823,6 +840,7 @@ export function uniqCard(u, first) {
 const EMO = new Map();
 /** 큰 이모지는 애니메이션 중 사라지는 문제가 있어 캔버스 그림으로 */
 function emojiPng(ch) {
+  const s = emoSrc(ch); if (s) return s.replace('.webp', '@2x.webp');
   if (EMO.has(ch)) return EMO.get(ch);
   const c = document.createElement('canvas'); c.width = c.height = 160; const g = c.getContext('2d');
   g.font = '120px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 80, 88);

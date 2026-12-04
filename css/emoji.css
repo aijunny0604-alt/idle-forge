@@ -1,0 +1,27 @@
+/* 이모지 대신 쓰는 일러스트 아이콘 (js/emoji.js) */
+img.emo {
+  display: inline-block;
+  height: 1.15em;
+  width: auto;
+  aspect-ratio: 1 / 1;
+  vertical-align: -0.22em;
+  margin: 0 0.04em;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  filter: drop-shadow(0 1px 1px rgba(40, 20, 0, 0.35));
+}
+/* 큰 아이콘 자리 (아바타·카드 그림·인트로 그림): 살짝 더 크게, 그림자는 부드럽게 */
+.big > img.emo, .bi > img.emo, .av > img.emo, .mePic > img.emo, .cIco > img.emo,
+.introArt > img.emo, .who > span > img.emo, .rh .av img.emo {
+  height: 1.3em;
+  vertical-align: middle;
+  margin: 0;
+  filter: drop-shadow(0 2px 3px rgba(40, 20, 0, 0.35));
+}
+/* 버튼·탭 속 아이콘은 글자와 간격 */
+button img.emo, .tab img.emo { margin-right: 0.12em; }
+/* 아주 작은 글자(작은 배지·하트 줄)에서도 보이게 최소 크기 */
+small img.emo, .hearts img.emo { min-height: 14px; }
+.hearts i:not(.on) img.emo { filter: grayscale(1) brightness(0.8) opacity(0.45); }

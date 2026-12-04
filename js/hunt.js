@@ -1,12 +1,18 @@
 /* 직접 사냥: 타이밍 전투 화면 (공격 = 줄어드는 원, 방어 = 적의 공격 타이밍에 막기) */
 import * as G from './game.js';
-import { SFX } from './audio.js';
+import { SFX, pushScene, popScene } from './audio.js';
 import { itemIcon } from './world.js';
+import { emoSrc } from './emoji.js';
+import { FXUI } from './fx.js';
+
+/* 이펙트 위치 도우미: 요소 중심(px) */
+const mid = el => { const b = el.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; };
 
 const $ = (r, s) => r.querySelector(s);
 const EMO = new Map();
 /** 이모지를 캔버스 그림으로 (크게 확대·애니메이션해도 안 사라지게) */
 function emojiImg(ch) {
+  const s = emoSrc(ch); if (s) return s.replace('.webp', '@2x.webp');
   if (EMO.has(ch)) return EMO.get(ch);
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
   g.font = '200px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -43,6 +49,7 @@ export async function huntBattle(h) {
   const st = G.huntStats();
   let hp = st.hp;
   const loot = {}; let kills = 0, boss = false, bossName = '';
+  pushScene('battle');
   const box = document.createElement('div'); box.className = 'huntMg';
   box.style.setProperty('--b1', h.bg[0]); box.style.setProperty('--b2', h.bg[1]);
   box.innerHTML = `
@@ -82,8 +89,9 @@ export async function huntBattle(h) {
         const dmg = Math.max(1, Math.round(st.atk * mult * G.rnd(0.9, 1.1)));
         fhp -= dmg; fBar.style.width = Math.max(0, fhp / foe.hp * 100) + '%';
         fIco.classList.remove('hit'); void fIco.offsetWidth; fIco.classList.add('hit');
+        { const [fx, fy] = mid(fIco); FXUI.slash(fx, fy, mult > 1 ? '#ffe27a' : '#ffffff', mult > 1 ? 1.4 : 1.0); if (mult > 1) { FXUI.impact(fx, fy, 1.3, '#ffd166'); FXUI.flash('#fff4d0', 0.3, 0.25); } else FXUI.hit(fx, fy, '#ffb08a', 8); }
         box.classList.remove('slash'); void box.offsetWidth; box.classList.add('slash');
-        pop(box, (mult > 1 ? '치명타! ' : '') + dmg.toLocaleString(), mult > 1 ? 'crit' : mult < 1 ? 'weak' : 'dmg', 50 + G.rnd(-8, 8), 30);
+        { const [fx, fy] = mid(fIco); FXUI.num(fx + G.rnd(-50, 50), fy - 70, (mult > 1 ? '치명타! ' : '') + dmg.toLocaleString(), mult > 1 ? 'crit' : mult < 1 ? 'miss' : 'dmg'); }   // 데미지 숫자 (css/fx.css)
         SFX.clank(mult > 1 ? 1.2 : 0.8); if (mult > 1) SFX.perfect();
       } else { pop(box, '헛스윙…', 'miss', 50, 34); SFX.miss(); }
       if (fhp <= 0) break;
@@ -100,15 +108,16 @@ export async function huntBattle(h) {
       const taken = Math.round(G.foeHit(foe, st.def) * block);
       hp -= taken; setMe();
       fIco.classList.remove('lunge'); void fIco.offsetWidth; fIco.classList.add('lunge');
-      if (block < 0.2) { pop(box, '완벽한 막기!', 'block', 28, 70); SFX.perfect(); }
-      else if (block < 1) { pop(box, `막았다 -${taken}`, 'block', 28, 70); SFX.good(); }
-      else { pop(box, `-${taken}`, 'hurt', 28, 70); SFX.sad(); box.classList.remove('hurt'); void box.offsetWidth; box.classList.add('hurt'); }
+      const me = box.querySelector('.hMe'), [mx, my] = me ? mid(me) : [innerWidth * 0.2, innerHeight * 0.75];
+      if (block < 0.2) { pop(box, '완벽한 막기!', 'block', 28, 70); SFX.perfect(); FXUI.shield(mx, my - 40, '#7ac8ff'); FXUI.impact(mx, my - 40, 0.8, '#9ad8ff'); }
+      else if (block < 1) { pop(box, `막았다 -${taken}`, 'block', 28, 70); SFX.good(); FXUI.shield(mx, my - 40, '#a8c8e8'); }
+      else { pop(box, `-${taken}`, 'hurt', 28, 70); SFX.sad(); box.classList.remove('hurt'); void box.offsetWidth; box.classList.add('hurt'); FXUI.hit(mx, my - 40, '#ff6a5a', 12); FXUI.flash('#ff3a2a', 0.22, 0.3); }
       await sleep(320);
     }
     if (hp <= 0) { result = 'lost'; break; }
     // 처치
     kills++; if (foe.boss) { boss = true; bossName = foe.n; }
-    fIco.classList.add('dead'); SFX.fanfare();
+    fIco.classList.add('dead'); SFX.fanfare(); { const [fx, fy] = mid(fIco); FXUI.burst(fx, fy, foe.boss ? '#ffd166' : '#ffe8b0', foe.boss ? 70 : 40); FXUI.rockBreak(fx, fy, '#d8cbb4'); }
     const got = G.rollDrops(foe); addLoot(got);
     pop(box, `${foe.n} 처치!`, 'crit', 50, 22);
     for (const [k, n] of Object.entries(got)) pop(box, `+${G.fmt(n)} ${G.lootName(k)}`, 'gain', 50 + G.rnd(-14, 14), 48 + G.rnd(-6, 10));
@@ -130,6 +139,6 @@ export async function huntBattle(h) {
     <p>처치 ${kills}마리${st.w ? ` · ${esc(st.w.name)} 실전 기록 +${kills}` : ''}</p>
     <div class="lootList">${Object.entries(loot).filter(([, n]) => n > 0).map(([k, n]) => `<span>${G.lootIcon(k)} ${G.lootName(k)} <b>${G.fmt(n)}</b></span>`).join('') || '<small>건진 게 없다</small>'}</div>
     <div class="btns"><button class="btn primary" data-c="ok">대장간으로</button></div>`);
-  box.classList.add('end'); setTimeout(() => box.remove(), 400);
+  box.classList.add('end'); setTimeout(() => box.remove(), 400); popScene('battle');
   return { won, kills, loot, boss, bossName };
 }

@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import * as G from './game.js';
 import { S, BP, MT, GRADES } from './game.js';
 import { W, initWorld, updateWorld, render, camTo, setStageLook, shake, walkTo, swing, cheer, wait, SPOT, spawnCustomerModel, customerLeave, layoutQueue, syncApprentices, apprPop, syncShowcase, showReveal, hideReveal, workpiece, toScreen, pickCustomer } from './world.js';
-import { FX } from './fx.js';
-import { SFX, unlockAudio, setBgm, setSfx, AUDIO } from './audio.js';
+import { FX, FXUI } from './fx.js';
+import { initFxWorld, fxTick, revealFx, hideRevealFx } from './fxworld.js';
+import { SFX, unlockAudio, setBgm, setSfx, AUDIO, setScene } from './audio.js';
 import * as U from './ui.js';
 import { marchGame } from './march.js';
 import { foldGame } from './fold.js';
@@ -12,13 +13,18 @@ import { spinWheel, isSpinning } from './roulette.js';
 import { mineGame } from './mine.js';
 import { UI } from './ui.js';
 import * as Q from './story.js';
+import { installEmojiObserver } from './emoji.js';
+import { preloadEnv } from './env.js';
+installEmojiObserver(); // 이모지 → 일러스트 아이콘
 
 const params = new URLSearchParams(location.search);
 G.setSpeed(Math.max(1, +(params.get('speed') || 1)));
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
 G.load();
+await preloadEnv(); // 환경 GLB 키트 (실패해도 진행)
 initWorld(document.getElementById('gl'));
+initFxWorld();
 UI.dispGold = S.gold;
 syncShowcase(S.show); syncApprentices(S.up.appr); applyStageDeco();
 W.apprentices.forEach(p => p.working = S.work.on);
@@ -64,7 +70,9 @@ G.on('money', ({ price, how, combo = 0, bonus = 0 }) => {
   const tier = G.moneyTier(price + bonus);
   U.moneyFx(from.x, from.y, price, tier, combo, bonus);
   if (how === 'customer') FX.coins(v3(3.7, 1.25, 0.55), 12 + tier * 14);
-  if (tier >= 2) { shake(0.14); FX.burst(v3(3.7, 1.4, 0.55), '#ffd166', 50); }
+  if (tier >= 2) { shake(0.14); FX.burst(v3(3.7, 1.4, 0.55), '#ffd166', 50); FX.flash('#ffe9a0', 0.3, 0.4); }
+  if (tier >= 1) FXUI.sparkle(from.x, from.y - 30, '#ffd166', 6 + tier * 6, 0.3 + tier * 0.1);
+  if (tier >= 2) FXUI.burst(from.x, from.y - 30, '#ffd166', 50);
 });
 G.on('record', ({ price }) => U.banner(`🏆 최고가 갱신! ${G.fmt(price)}골드 — ${G.feel(price)}`));
 G.on('bid', A => { SFX.pop(); const r = document.getElementById('auctionBox').getBoundingClientRect(); U.floatText(r.x + r.width - 40, r.y + 20, `↑ ${G.fmt(A.price)}`, 'money'); });
@@ -97,12 +105,12 @@ async function moveIn() {
   applyStageDeco(); camTo('home');
   await wait(1.6); f.classList.add('out'); setTimeout(() => f.remove(), 900);
   U.banner(`🏠 ${G.STAGES[1].name} — ${G.STAGES[1].desc}`); SFX.fanfare(); cheer(W.smith, 1.5);
-  FX.burst(W.smith.root.position.clone().add(v3(0, 1.8, 0)), '#ffd166', 60);
+  FX.levelUp(W.smith.root.position.clone());
   if (UI.panel) U.renderPanel();
 }
 const tagName = it => `<b style="color:${GRADES[it.g].color}">[${GRADES[it.g].name}] ${it.name}</b>`;
 W.onPanel = open => { if (!UI.busy) camTo(open && innerWidth > 760 ? 'homeP' : 'home'); };
-function applyStageDeco() { for (const d of W.room.deco) d.obj.visible = S.stage >= d.stage; setStageLook(S.stage); }
+function applyStageDeco() { for (const d of W.room.deco) d.obj.visible = S.stage >= d.stage; setStageLook(S.stage); setScene(S.stage === 0 ? 'alley' : 'shop'); }
 
 /* ---------- 단조 연출 ---------- */
 async function forge() {
@@ -132,7 +140,8 @@ async function forge() {
     await swing(smith);
     hits.push(sc);
     const p = v3(-1.5, 0.95, -0.72);
-    FX.sparks(p, sc >= 0.95 ? 40 : sc >= 0.65 ? 22 : 8, sc >= 0.95 ? 1.4 : 1);
+    FX.impact(p, sc >= 0.95 ? 1.5 : sc >= 0.65 ? 0.9 : 0.35);
+    if (sc >= 0.95) FX.flash('#fff1c4', 0.35, 0.25);
     SFX.clank(sc >= 0.65 ? 1 : 0.5); shake(sc >= 0.95 ? 0.12 : sc >= 0.65 ? 0.06 : 0.02);
     const s = toScreen(v3(-1.5, 1.6, -0.7)); U.judgePop(s.x, s.y, sc);
     if (sc >= 0.95) { W.bloom.strength = 0.9; setTimeout(() => W.bloom.strength = 0.32, 120); }
@@ -166,12 +175,12 @@ async function forge() {
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     if (it.g >= 3) { W.revealG.visible = false; SFX.whoosh(); await wait(0.5); shake(0.1); }
-    showReveal(it); SFX.reveal(it.g); cheer(smith, 0.6 + it.g * 0.3);
+    showReveal(it); revealFx(it); SFX.reveal(it.g); cheer(smith, 0.6 + it.g * 0.3);
     if (it.g >= 4) { shake(0.2); FX.burst(v3(-2.35, 1.55, -0.55), '#ffffff', 60); }
     const r = await U.revealCard(it, i, items.length);
     if (r === 'show') G.toShowcase(it.id); else if (r === 'sell') G.wholesale(it);
   }
-  hideReveal(); U.closeModal(); camTo('home');
+  hideReveal(); hideRevealFx(); U.closeModal(); camTo('home');
   smith.anim.faceR = SPOT.home.r;
   UI.busy = false; document.body.classList.remove('busy');
   G.save();
@@ -249,10 +258,10 @@ async function quickForge(count) {
       const s = toScreen(v3(-1.5, 1.7, -0.7)); U.floatText(s.x, s.y, `[${GRADES[it.g].name}]`, it.g >= 2 ? 'perfect' : 'good'); SFX.reveal(Math.min(it.g, 2));
       if (it.g >= 3) {
         camTo('reveal'); W.revealG.visible = false; await wait(0.4); shake(0.1);
-        showReveal(it); SFX.reveal(it.g); cheer(smith, 1.2);
+        showReveal(it); revealFx(it); SFX.reveal(it.g); cheer(smith, 1.2);
         const r = await U.revealCard(it, 0, 1);
         if (r === 'show') G.toShowcase(it.id); else if (r === 'sell') G.wholesale(it);
-        hideReveal(); U.closeModal(); camTo('anvil');
+        hideReveal(); hideRevealFx(); U.closeModal(); camTo('anvil');
       }
     }
     await wait(0.12);
@@ -404,6 +413,7 @@ function frame(t) {
   while (simAcc > 0.05) { G.step(0.05); simAcc -= 0.05; }
   G.setHold(UI.busy || (!!UI.modalCtx && UI.modalCtx.type !== 'item'));
   updateWorld(dt);
+  fxTick(dt);
   // 게임 상태 ↔ 손님 모델 동기화
   for (const c of S.customers) if (!W.customers.has(c.id)) spawnCustomerModel(c);
   U.hud(dt);
