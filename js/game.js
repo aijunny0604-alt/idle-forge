@@ -1,5 +1,5 @@
 /* 게임 규칙·경제 (화면과 분리된 순수 로직) */
-import { GRADES, METALS, GEMS, BLUEPRINTS, STAGES, ROLES, GIVEN, BIDDERS, BRANCH_TOWNS, PREFIX, EPITHET, OPTS, FLAVOR, NEWS, AWAKEN, FEEL, UPGRADES, BIZUP, KINDS, BP, MT, GM, QUESTS, FOES, PLACES, GEM_FX, REGULARS, TRAITS, REG_CHANCE, LEGEND, HUNTS, LOOT } from './data.js';
+import { GRADES, METALS, GEMS, BLUEPRINTS, STAGES, ROLES, GIVEN, BIDDERS, BRANCH_TOWNS, PREFIX, EPITHET, OPTS, FLAVOR, NEWS, AWAKEN, FEEL, UPGRADES, BIZUP, KINDS, BP, MT, GM, QUESTS, FOES, PLACES, GEM_FX, REGULARS, TRAITS, REG_CHANCE, LEGEND, HUNTS, LOOT, VEINS } from './data.js';
 
 export const SAVE_KEY = 'hammer-hearth-v2';
 export const now = () => Date.now();
@@ -33,7 +33,7 @@ export function fresh() {
     auction: null, branches: [], scav: null,
     chron: [], firsts: {}, uid: 1, ended: false, tut: 0,
     reviews: [], pendingRev: [], revStat: { n: 0, sum: 0 }, quests: { done: {} }, nextQuestAt: 0,
-    mastery: {}, regs: {}, ledger: [], loot: {}, equip: { w: null, a: null }, huntCD: 0, hunts: {},
+    mastery: {}, regs: {}, ledger: [], loot: {}, equip: { w: null, a: null }, huntCD: 0, hunts: {}, mines: {}, shop: null, lot: null, lotNext: 0,
     stats: { crafted: 0, sold: 0, earned: 0, best: null, firstSale: null, perfect: 0, start: now() },
     last: now(),
   };
@@ -43,7 +43,7 @@ export function load() {
   const f = fresh();
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (d && d.v === 2) S = { ...f, ...d, mats: { ...f.mats, ...d.mats }, gems: { ...f.gems, ...d.gems }, up: { ...f.up, ...d.up }, stats: { ...f.stats, ...d.stats }, quests: { ...f.quests, ...d.quests }, mastery: { ...d.mastery }, regs: { ...d.regs }, ledger: d.ledger || [], loot: { ...d.loot }, equip: { ...f.equip, ...d.equip }, hunts: { ...d.hunts }, revStat: { ...f.revStat, ...d.revStat }, demand: { ...f.demand, ...d.demand }, matMod: { ...f.matMod, ...d.matMod } };
+    if (d && d.v === 2) S = { ...f, ...d, mats: { ...f.mats, ...d.mats }, gems: { ...f.gems, ...d.gems }, up: { ...f.up, ...d.up }, stats: { ...f.stats, ...d.stats }, quests: { ...f.quests, ...d.quests }, mastery: { ...d.mastery }, regs: { ...d.regs }, ledger: d.ledger || [], loot: { ...d.loot }, equip: { ...f.equip, ...d.equip }, hunts: { ...d.hunts }, mines: { ...d.mines }, revStat: { ...f.revStat, ...d.revStat }, demand: { ...f.demand, ...d.demand }, matMod: { ...f.matMod, ...d.matMod } };
     else S = f;
   } catch (e) { S = f; }
   S.customers = []; S.nextCustAt = now() + 4000; // 손님은 접속 때 새로 옴
@@ -84,8 +84,10 @@ export function craftCost(sel) {
   return { gold: lackMetal * matPrice(sel.metal) + lackGem * GM[sel.gem].price, lackMetal, lackGem };
 }
 export function canCraft(sel) {
-  if (!S.bps[sel.bp] || !bpOpen(sel.bp) || !metalOpen(sel.metal) || !gemOpen(sel.gem)) return false;
-  return craftCost(sel).gold <= S.gold;
+  if (!S.bps[sel.bp] || !bpOpen(sel.bp) || !metalUse(sel.metal) || !gemUse(sel.gem)) return false;
+  const c = craftCost(sel);
+  if ((!metalOpen(sel.metal) && c.lackMetal) || (!gemOpen(sel.gem) && c.lackGem)) return false;   // 행상 물건은 산 만큼만
+  return c.gold <= S.gold;
 }
 function payCraft(sel) {
   const c = craftCost(sel); if (c.gold > S.gold) return false;
@@ -607,6 +609,138 @@ export function sellLoot(k, n) {
   emitEv('money', { price: p, how: 'wholesale' }); return p;
 }
 
+/* ---------- 얻은 것 넣기 (공통) ---------- */
+export function addGot(got) {
+  for (const [k, n] of Object.entries(got)) {
+    if (k === 'gold') { S.gold += n; S.stats.earned += n; }
+    else if (k in S.mats) S.mats[k] += n;
+    else if (k in S.gems) S.gems[k] += n;
+    else S.loot[k] = (S.loot[k] || 0) + n;
+  }
+}
+/** 행상에게 산 '다음 단계' 재료는 가진 만큼은 단계와 상관없이 쓸 수 있다 */
+export const metalUse = m => metalOpen(m) || S.mats[m] >= 1;
+export const gemUse = g => gemOpen(g) || S.gems[g] >= 1;
+
+/* ---------- 광산 (채굴 미니게임) ---------- */
+export const mineOpen = v => v.stage <= S.stage;
+export const mineCDLeft = () => Math.max(0, (S.mineCD || 0) - now());
+export const rockHp = depth => 4 + Math.floor(depth / 3);
+/** 깊이(depth)에 따라 좋은 광석 확률이 오른다 */
+export function rollOre(v, depth) {
+  const ws = v.ores.map(o => o.w + (o.deep || 0) * Math.min(depth, 30));
+  let r = Math.random() * ws.reduce((a, b) => a + b, 0), i = 0;
+  while (r > ws[i] && i < ws.length - 1) r -= ws[i++];
+  const o = v.ores[i];
+  return { k: o.k, n: Math.round(rnd(o.n[0], o.n[1])) + (o.gem ? 0 : Math.floor(depth / 10)), c: o.c, gem: !!o.gem };
+}
+export function applyMine(v, res) {
+  addGot(res.got);
+  S.mineCD = now() + 45000 / SPEED;
+  const M = S.mines[v.id] ||= { runs: 0, best: 0, rocks: 0 };
+  const newBest = res.depth > M.best;
+  M.runs++; M.rocks += res.rocks; M.best = Math.max(M.best, res.depth);
+  gainXp(res.rocks * (1 + v.stage));
+  if (!S.firsts.mine) { S.firsts.mine = 1; chron(`처음으로 곡괭이를 들었다. ${v.name}에서 바위 ${res.rocks}개를 깼다.`); }
+  else if (newBest && res.depth >= 10 && res.depth % 5 === 0) chron(`${v.name} 깊이 ${res.depth}까지 파 내려갔다.`);
+  return newBest;
+}
+
+/* ---------- 잡화점 (매일 바뀌는 특가 + 떠돌이 행상) ---------- */
+const DAY = 180000;
+function shopPool() {
+  const list = [];
+  for (const m of METALS) if (metalOpen(m.id)) list.push({ k: m.id, base: m.price, metal: true });
+  for (const g of GEMS) if (g.id !== 'none' && gemOpen(g.id)) list.push({ k: g.id, base: g.price });
+  return list;
+}
+export function rollShop() {
+  const t = now(), day = (S.shop?.day || 0) + 1;
+  const deals = shopPool().filter(x => S.stage === 0 || x.k !== 'scrap').sort(() => Math.random() - 0.5).slice(0, 4).map(x => {
+    const off = rnd(0.3, 0.6);
+    return { k: x.k, base: x.base, off: Math.round(off * 100), price: Math.max(1, Math.round(x.base * (1 - off))), stock: x.metal ? Math.round(rnd(15, 45)) : Math.round(rnd(1, 3)) };
+  });
+  let ped = null;
+  // 행상: 다음 단계 재료를 먼저 맛보게 해 준다 (첫날은 꼭 온다)
+  if (day === 1 || Math.random() < 0.4) {
+    const nm = METALS.find(m => m.stage === S.stage + 1), ng = GEMS.find(g => g.stage === S.stage + 1 && g.id !== 'none');
+    const items = [];
+    if (nm) items.push({ k: nm.id, base: nm.price, price: Math.round(nm.price * rnd(1.4, 1.9)), stock: Math.round(rnd(4, 12)) });
+    if (ng) items.push({ k: ng.id, base: ng.price, price: Math.round(ng.price * rnd(1.4, 1.9)), stock: 1 });
+    if (!items.length) { const g = GM.dragon; items.push({ k: 'dragon', base: g.price, price: Math.round(g.price * rnd(0.6, 0.8)), stock: Math.round(rnd(1, 3)) }); }
+    ped = { until: t + DAY * 0.5 / SPEED, items, line: pick(['먼 길 왔수. 이건 이 동네에선 못 구할 물건이지.', '쉿, 아직 시장엔 안 풀린 물건이야.', '아가씨 손이 좋아 보이길래 특별히 보여 주는 거요.', '산 넘어 오다 주운… 아니, 구한 물건이오.']) };
+  }
+  S.shop = { day, until: t + DAY / SPEED, deals, ped };
+  emitEv('shopNew', S.shop);
+  if (ped) emitEv('peddler', ped);
+}
+function buyFrom(list, i, n) {
+  const d = list?.[i]; if (!d) return 0;
+  n = Math.min(n, d.stock); const cost = d.price * n;
+  if (n <= 0 || S.gold < cost) return 0;
+  S.gold -= cost; addGot({ [d.k]: n }); d.stock -= n;
+  return n;
+}
+export const buyDeal = (i, n) => buyFrom(S.shop?.deals, i, n);
+export function buyPed(i, n) {
+  const got = buyFrom(S.shop?.ped?.items, i, n);
+  if (got && !S.firsts.ped) { S.firsts.ped = 1; chron(`떠돌이 행상에게서 ${josa(lootName(S.shop.ped.items[i].k), '을', '를')} 샀다. 아직 내 단계엔 과분한 물건이다.`); }
+  return got;
+}
+function tickShop() {
+  const t = now();
+  if (!S.shop || t >= S.shop.until) return rollShop();
+  if (S.shop.ped && t >= S.shop.ped.until) { S.shop.ped = null; emitEv('pedLeave'); }
+}
+
+/* ---------- 재료 경매 (NPC와 입찰 경쟁) ---------- */
+export const lotOpen = () => S.stage >= 1;
+function newLot() {
+  const pool = shopPool().filter(x => x.k !== 'scrap'); if (!pool.length) return;
+  const it = pick(pool);
+  const target = [60, 500, 5000, 50000, 400000][S.stage] * rnd(0.6, 1.5);
+  const n = Math.max(1, Math.round(target / it.base)), value = n * it.base, dur = 40000 / SPEED;
+  S.lot = { k: it.k, n, value, price: Math.max(1, Math.round(value * rnd(0.3, 0.42))), step: Math.max(1, Math.round(value * 0.06)),
+    cap: value * rnd(0.7, 1.15), top: null, who: null, mine: 0, end: now() + dur, dur, next: now() + rnd(2500, 4500) / SPEED, bids: [] };
+  emitEv('lotNew', S.lot);
+}
+export const lotNextPrice = () => { const L = S.lot; return !L ? 0 : L.top ? L.price + L.step : L.price; };
+export function bidLot() {
+  const L = S.lot, t = now(); if (!L || t >= L.end || L.top === 'me') return false;
+  const p = lotNextPrice(); if (S.gold < p) return false;
+  S.gold -= p; L.price = p; L.mine = p; L.top = 'me'; L.who = '리네'; L.bids.push({ who: '리네', price: p });
+  if (L.end - t < 5000 / SPEED) L.end = t + 5000 / SPEED;    // 막판 입찰은 5초 연장
+  L.next = t + rnd(1200, 3000) / SPEED;
+  emitEv('lotBid', L); return true;
+}
+function tickLot() {
+  const t = now();
+  if (!S.lot) { if (lotOpen() && t >= (S.lotNext || 0)) newLot(); return; }
+  const L = S.lot;
+  if (t < L.end && t >= L.next) {
+    const np = lotNextPrice();
+    const chance = L.top === 'me' ? 0.8 : L.top ? (np < L.cap * 0.8 ? 0.3 : 0) : 0.55;
+    if (np <= L.cap && Math.random() < chance) {
+      const wasMe = L.top === 'me';
+      if (wasMe) S.gold += L.mine;   // 밀리면 걸었던 돈은 돌려받는다
+      L.mine = 0; L.price = np; L.top = 'npc'; L.who = pick(BIDDERS); L.bids.push({ who: L.who, price: np });
+      if (wasMe) emitEv('lotOutbid', L);
+      if (L.end - t < 4000 / SPEED) L.end = t + 4000 / SPEED;
+      emitEv('lotBid', L);
+    }
+    L.next = t + rnd(1500, 3500) / SPEED;
+  }
+  if (t >= L.end) {
+    if (L.top === 'me') {
+      addGot({ [L.k]: L.n });
+      const save = L.value - L.price;
+      chron(`재료 경매 낙찰 — ${lootName(L.k)} ${fmt(L.n)}개를 ${fmt(L.price)}골드에${save > 0 ? ` (시세보다 ${fmt(save)} 싸게)` : ''}.`);
+      emitEv('lotWon', { L, save });
+    } else emitEv('lotEnd', L);
+    S.lot = null; S.lotNext = t + 15000 / SPEED;
+  }
+}
+
 /* ---------- 초당 수입 ---------- */
 function refValue() {
   let best = 0;
@@ -687,7 +821,7 @@ export function step(dt) {
     const iv = workInterval();
     if (S.workT >= iv) { S.workT -= iv; apprenticeCraft(false); }
   } else S.workT = 0;
-  tickAuction(); tickReviews(); tickQuests();
+  tickAuction(); tickReviews(); tickQuests(); tickShop(); tickLot();
 }
 export function offline() {
   const el = Math.min((now() - (S.last || now())) / 1000, 8 * 3600);
@@ -711,6 +845,6 @@ export function teaser() {
   if (nb) return `떠도는 소문 — "${STAGES[nb.stage].name}만 손댈 수 있다는 「${nb.name}」 도안이 있다더군."`;
   return '떠도는 소문 — "심연석 왕관을 전설 등급으로 벼린 자는 아직 없다."';
 }
-export { HUNTS, LOOT, REGULARS, TRAITS, LEGEND, QUESTS, GRADES, METALS, GEMS, BLUEPRINTS, STAGES, KINDS, BP, MT, GM, UPGRADES, BIZUP, AWAKEN, ROLES };
+export { VEINS, HUNTS, LOOT, REGULARS, TRAITS, LEGEND, QUESTS, GRADES, METALS, GEMS, BLUEPRINTS, STAGES, KINDS, BP, MT, GM, UPGRADES, BIZUP, AWAKEN, ROLES };
 /* 테스트용 */
 export const _debugSpawnReg = id => spawnRegular(REG[id]);

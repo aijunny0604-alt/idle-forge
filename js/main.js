@@ -6,6 +6,7 @@ import { FX } from './fx.js';
 import { SFX, unlockAudio, setBgm, setSfx, AUDIO } from './audio.js';
 import * as U from './ui.js';
 import { huntBattle } from './hunt.js';
+import { mineGame } from './mine.js';
 import { UI } from './ui.js';
 
 const params = new URLSearchParams(location.search);
@@ -62,6 +63,15 @@ G.on('money', ({ price, how }) => {
 G.on('record', ({ price }) => U.banner(`🏆 최고가 갱신! ${G.fmt(price)}골드 — ${G.feel(price)}`));
 G.on('bid', A => { SFX.pop(); const r = document.getElementById('auctionBox').getBoundingClientRect(); U.floatText(r.x + r.width - 40, r.y + 20, `↑ ${G.fmt(A.price)}`, 'money'); });
 G.on('auctionEnd', ({ A, price }) => { U.banner(`🔨 낙찰! ${A.it.name} — ${G.fmt(price)}골드`); SFX.fanfare(); });
+const lotRefresh = () => { if (UI.panel === 'market' && UI.mktTab === 'lot') { const w = document.querySelector('#panel .lotWrap'); if (w) { w.innerHTML = U.lotCardHtml(); w.firstElementChild.classList.add('flash'); } } };
+G.on('lotNew', L => { lotRefresh(); if (UI.panel === 'market') U.renderPanel(); });
+G.on('lotBid', () => { SFX.pop(); lotRefresh(); });
+G.on('lotOutbid', L => { U.toast(`🔨 재료 경매 — ${L.who}이(가) 값을 올렸어요! 건 돈은 돌려받았어요`); SFX.sad(); });
+G.on('lotWon', ({ L, save }) => { U.banner(`🔨 낙찰! ${G.lootName(L.k)} ${G.fmt(L.n)}개${save > 0 ? ` — 시세보다 ${G.fmt(save)} 싸게` : ''}`); SFX.fanfare(); lotRefresh(); });
+G.on('lotEnd', () => lotRefresh());
+G.on('shopNew', () => { if (UI.panel === 'market') U.renderPanel(); });
+G.on('peddler', () => { U.toast('🎒 떠돌이 행상이 왔어요! 🛒 시장 → 잡화점'); });
+G.on('pedLeave', () => { if (UI.panel === 'market') U.renderPanel(); });
 G.on('stage', st => { if (st === 1) return moveIn();
   applyStageDeco(); U.banner(`🏆 ${G.STAGES[st].name} — ${G.STAGES[st].desc}`); SFX.fanfare(); cheer(W.smith, 1.5); FX.burst(W.smith.root.position.clone().add(v3(0, 1.8, 0)), '#ffd166', 60); if (UI.panel) U.renderPanel(); });
 G.on('ending', () => setTimeout(() => U.modal(`<div class="introArt">👑</div><h2>대륙의 대장장이</h2><p>쓰레기 더미에서 주운 망치 한 자루로 시작해<br>대륙의 쇠가 모두 리네의 손을 거치게 되었습니다.</p><p class="fl">이야기는 끝났지만 화로는 꺼지지 않습니다. 신화 등급 왕관에 도전해 보세요.</p><div class="acts"><button class="btn primary" data-act="close">계속 두드린다</button></div>`, '#ffb020'), 2500));
@@ -171,6 +181,24 @@ async function hunt(id) {
   UI.busy = false; document.body.classList.remove('busy'); G.save();
   U.openPanel('hunt');
 }
+/* ---------- 광산 ---------- */
+async function mine(id) {
+  const v = G.VEINS.find(x => x.id === id);
+  if (!v || UI.busy || G.mineCDLeft() > 0 || !G.mineOpen(v)) return;
+  UI.busy = true; U.closePanel(); U.closeModal(); document.body.classList.add('busy');
+  const smith = W.smith;
+  camTo('shop'); SFX.whoosh();
+  await walkTo(smith, v3(6.5, 0, 2.6), Math.PI / 2);
+  const res = await mineGame(v);
+  const best = G.applyMine(v, res);
+  smith.root.position.set(6.5, 0, 2.6);
+  camTo('home'); await walkTo(smith, SPOT.home.p, SPOT.home.r);
+  if (res.rocks >= 6) cheer(smith, 1); else smith.setMood(res.rocks ? 'smile' : 'sad');
+  const parts = Object.entries(res.got).map(([k, n]) => `${G.lootIcon(k)} ${G.lootName(k)} ${G.fmt(n)}`);
+  U.toast(`⛏️ ${v.name} 깊이 ${res.depth}${best ? ' (최고 기록!)' : ''}<br><small>${parts.join(' · ') || '빈손…'}</small>`);
+  UI.busy = false; document.body.classList.remove('busy'); G.save();
+  U.openPanel('hunt');
+}
 /* ---------- 고물 뒤지기 ---------- */
 async function scavenge() {
   if (UI.busy || !G.scavReady()) return;
@@ -262,6 +290,12 @@ document.addEventListener('click', e => {
     case 'forge': forge(); break;
     case 'quick': quickForge(n || 1); break;
     case 'huntGo': hunt(id); break;
+    case 'mineGo': mine(id); break;
+    case 'advTab': UI.advTab = id; U.renderPanel(); break;
+    case 'mktTab': UI.mktTab = id; U.renderPanel(); break;
+    case 'buyDeal': if (G.buyDeal(+id, n)) { SFX.coin(3); U.renderPanel(); } break;
+    case 'buyPed': if (G.buyPed(+id, n)) { SFX.fanfare(); U.toast(`🎒 행상에게서 ${G.josa(G.lootName(S.shop.ped.items[+id].k), "을", "를")} 샀어요! 🔨 제작에서 바로 쓸 수 있어요`); U.renderPanel(); } break;
+    case 'bidLot': if (G.bidLot()) { SFX.coin(2); lotRefresh(); } break;
     case 'equip': S.equip[el.dataset.k] = id ? +id : null; U.renderPanel(); break;
     case 'equipBest': Object.assign(S.equip, G.bestGear()); U.renderPanel(); break;
     case 'sellLoot': { const p = G.sellLoot(id, n); if (p) { SFX.coin(4); U.renderPanel(); } break; }

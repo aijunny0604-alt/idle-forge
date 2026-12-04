@@ -248,3 +248,16 @@ export const HUNTS = [
       { n: '고대 비룡', icon: '🐲', hp: 20000, atk: 1100, wind: 0.8, boss: true, drops: [{ k: 'shard', n: [1, 3], p: 1 }, { k: 'dragon', n: [1, 2], p: 1 }, { k: 'gold', n: [3e6, 6e6], p: 1 }] },
     ] },
 ];
+
+/* ---------- 광산 (채굴 미니게임) ---------- */
+// ores: k(금속·보석·전리품) w(가중치) n:[a,b] deep(깊어질수록 가중치 증가량)
+export const VEINS = [
+  { id: 'shallow', name: '얕은 갱도', icon: '⛏️', stage: 1, bg: ['#9a8670', '#2e261e'], rock: ['#a8957e', '#6b5a48'], desc: '철이 흔하고, 깊이 파면 강철 덩이.',
+    ores: [{ k: 'iron', w: 70, n: [2, 4], c: '#c9ced6' }, { k: 'steel', w: 18, n: [1, 2], deep: 4, c: '#9fc3e6' }, { k: 'ruby', w: 2, n: [1, 1], deep: 0.2, c: '#ff4a64', gem: 1 }, { k: 'sapphire', w: 2, n: [1, 1], deep: 0.2, c: '#4a86ff', gem: 1 }] },
+  { id: 'deep', name: '깊은 갱도', icon: '🕯️', stage: 2, bg: ['#6e6a80', '#1e1a28'], rock: ['#8a8496', '#4e485c'], desc: '은맥이 흐르는 곳. 에메랄드가 숨어 있다.',
+    ores: [{ k: 'steel', w: 60, n: [2, 4], c: '#9fc3e6' }, { k: 'silver', w: 22, n: [1, 2], deep: 4, c: '#f4f8ff' }, { k: 'emerald', w: 2, n: [1, 1], deep: 0.2, c: '#2fd47f', gem: 1 }, { k: 'amethyst', w: 2, n: [1, 1], deep: 0.2, c: '#b36bff', gem: 1 }] },
+  { id: 'starfall', name: '별이 떨어진 굴', icon: '🌠', stage: 3, bg: ['#4a5a9a', '#0e1430'], rock: ['#6a74a8', '#2e345e'], desc: '하늘에서 떨어진 별철. 아주 가끔 용의 눈.',
+    ores: [{ k: 'silver', w: 55, n: [2, 4], c: '#f4f8ff' }, { k: 'star', w: 20, n: [1, 2], deep: 4, c: '#7fb0ff' }, { k: 'dragon', w: 0.6, n: [1, 1], deep: 0.08, c: '#ffc23c', gem: 1 }] },
+  { id: 'rift', name: '심연 광맥', icon: '🌀', stage: 4, bg: ['#5a3a8a', '#120820'], rock: ['#5e4a7e', '#271a3e'], desc: '세상의 바닥에서 빛나는 심연석.',
+    ores: [{ k: 'star', w: 55, n: [2, 4], c: '#7fb0ff' }, { k: 'abyss', w: 18, n: [1, 2], deep: 4, c: '#c27bff' }, { k: 'shard', w: 1, n: [1, 1], deep: 0.12, c: '#8a4dff', gem: 1 }] },
+];
