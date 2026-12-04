@@ -7,6 +7,7 @@ export const rnd = (a, b) => a + Math.random() * (b - a);
 export const pick = a => a[Math.floor(Math.random() * a.length)];
 let SPEED = 1, HOLD = false;
 export function setSpeed(s) { SPEED = s; }
+export const getSpeed = () => SPEED;
 /** 단조·흥정 중에는 손님이 참고 기다려 줌 */
 export function setHold(v) { HOLD = v; }
 
@@ -69,7 +70,7 @@ export function josa(w, a, b) {
   return w + a;
 }
 export const invCap = () => 12 + 4 * S.up.storage;
-export const showCap = () => Math.min(8, 2 + S.up.showcase);
+export const showCap = () => S.stage === 0 ? 0 : Math.min(8, 2 + S.up.showcase);
 export const metalOpen = m => MT[m].stage <= S.stage;
 export const gemOpen = g => GM[g].stage <= S.stage;
 export const bpOpen = b => BP[b].stage <= S.stage;
@@ -526,14 +527,29 @@ export function advance() {
   return true;
 }
 
-/* ---------- 고물 줍기 (시간 행동) ---------- */
-export function startScav() { if (S.scav) return false; S.scav = { end: now() + 9000 / SPEED, dur: 9000 / SPEED }; return true; }
-function finishScav() {
-  const got = { scrap: Math.round(rnd(3, 7)) };
-  if (Math.random() < 0.25) got.iron = Math.round(rnd(1, 3));
-  if (Math.random() < 0.06) got.ruby = 1;
-  S.mats.scrap += got.scrap; if (got.iron) S.mats.iron += got.iron; if (got.ruby) S.gems.ruby += 1;
-  S.scav = null; emitEv('scav', got);
+/* ---------- 고물 뒤지기 (미니게임) ---------- */
+export const scavCDLeft = () => Math.max(0, (S.scavCD || 0) - now());
+export const scavReady = () => scavCDLeft() <= 0;
+/** 반짝이 하나를 잡았을 때 얻는 것 */
+export function scavRoll(kind) {
+  const st = S.stage;
+  if (kind === 'scrap') return { scrap: Math.round(rnd(0.8, 1.8)) };
+  if (kind === 'gold') return st === 0 ? (Math.random() < 0.5 ? { scrap: Math.round(rnd(3, 5)) } : { gold: Math.round(rnd(3, 8)) }) : { iron: Math.round(rnd(1, 2.4)) };
+  if (kind === 'gem') return st === 0 ? { gold: Math.round(rnd(12, 25)) } : { [pick(['ruby', 'sapphire'])]: 1 };
+  return {};
+}
+export function applyScav(loot) {
+  const got = {};
+  for (const l of loot) for (const [k, n] of Object.entries(l)) got[k] = (got[k] || 0) + n;
+  for (const [k, n] of Object.entries(got)) {
+    if (k === 'gold') { S.gold += n; S.stats.earned += n; }
+    else if (k in S.mats) S.mats[k] += n;
+    else if (k in S.gems) S.gems[k] += n;
+  }
+  S.scavCD = now() + 20000 / SPEED;
+  S.stats.scav = (S.stats.scav || 0) + 1;
+  if (S.stats.scav === 1) chron('고물 더미를 뒤져 쓸 만한 쇠붙이를 찾았다. 아직 손은 녹슬지 않았다.');
+  return got;
 }
 
 /* ---------- 초당 수입 ---------- */
@@ -594,11 +610,17 @@ export function step(dt) {
   S.rep += p.rep * dt; S.mats.star += p.star * dt; S.mats.abyss += p.abyss * dt;
   tickTrends(dt);
   const t = now();
-  if (S.scav && t >= S.scav.end) finishScav();
   // 손님
-  const interval = 26000 * Math.pow(0.85, S.up.sign) / (1 + S.show.length * 0.08) / SPEED;
+  // 노숙 단계: 지나가는 사람이 가끔 한 명씩. 가게가 커질수록 손님 줄이 길어짐
+  const base = [55000, 34000, 26000, 22000, 20000][S.stage];
+  const interval = base * Math.pow(0.85, S.up.sign) / (1 + S.show.length * 0.08) / SPEED;
+  const maxQ = [1, 2, 3, 3, 3][S.stage];
   if (!S.nextCustAt) S.nextCustAt = t + 3000;
-  if (t >= S.nextCustAt) { if (S.customers.length < 3) spawnCustomer(); S.nextCustAt = t + rnd(0.7, 1.3) * interval; }
+  if (t >= S.nextCustAt) {
+    const ready = S.stage > 0 || S.stats.crafted > 0;   // 첫 물건을 만들기 전엔 아무도 안 옴
+    if (ready && S.customers.length < maxQ) spawnCustomer();
+    S.nextCustAt = t + rnd(0.7, 1.3) * interval * (ready ? 1 : 0.15);
+  }
   for (const c of [...S.customers]) {
     if (HOLD) c.born += dt * 1000 / SPEED;
     c.patience = Math.max(0, 100 - (t - c.born) / (c.life / SPEED) * 100);

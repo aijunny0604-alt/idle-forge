@@ -69,8 +69,8 @@ export function hud(dt) {
   const n = $('#news');
   if (S.news) { n.textContent = `📰 ${S.news.text}`; n.classList.add('on'); n.classList.toggle('down', !S.news.up); } else n.classList.remove('on');
   // 고물 줍기 진행
-  const sc = $('#scavBtn');
-  if (S.scav) { const k = 1 - (S.scav.end - G.now()) / S.scav.dur; sc.style.setProperty('--p', Math.min(100, k * 100) + '%'); sc.classList.add('run'); sc.querySelector('span').textContent = '뒤지는 중…'; }
+  const sc = $('#scavBtn'), cd = G.scavCDLeft();
+  if (cd > 0) { sc.style.setProperty('--p', (100 - cd / (20000 / G.getSpeed()) * 100) + '%'); sc.classList.add('run'); sc.querySelector('span').textContent = `다시 쌓이는 중 ${Math.ceil(cd / 1000)}초`; }
   else { sc.classList.remove('run'); sc.querySelector('span').textContent = '고물 뒤지기'; }
   // 도제
   const ab = $('#apprBox');
@@ -200,7 +200,7 @@ function itemCard(it, extra = '') {
 }
 function pInv() {
   let h = `<div class="sec">진열장 <small>${S.show.length}/${G.showCap()} · 진열품은 명성을 만들고 부자 손님을 부릅니다</small></div>`;
-  h += S.show.length ? `<div class="grid">${S.show.map(it => itemCard(it, '<em class="tagS">진열 중</em>')).join('')}</div>` : `<p class="hint">아끼는 작품을 진열장에 걸어 보세요.</p>`;
+  h += !G.showCap() ? `<p class="hint">길바닥엔 진열장이 없어요. 골목 대장간을 빌리면 생깁니다.</p>` : S.show.length ? `<div class="grid">${S.show.map(it => itemCard(it, '<em class="tagS">진열 중</em>')).join('')}</div>` : `<p class="hint">아끼는 작품을 진열장에 걸어 보세요.</p>`;
   h += `<div class="sec">창고 <small>${S.inv.length}/${G.invCap()}</small> <button class="btn xs" data-act="sellLow">일반·고급 모두 도매</button></div>`;
   h += S.inv.length ? `<div class="grid">${[...S.inv].sort((a, b) => b.g - a.g || b.base - a.base).map(it => itemCard(it)).join('')}</div>` : `<p class="hint">창고가 비었어요. 🔨 제작에서 무언가를 만들어 보세요.</p>`;
   return h;
@@ -458,6 +458,49 @@ export function quenchGame(diff, anchor) {
   });
 }
 
+/** 고물 뒤지기: 더미에서 반짝이는 걸 빨리 누르기. 쥐는 건드리지 말 것 */
+export function scavGame(pile, dur = 8) {
+  return new Promise(res => {
+    const box = document.createElement('div'); box.className = 'scavMg';
+    box.innerHTML = `<div class="scHead"><b>🧺 반짝이는 걸 잡아라!</b><small>✨ 고철 · 🌟 대박 · 💎 보물 · 🐀 쥐는 건드리지 마세요</small><div class="bar big"><i></i></div></div>`;
+    document.body.appendChild(box);
+    const bar = box.querySelector('.bar i'), loot = [];
+    let t0 = performance.now(), left = dur, nextAt = 0.3, done = false, combo = 0, penalty = 0;
+    const spawn = () => {
+      const r = Math.random(), kind = r < 0.08 ? 'rat' : r < 0.12 ? 'gem' : r < 0.3 ? 'gold' : 'scrap';
+      const a = Math.random() * Math.PI * 2, d = Math.random() * 0.55;
+      const s = toScreen(pile.clone().add({ x: Math.cos(a) * d, y: 0.15 + Math.random() * 0.5, z: Math.sin(a) * d * 0.7 }));
+      const g = document.createElement('button'); g.className = 'glint ' + kind;
+      g.textContent = { scrap: '✨', gold: '🌟', gem: '💎', rat: '🐀' }[kind];
+      g.style.left = s.x + 'px'; g.style.top = s.y + 'px';
+      const life = { scrap: 1.25, gold: 0.95, gem: 0.7, rat: 1.4 }[kind] * 1000;
+      g.style.setProperty('--life', life + 'ms');
+      g.onpointerdown = e => {
+        e.stopPropagation(); if (done || g.dataset.hit) return; g.dataset.hit = 1; g.classList.add('hit');
+        if (kind === 'rat') { penalty += 1.5; combo = 0; SFX.miss(); floatText(s.x, s.y - 20, '찍찍! -1.5초', 'miss'); }
+        else {
+          combo++; const got = G.scavRoll(kind); loot.push(got);
+          if (combo >= 5 && combo % 5 === 0) { loot.push(G.scavRoll('gold')); floatText(s.x, s.y - 46, `${combo}연속!`, 'perfect'); }
+          const [k, n] = Object.entries(got)[0] || ['', 0];
+          floatText(s.x, s.y - 20, `+${n} ${k === 'gold' ? '골드' : k === 'scrap' ? '고철' : (MT[k] || GM[k] || { name: k }).name}`, kind === 'scrap' ? 'gain' : 'money');
+          kind === 'scrap' ? SFX.pop() : SFX.coin(kind === 'gem' ? 6 : 4);
+        }
+        setTimeout(() => g.remove(), 260);
+      };
+      box.appendChild(g);
+      setTimeout(() => { if (!g.dataset.hit) { g.remove(); if (kind !== 'rat') combo = 0; } }, life);
+    };
+    const loop = () => {
+      const t = (performance.now() - t0) / 1000;
+      left = dur - t - penalty; bar.style.width = Math.max(0, left / dur * 100) + '%';
+      if (t >= nextAt) { spawn(); if (Math.random() < 0.35) spawn(); nextAt = t + 0.32 + Math.random() * 0.25; }
+      if (left <= 0) { done = true; box.classList.add('end'); setTimeout(() => { box.remove(); res(loot); }, 450); return; }
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  });
+}
+
 /* ---------- 공개 카드 ---------- */
 export function revealCard(it, idx, total) {
   return new Promise(res => {
@@ -478,8 +521,8 @@ export function revealCard(it, idx, total) {
 export function intro() {
   modal(`<div class="introArt">🔨</div><h2>망치 하나로</h2><p class="sub">Hammer & Hearth</p>
     <p>빈털터리 대장장이 <b>리네</b>의 전 재산은 쓰레기 더미에서 주운 망치 한 자루.<br>
-    오늘부터 작은 화로에 불을 붙입니다.</p>
-    <ul class="howto"><li>🔨 <b>도안·금속·보석</b>을 골라 직접 단조 — 타이밍이 좋을수록 높은 등급</li>
+    잘 곳도 없어 골목 바닥에 박스를 깔고, 깡통에 불을 피웁니다.</p>
+    <ul class="howto"><li>🧺 <b>고물 더미</b>를 뒤져 쇠붙이를 모으고</li><li>🔨 <b>도안·금속·보석</b>을 골라 직접 단조 — 타이밍이 좋을수록 높은 등급</li>
     <li>🤝 손님과 <b>흥정</b>해서 비싸게 팔고, 시세가 오를 때를 노리세요</li>
     <li>📖 <b>도감</b>을 채우고 <b>진열장</b>에 명품을 걸어 두세요</li>
     <li>♥ <b>단골</b>을 만들고, 내 무기가 <b>전설</b>이 되는 걸 지켜보세요</li>

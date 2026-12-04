@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import * as G from './game.js';
 import { S, BP, MT, GRADES } from './game.js';
-import { W, initWorld, updateWorld, render, camTo, shake, walkTo, swing, cheer, wait, SPOT, spawnCustomerModel, customerLeave, layoutQueue, syncApprentices, apprPop, syncShowcase, showReveal, hideReveal, workpiece, toScreen, pickCustomer } from './world.js';
+import { W, initWorld, updateWorld, render, camTo, setStageLook, shake, walkTo, swing, cheer, wait, SPOT, spawnCustomerModel, customerLeave, layoutQueue, syncApprentices, apprPop, syncShowcase, showReveal, hideReveal, workpiece, toScreen, pickCustomer } from './world.js';
 import { FX } from './fx.js';
 import { SFX, unlockAudio, setBgm, setSfx, AUDIO } from './audio.js';
 import * as U from './ui.js';
@@ -45,7 +45,7 @@ G.on('apprMade', it => { apprPop(it); if (it.g >= 2) U.toast(`🧑‍🏭 도제
 G.on('apprSold', ({ it, p }) => { apprPop(it); });
 G.on('codex', it => { const s = toScreen(v3(-1.5, 2.2, -0.7)); });
 G.on('news', n => { U.banner(`📰 ${n.text}`); });
-G.on('scav', got => {
+G.on('scav_old', got => {
   const parts = [`고철 ${got.scrap}`]; if (got.iron) parts.push(`철 ${got.iron}`); if (got.ruby) parts.push('💎 루비!');
   U.toast(`🧺 고물 더미에서 ${parts.join(', ')}을(를) 찾았어요`); SFX.pop();
   const r = document.getElementById('scavBtn').getBoundingClientRect(); U.floatText(r.x + r.width / 2, r.y, `+${got.scrap} 고철`, 'gain');
@@ -61,7 +61,8 @@ G.on('money', ({ price, how }) => {
 G.on('record', ({ price }) => U.banner(`🏆 최고가 갱신! ${G.fmt(price)}골드 — ${G.feel(price)}`));
 G.on('bid', A => { SFX.pop(); const r = document.getElementById('auctionBox').getBoundingClientRect(); U.floatText(r.x + r.width - 40, r.y + 20, `↑ ${G.fmt(A.price)}`, 'money'); });
 G.on('auctionEnd', ({ A, price }) => { U.banner(`🔨 낙찰! ${A.it.name} — ${G.fmt(price)}골드`); SFX.fanfare(); });
-G.on('stage', st => { applyStageDeco(); U.banner(`🏆 ${G.STAGES[st].name} — ${G.STAGES[st].desc}`); SFX.fanfare(); cheer(W.smith, 1.5); FX.burst(W.smith.root.position.clone().add(v3(0, 1.8, 0)), '#ffd166', 60); if (UI.panel) U.renderPanel(); });
+G.on('stage', st => { if (st === 1) return moveIn();
+  applyStageDeco(); U.banner(`🏆 ${G.STAGES[st].name} — ${G.STAGES[st].desc}`); SFX.fanfare(); cheer(W.smith, 1.5); FX.burst(W.smith.root.position.clone().add(v3(0, 1.8, 0)), '#ffd166', 60); if (UI.panel) U.renderPanel(); });
 G.on('ending', () => setTimeout(() => U.modal(`<div class="introArt">👑</div><h2>대륙의 대장장이</h2><p>쓰레기 더미에서 주운 망치 한 자루로 시작해<br>대륙의 쇠가 모두 리네의 손을 거치게 되었습니다.</p><p class="fl">이야기는 끝났지만 화로는 꺼지지 않습니다. 신화 등급 왕관에 도전해 보세요.</p><div class="acts"><button class="btn primary" data-act="close">계속 두드린다</button></div>`, '#ffb020'), 2500));
 G.on('upgrade', k => { if (k === 'appr') { syncApprentices(S.up.appr); W.apprentices.forEach(p => p.working = S.work.on); } });
 G.on('showcase', () => syncShowcase(S.show));
@@ -72,9 +73,19 @@ G.on('heart', ev => {
 });
 G.on('legend', x => { U.legendCard(x); SFX.fanfare(); if (UI.panel === 'rev') U.renderPanel(); });
 G.on('mastered', sel => { U.banner(`⚡ 숙련 완료 — ${MT[sel.metal].name} ${BP[sel.bp].name}! 이제 미니게임 없이 만들 수 있어요`); SFX.fanfare(); });
+/* 노숙 → 골목 대장간 이사 연출 */
+async function moveIn() {
+  const f = document.createElement('div'); f.id = 'fade'; f.innerHTML = '<div><b>며칠 뒤…</b><small>모은 돈으로 골목 끝 빈 대장간을 빌렸다.</small></div>'; document.body.appendChild(f);
+  SFX.whoosh(); await wait(1.3);
+  applyStageDeco(); camTo('home');
+  await wait(1.6); f.classList.add('out'); setTimeout(() => f.remove(), 900);
+  U.banner(`🏠 ${G.STAGES[1].name} — ${G.STAGES[1].desc}`); SFX.fanfare(); cheer(W.smith, 1.5);
+  FX.burst(W.smith.root.position.clone().add(v3(0, 1.8, 0)), '#ffd166', 60);
+  if (UI.panel) U.renderPanel();
+}
 const tagName = it => `<b style="color:${GRADES[it.g].color}">[${GRADES[it.g].name}] ${it.name}</b>`;
 W.onPanel = open => { if (!UI.busy) camTo(open && innerWidth > 760 ? 'homeP' : 'home'); };
-function applyStageDeco() { for (const d of W.room.deco) d.obj.visible = S.stage >= d.stage; }
+function applyStageDeco() { for (const d of W.room.deco) d.obj.visible = S.stage >= d.stage; setStageLook(S.stage); }
 
 /* ---------- 단조 연출 ---------- */
 async function forge() {
@@ -141,6 +152,24 @@ async function forge() {
   U.openPanel('craft');
 }
 
+/* ---------- 고물 뒤지기 ---------- */
+async function scavenge() {
+  if (UI.busy || !G.scavReady()) return;
+  UI.busy = true; U.closePanel(); U.closeModal(); document.body.classList.add('busy');
+  const smith = W.smith, pile = (W.street ? W.room.alley.junk.position : v3(3.0, 0, -2.15)).clone();
+  camTo('junk'); SFX.whoosh();
+  await walkTo(smith, SPOT.junk.p, SPOT.junk.r);
+  smith.anim.work = true;
+  const dig = setInterval(() => { FX.dust(pile.clone().add(v3(Math.random() - .5, 0.3, Math.random() - .5))); }, 160);
+  const loot = await U.scavGame(pile);
+  clearInterval(dig); smith.anim.work = false;
+  const got = G.applyScav(loot);
+  const names = Object.entries(got).map(([k, n]) => `${k === 'gold' ? '💰' : k in S.gems ? '💎 ' + G.GM[k].name : G.MT[k].name} ${n}`);
+  U.toast(names.length ? `🧺 고물 더미에서 <b>${names.join(', ')}</b>을(를) 건졌어요!` : '🧺 이번엔 건진 게 없어요…');
+  if (loot.length >= 6) cheer(smith, 0.8); else smith.setMood(loot.length ? 'smile' : 'sad');
+  camTo('home'); await walkTo(smith, SPOT.home.p, SPOT.home.r);
+  UI.busy = false; document.body.classList.remove('busy'); G.save();
+}
 /* ---------- 숙련 제작 (미니게임 생략) ---------- */
 async function quickForge(count) {
   if (UI.busy || !G.canQuick(S.sel)) return;
@@ -218,7 +247,7 @@ document.addEventListener('click', e => {
     case 'workSet': Object.assign(S.work, { bp: S.sel.bp, metal: S.sel.metal, gem: S.sel.gem }); U.toast('🧑‍🏭 도제들에게 새 작업을 지시했어요'); U.renderPanel(); break;
     case 'workToggle': S.work.on = !S.work.on; W.apprentices.forEach(p => p.working = S.work.on); U.renderPanel(); break;
     case 'workDest': S.work.dest = S.work.dest === 'sell' ? 'inv' : 'sell'; U.renderPanel(); break;
-    case 'scav': if (G.startScav()) { SFX.whoosh(); } break;
+    case 'scav': scavenge(); break;
     case 'advance': G.advance(); break;
     case 'item': { const it = itemOf(+id); if (it) U.itemDetail(it); break; }
     case 'show': if (G.toShowcase(ctx.id)) { U.closeModal(); U.renderPanel(); SFX.pop(); } break;

@@ -94,6 +94,7 @@ export const SPOT = {
   furnace: { p: v3(-2.55, 0, -1.55), r: -2.3 },
   barrel:  { p: v3(-2.85, 0, 0.45), r: -Math.PI / 2 },
   counter: { p: v3(2.9, 0, 0.55), r: Math.PI / 2 },
+  junk:    { p: v3(3.0, 0, -2.95), r: 0 },
 };
 export const CAM = {
   home:    { pos: v3(0.3, 6.0, 9.8), look: v3(0.4, 0.9, -0.6) },
@@ -103,7 +104,19 @@ export const CAM = {
   barrel:  { pos: v3(-4.7, 2.6, 3.4), look: v3(-3.1, 0.95, 0.3) },
   reveal:  { pos: v3(-1.6, 2.4, 3.4), look: v3(-1.95, 1.45, -0.8) },
   shop:    { pos: v3(1.2, 4.6, 7.8), look: v3(3.6, 1.0, 0.6) },
+  junk:    { pos: v3(1.6, 3.3, 3.6), look: v3(3.0, 0.85, -2.4) },
 };
+/** 단계별 무대 전환: 0단계 = 골목 노숙 터 */
+export function setStageLook(stage) {
+  const street = stage === 0, R = W.room;
+  for (const o of R.indoor) o.visible = !street;
+  R.alley.visible = street;
+  W.firePos = street ? v3(-3.7, 1.0, -2.2) : v3(-3.7, 0.5, -2.05);
+  W.smokePos = street ? v3(-3.7, 1.5, -2.2) : v3(-3.7, 4.0, -2.9);
+  R.furnaceLight.position.set(-3.7, street ? 1.4 : 0.9, street ? -1.8 : -1.7);
+  W.scene.background.set(street ? '#e9d6bc' : '#f6dcb4'); W.scene.fog.color.set(street ? '#e9d6bc' : '#f6dcb4');
+  W.street = street;
+}
 export function camTo(name) { const c = CAM[name]; W.cam.tPos.copy(c.pos); W.cam.tLook.copy(c.look); }
 export function shake(a = 0.08) { W.cam.shake = Math.max(W.cam.shake, a); }
 
@@ -294,10 +307,10 @@ export function updateWorld(dt) {
   }
   // 불꽃
   const t = clockT;
-  for (const f of W.room.flames) { const k = 1 + Math.sin(t * 9 + f.ph) * 0.18 + Math.sin(t * 23 + f.ph) * 0.08; f.m.scale.set(1, k * (W.fireBoost || 1), 1); f.m.position.y = f.base + (k - 1) * 0.1; }
+  for (const f of W.street ? W.room.alley.flames : W.room.flames) { const k = 1 + Math.sin(t * 9 + f.ph) * 0.18 + Math.sin(t * 23 + f.ph) * 0.08; f.m.scale.set(1, k * (W.fireBoost || 1), 1); f.m.position.y = f.base + (k - 1) * 0.1; }
   W.room.furnaceLight.intensity = (5 + Math.sin(t * 13) * 0.8 + Math.sin(t * 7.3) * 0.6) * (W.fireBoost || 1);
-  if (Math.random() < dt * 6 * (W.fireBoost || 1)) FX.ember(v3(-3.7, 0.5, -2.05));
-  if (Math.random() < dt * 0.8) FX.smoke(v3(-3.7, 4.0, -2.9), 1, '#e8ded4');
+  if (Math.random() < dt * 6 * (W.fireBoost || 1)) FX.ember(W.firePos);
+  if (Math.random() < dt * (W.street ? 1.6 : 0.8)) FX.smoke(W.smokePos, 1, W.street ? '#c8c0b8' : '#e8ded4');
   if (Math.random() < dt * 3) FX.dust(v3(R(-1, 1), R(0.5, 3), R(-2.5, 0)));
   W.room.beams.forEach((b, i) => b.material.opacity = 0.28 + Math.sin(t * 0.4 + i) * 0.06);
   W.room.lantern.rotation.z = Math.sin(t * 0.8) * 0.04;
