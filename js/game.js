@@ -1,0 +1,513 @@
+/* 게임 규칙·경제 (화면과 분리된 순수 로직) */
+import { GRADES, METALS, GEMS, BLUEPRINTS, STAGES, ROLES, GIVEN, BIDDERS, BRANCH_TOWNS, PREFIX, EPITHET, OPTS, FLAVOR, NEWS, AWAKEN, FEEL, UPGRADES, BIZUP, KINDS, BP, MT, GM, QUESTS, FOES, PLACES, GEM_FX } from './data.js';
+
+export const SAVE_KEY = 'hammer-hearth-v2';
+export const now = () => Date.now();
+export const rnd = (a, b) => a + Math.random() * (b - a);
+export const pick = a => a[Math.floor(Math.random() * a.length)];
+let SPEED = 1;
+export function setSpeed(s) { SPEED = s; }
+
+/* ---------- 이벤트 버스 ---------- */
+const listeners = {};
+export function on(t, f) { (listeners[t] ||= []).push(f); }
+export function emitEv(t, d) { (listeners[t] || []).forEach(f => f(d)); }
+
+/* ---------- 상태 ---------- */
+export function fresh() {
+  return {
+    v: 2, gold: 20, rep: 0, lv: 1, xp: 0, stage: 0,
+    mats: Object.fromEntries(METALS.map(m => [m.id, m.id === 'scrap' ? 8 : 0])),
+    gems: Object.fromEntries(GEMS.map(g => [g.id, 0])),
+    bps: { horseshoe: true, dagger: true },
+    up: Object.fromEntries([...UPGRADES, ...BIZUP].map(u => [u.k, 0])),
+    inv: [], show: [], codex: {},
+    sel: { bp: 'horseshoe', metal: 'scrap', gem: 'none' },
+    work: { bp: 'dagger', metal: 'scrap', gem: 'none', on: true, dest: 'inv' }, workT: 0,
+    customers: [], nextCustAt: 0,
+    demand: { tool: 1, weapon: 1, armor: 1, acc: 1 }, news: null, nextNewsAt: 0, trendT: 0,
+    matMod: Object.fromEntries(METALS.map(m => [m.id, 1])),
+    auction: null, branches: [], scav: null,
+    chron: [], firsts: {}, uid: 1, ended: false, tut: 0,
+    reviews: [], pendingRev: [], revStat: { n: 0, sum: 0 }, quests: { done: {} }, nextQuestAt: 0,
+    stats: { crafted: 0, sold: 0, earned: 0, best: null, firstSale: null, perfect: 0, start: now() },
+    last: now(),
+  };
+}
+export let S = fresh();
+export function load() {
+  const f = fresh();
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (d && d.v === 2) S = { ...f, ...d, mats: { ...f.mats, ...d.mats }, gems: { ...f.gems, ...d.gems }, up: { ...f.up, ...d.up }, stats: { ...f.stats, ...d.stats }, quests: { ...f.quests, ...d.quests }, revStat: { ...f.revStat, ...d.revStat }, demand: { ...f.demand, ...d.demand }, matMod: { ...f.matMod, ...d.matMod } };
+    else S = f;
+  } catch (e) { S = f; }
+  S.customers = []; S.nextCustAt = now() + 4000; // 손님은 접속 때 새로 옴
+  return S;
+}
+export function save() { S.last = now(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
+export function resetGame() { localStorage.removeItem(SAVE_KEY); S = fresh(); S.nextCustAt = now() + 4000; }
+
+/* ---------- 계산 ---------- */
+export function fmt(n) {
+  n = Math.floor(n || 0);
+  if (n < 10000) return n.toLocaleString('ko-KR');
+  for (const [v, s] of [[1e16, '경'], [1e12, '조'], [1e8, '억'], [1e4, '만']]) {
+    if (n >= v) { const x = n / v; return (x >= 100 ? String(Math.floor(x)) : (x >= 10 ? x.toFixed(1) : x.toFixed(2)).replace(/\.?0+$/, '')) + s; }
+  }
+}
+export const fmtR = n => n < 10 ? n.toFixed(1) : fmt(n);
+export function feel(g) {
+  for (const f of FEEL) if (g >= f.v) { const k = g / f.v; return `${f.n} ${k >= 100 ? fmt(k) : k.toFixed(k < 10 ? 1 : 0).replace(/\.0$/, '')}${f.u} 값`; }
+  return '빵 한 조각 값';
+}
+export function josa(w, a, b) {
+  for (let i = w.length - 1; i >= 0; i--) { const c = w.charCodeAt(i); if (c >= 0xac00 && c <= 0xd7a3) return w + ((c - 0xac00) % 28 ? a : b); }
+  return w + a;
+}
+export const invCap = () => 12 + 4 * S.up.storage;
+export const showCap = () => Math.min(8, 2 + S.up.showcase);
+export const metalOpen = m => MT[m].stage <= S.stage;
+export const gemOpen = g => GM[g].stage <= S.stage;
+export const bpOpen = b => BP[b].stage <= S.stage;
+export const matPrice = id => Math.max(1, Math.round(MT[id].price * S.matMod[id]));
+export const xpNeed = lv => Math.floor(10 * Math.pow(1.3, lv - 1));
+
+export function craftCost(sel) {
+  const bp = BP[sel.bp];
+  const lackMetal = Math.max(0, bp.qty - Math.floor(S.mats[sel.metal]));
+  const lackGem = sel.gem !== 'none' && S.gems[sel.gem] < 1 ? 1 : 0;
+  return { gold: lackMetal * matPrice(sel.metal) + lackGem * GM[sel.gem].price, lackMetal, lackGem };
+}
+export function canCraft(sel) {
+  if (!S.bps[sel.bp] || !bpOpen(sel.bp) || !metalOpen(sel.metal) || !gemOpen(sel.gem)) return false;
+  return craftCost(sel).gold <= S.gold;
+}
+function payCraft(sel) {
+  const c = craftCost(sel); if (c.gold > S.gold) return false;
+  S.gold -= c.gold;
+  S.mats[sel.metal] = Math.max(0, S.mats[sel.metal] + c.lackMetal - BP[sel.bp].qty);
+  if (sel.gem !== 'none') S.gems[sel.gem] = Math.max(0, S.gems[sel.gem] + c.lackGem - 1);
+  return true;
+}
+export function baseValue(sel, g = 0, q = 0.5) {
+  const bp = BP[sel.bp], m = MT[sel.metal], gm = GM[sel.gem];
+  return bp.qty * m.price * bp.mult * gm.mult * GRADES[g].mult * (0.75 + 0.5 * q);
+}
+export function gradeProbs(q, gem = 'none', manual = true) {
+  const b = 0.025 * (S.lv - 1) + 0.05 * S.up.anvil + (manual ? 1.3 * q * q : 0.1) + GM[gem].b;
+  const w = GRADES.map((G, i) => G.w * Math.pow(1 + b, i));
+  const s = w.reduce((a, x) => a + x, 0);
+  return w.map(x => x / s);
+}
+function rollGrade(q, gem, manual) {
+  const p = gradeProbs(q, gem, manual); let r = Math.random(), g = 0;
+  for (; g < p.length - 1; g++) { if (r < p[g]) break; r -= p[g]; }
+  if (manual && S.lv >= 16 && g < 5 && Math.random() < 0.05) { g++; emitEv('toast', '🔊 쇠의 목소리! 등급이 한 단계 올랐습니다'); }
+  return g;
+}
+
+/* 도감 보너스 */
+export function codexStats() {
+  const found = Object.keys(S.codex).length;
+  const rows = {}, cols = {};
+  for (const b of BLUEPRINTS) rows[b.id] = METALS.every(m => S.codex[b.id + '_' + m.id] != null);
+  for (const m of METALS) cols[m.id] = BLUEPRINTS.every(b => S.codex[b.id + '_' + m.id] != null);
+  return { found, total: BLUEPRINTS.length * METALS.length, rows, cols };
+}
+export function valueMult(it) {
+  const c = codexStats();
+  return (1 + 0.01 * c.found + (c.rows[it.bp] ? 0.15 : 0) + (c.cols[it.metal] ? 0.15 : 0)) * Math.pow(1.12, S.up.route);
+}
+export const itemValue = it => Math.round(it.base * valueMult(it));
+export const marketValue = it => Math.round(itemValue(it) * S.demand[BP[it.bp].kind]);
+
+function makeItem(sel, g, q) {
+  const bp = BP[sel.bp], m = MT[sel.metal], gm = GM[sel.gem];
+  let name = `${m.name} ${bp.name}`;
+  const pre = pick(PREFIX[g]); if (pre) name = pre + ' ' + name;
+  if (g >= 3) name += ` 「${pick(EPITHET)}」`;
+  const opts = [];
+  if (gm.opt) opts.push(`${gm.opt} +${Math.round(rnd(5, 10 + g * 6))}%`);
+  const pool = [...OPTS];
+  for (let i = 0; i < [0, 1, 1, 2, 3, 4][g]; i++) opts.push(`${pool.splice(Math.floor(Math.random() * pool.length), 1)[0]} +${Math.round(rnd(2, 5 + g * 6))}%`);
+  const k = (1 + m.tier * 0.9) * Math.pow(GRADES[g].mult, 0.5) * (0.8 + 0.4 * q);
+  return {
+    id: S.uid++, bp: sel.bp, metal: sel.metal, gem: sel.gem, g, q: +q.toFixed(2), name, opts,
+    atk: Math.round(bp.atk * k), def: Math.round(bp.def * k),
+    base: Math.round(baseValue(sel, g, q)), flavor: pick(FLAVOR[g]), made: now(), ench: null,
+  };
+}
+function gainXp(x) {
+  S.xp += x;
+  while (S.xp >= xpNeed(S.lv)) {
+    S.xp -= xpNeed(S.lv); S.lv++;
+    emitEv('levelup', S.lv);
+    const a = AWAKEN.find(a => a.lv === S.lv);
+    if (a) { emitEv('banner', `✨ 스킬 각성 — 「${a.name}」`); chron(`숙련 Lv.${S.lv}, 「${a.name}」에 눈을 떴다. ${a.desc}`); }
+  }
+}
+function recordItem(it, manual) {
+  S.stats.crafted++;
+  const key = it.bp + '_' + it.metal, prev = S.codex[key];
+  const isNew = prev == null;
+  if (isNew || it.g > prev) S.codex[key] = it.g;
+  if (isNew) {
+    emitEv('codex', it);
+    const c = codexStats();
+    if (c.rows[it.bp]) { chron(`도감: ${BP[it.bp].name} 금속 전부 수집! 판매가 +15%`); emitEv('banner', `📖 도감 완성 — ${BP[it.bp].name} 세트 (판매가 +15%)`); }
+    if (c.cols[it.metal]) { chron(`도감: ${MT[it.metal].name} 도안 전부 수집! 판매가 +15%`); emitEv('banner', `📖 도감 완성 — ${MT[it.metal].name} 세트 (판매가 +15%)`); }
+  }
+  if (it.g >= 2 && !S.firsts['g' + it.g]) {
+    S.firsts['g' + it.g] = 1;
+    chron(`처음으로 <b style="color:${GRADES[it.g].color}">[${GRADES[it.g].name}]</b> 등급을 만들었다 — ${it.name}`);
+    emitEv('banner', `📢 우리 대장간 최초! [${GRADES[it.g].name}] ${it.name}`);
+  }
+  if (it.bp === 'crown' && it.metal === 'abyss' && it.g >= 4 && !S.ended) { S.ended = true; emitEv('ending'); }
+  return isNew;
+}
+
+/* ---------- 직접 단조 ---------- */
+export function startForge(sel) {
+  if (!canCraft(sel)) return null;
+  payCraft(sel);
+  return { sel: { ...sel } };
+}
+export function finishForge(job, q) {
+  let n = S.lv >= 25 && Math.random() < 0.1 ? 2 : 1;
+  const items = [];
+  for (let i = 0; i < n; i++) {
+    const g = rollGrade(q, job.sel.gem, true);
+    const it = makeItem(job.sel, g, q);
+    it.isNew = recordItem(it, true);
+    gainXp(Math.ceil(Math.sqrt(it.base)) * (1 + q));
+    S.inv.push(it); items.push(it);
+  }
+  if (q >= 0.95) S.stats.perfect++;
+  if (n === 2) emitEv('toast', '🌅 새벽 단조! 한 번에 두 점이 나왔습니다');
+  return items;
+}
+
+/* ---------- 판매 ---------- */
+export function removeItem(id) { S.inv = S.inv.filter(x => x.id !== id); S.show = S.show.filter(x => x.id !== id); }
+function gotMoney(price, it, how) {
+  S.gold += price; S.stats.earned += price; S.stats.sold++;
+  if (!S.stats.firstSale) { S.stats.firstSale = { name: it.name, price, g: it.g }; chron(`첫 판매. ${josa(it.name, '을', '를')} ${fmt(price)}골드에 팔았다. 오늘은 빵을 먹는다.`); }
+  if (!S.stats.best || price > S.stats.best.price) {
+    const old = S.stats.best; S.stats.best = { name: it.name, price, g: it.g };
+    if (old && price >= 500 && price > old.price * 2) { chron(`최고가 판매 갱신 — ${it.name}, ${fmt(price)}골드 (${feel(price)})`); emitEv('record', { it, price }); }
+  }
+  emitEv('money', { price, how });
+}
+export function wholesale(it) {
+  const price = Math.max(1, Math.round(marketValue(it) * 0.6));
+  removeItem(it.id); gotMoney(price, it, 'wholesale');
+  return price;
+}
+export const repGain = it => GRADES[it.g].rep * (1 + BP[it.bp].tier * 0.3) * (1 + MT[it.metal].tier * 0.3);
+
+/* ---------- 손님 ---------- */
+export function custMatches(c, it) {
+  if (c.quest) { const q = QUESTS.find(q => q.id === c.quest); return it.bp === q.bp && MT[it.metal].tier >= q.minMetal && it.g >= q.minGrade; }
+  return (c.kind === 'any' || BP[it.bp].kind === c.kind) && it.g >= c.minGrade && MT[it.metal].tier >= c.minMetal;
+}
+function spawnCustomer() {
+  const roles = ROLES.filter(r => r.stage <= S.stage);
+  const w = roles.map((r, i) => 1 + i * 0.6);
+  let x = Math.random() * w.reduce((a, b) => a + b, 0), role = roles[0];
+  for (let i = 0; i < roles.length; i++) { if (x < w[i]) { role = roles[i]; break; } x -= w[i]; }
+  let kind = pick(role.wants);
+  if (kind !== 'any' && !BLUEPRINTS.some(b => b.kind === kind && S.bps[b.id])) kind = BLUEPRINTS.filter(b => S.bps[b.id]).map(b => b.kind)[0];
+  const maxMetal = Math.max(...METALS.filter(m => metalOpen(m.id)).map(m => m.tier));
+  const showBoost = S.show.filter(x => x.g >= 2).length * 0.04 + fameBoost();
+  const c = {
+    id: S.uid++, role: role.id, name: `${role.name} ${pick(GIVEN)}`, kind,
+    minGrade: role.minGrade, minMetal: Math.min(role.minMetal, maxMetal),
+    budget: rnd(...role.budget) * (1 + showBoost), will: rnd(1.0, 1.6), fails: 0,
+    patience: 100, born: now(), life: 110000,
+  };
+  S.customers.push(c);
+  emitEv('custIn', c);
+}
+export function offerPrice(c, it) { return Math.round(marketValue(it) * c.budget); }
+export function hint(c) { return c.will > 1.42 ? '눈이 반짝인다' : c.will > 1.2 ? '관심이 있어 보인다' : '지갑을 만지작거린다'; }
+/** ask: 1 / 1.15 / 1.3 / 1.5 → {ok, price, left} */
+export function haggle(cid, itemId, ask) {
+  const c = S.customers.find(x => x.id === cid), it = S.inv.find(x => x.id === itemId) || S.show.find(x => x.id === itemId);
+  if (!c || !it) return null;
+  if (ask <= c.will) {
+    const price = Math.round(offerPrice(c, it) * ask);
+    removeItem(it.id); S.customers = S.customers.filter(x => x !== c);
+    S.rep += repGain(it) * (ask > 1 ? 1.2 : 1);
+    gotMoney(price, it, 'customer');
+    scheduleReview(it, c);
+    if (!S.firsts.haggle && ask >= 1.3) { S.firsts.haggle = 1; chron(`배짱 흥정 성공! ${c.name}에게 ${fmt(price)}골드를 받아냈다.`); }
+    return { ok: true, price, c, it };
+  }
+  c.fails++; c.will = Math.max(1, c.will - 0.05);
+  if (c.fails >= 2) { S.customers = S.customers.filter(x => x !== c); return { ok: false, left: true, c }; }
+  return { ok: false, left: false, c };
+}
+
+/* ---------- 전투 후기 ---------- */
+export const fameAvg = () => S.revStat.n ? S.revStat.sum / S.revStat.n : 0;
+function fameBoost() { return S.revStat.n >= 3 ? (fameAvg() - 3) * 0.05 : 0; }
+function scheduleReview(it, c, quest) {
+  if (c.role === 'collector') return;
+  S.pendingRev.push({ at: now() + rnd(40000, 110000) / SPEED, it: { name: it.name, g: it.g, q: it.q, bp: it.bp, metal: it.metal, gem: it.gem, atk: it.atk, def: it.def }, who: c.name, role: c.role, quest: quest || null });
+}
+const FEATS = ['첫 일격에 놈의 방패째로 갈라 버렸다.', '한 번 휘두르자 셋이 한꺼번에 나가떨어졌다.', '갑옷 틈을 정확히 파고들었다. 손맛이 소름 돋을 정도였다.', '밤새 싸웠는데 날이 하나도 상하지 않았다.', '동료가 "그 칼 어디서 샀냐"고 세 번이나 물었다.'];
+function genReview(p) {
+  const it = p.it, kind = BP[it.bp].kind, role = ROLES.find(r => r.id === p.role) || ROLES[0];
+  let sc = 1.7 + it.g * 0.65 + it.q * 1.3 + (MT[it.metal].tier - role.minMetal) * 0.35 + rnd(-0.6, 0.6);
+  if (p.quest) sc = 5;
+  const stars = Math.max(1, Math.min(5, Math.round(sc)));
+  const fl = Math.min(4, Math.max(0, MT[it.metal].tier - 1 + Math.floor(it.g / 2)));
+  const foe = pick(FOES.filter(f => f.lv <= fl && f.lv >= fl - 1)) || FOES[0];
+  const place = pick(PLACES);
+  const dmg = Math.round(Math.max(it.atk, it.def, 4) * rnd(9, 16) * (1 + it.g * 0.35));
+  const eul = josa(foe.n, '을', '를').slice(foe.n.length), wa = josa(foe.n, '과', '와').slice(foe.n.length);
+  let text;
+  if (p.quest) text = QUESTS.find(q => q.id === p.quest).after;
+  else if (kind === 'weapon') text = stars >= 4 ? `${place}에서 ${foe.n}${wa} 맞붙었다. ${pick(FEATS)} 한 방에 ${dmg.toLocaleString()} 피해가 들어가는 걸 다들 똑똑히 봤다.`
+    : stars === 3 ? `${place}에서 ${foe.n}${eul} 상대로 써 봤다. 무난하다. 손에 익으니 믿음이 간다.`
+    : `${foe.n}에게 두어 번 휘둘렀더니 날에 이가 나갔다. ${place}에서 겨우 살아 돌아왔다…`;
+  else if (kind === 'armor') text = stars >= 4 ? `${foe.n}의 일격을 정면으로 받아냈다. ${Math.round(rnd(3, 9))}번을 막았는데 찌그러진 곳 하나 없다. ${place}에서 살아 돌아온 건 이 덕분이다.`
+    : stars === 3 ? '튼튼하다. 조금 무겁지만 믿을 만하다.' : `${foe.n}의 한 방에 이음새가 벌어졌다. 다음엔 더 좋은 걸 사야겠다.`;
+  else if (kind === 'tool') text = stars >= 4 ? '말발굽 소리가 경쾌해졌다! 장날까지 한 번도 안 빠졌다.' : stars === 3 ? '쓸 만하다. 말이 싫어하진 않는다.' : '사흘 만에 빠져 버렸다. 말이 절뚝거린다…';
+  else text = stars >= 4 ? '연회장에 들어서자 모든 시선이 머리 위로 쏠렸다. 다들 어느 대장간 솜씨냐고 묻더라.' : '예쁘긴 한데 좀 무겁다.';
+  if (it.gem !== 'none' && stars >= 3 && GEM_FX[it.gem] && kind !== 'tool') text += ` 게다가 ${GEM_FX[it.gem]}.`;
+  const r = { id: S.uid++, t: now(), who: p.who, role: p.role, stars, text, it, foe: foe.n, dmg: kind === 'weapon' && stars >= 4 ? dmg : 0, quest: p.quest };
+  S.revStat.n++; S.revStat.sum += stars;
+  const d = (stars - 3) * GRADES[it.g].rep * 2 * (1 + MT[it.metal].tier * 0.3);
+  S.rep = Math.max(0, S.rep + d); r.rep = Math.round(d);
+  S.demand[kind] = Math.min(1.8, Math.max(0.6, S.demand[kind] + (stars - 3) * 0.03));
+  S.reviews.unshift(r); if (S.reviews.length > 60) S.reviews.pop();
+  if (stars === 5 && !S.firsts.rev5) { S.firsts.rev5 = 1; chron(`처음으로 별 다섯 개 후기를 받았다 — ${p.who}: "${text.slice(0, 40)}…"`); }
+  return r;
+}
+function tickReviews() {
+  const t = now();
+  for (const p of [...S.pendingRev]) if (t >= p.at) { S.pendingRev = S.pendingRev.filter(x => x !== p); emitEv('review', genReview(p)); }
+}
+
+/* ---------- 특별 의뢰 ---------- */
+export const questOf = c => c && c.quest ? QUESTS.find(q => q.id === c.quest) : null;
+function tickQuests() {
+  const t = now();
+  if (!S.nextQuestAt) S.nextQuestAt = t + 70000 / SPEED;
+  if (t < S.nextQuestAt || S.customers.some(c => c.quest)) return;
+  const q = QUESTS.find(q => !S.quests.done[q.id] && q.stage <= S.stage);
+  S.nextQuestAt = t + rnd(150000, 220000) / SPEED;
+  if (!q || S.customers.length >= 3) return;
+  const c = { id: S.uid++, role: q.role, name: q.who, kind: BP[q.bp].kind, minGrade: q.minGrade, minMetal: q.minMetal, budget: 1, will: 1, fails: 0, patience: 100, born: t, life: 480000, quest: q.id };
+  S.customers.push(c);
+  emitEv('custIn', c); emitEv('questIn', q);
+}
+export function fulfillQuest(cid, itemId) {
+  const c = S.customers.find(x => x.id === cid), q = questOf(c), it = S.inv.find(x => x.id === itemId);
+  if (!q || !it || !custMatches(c, it)) return null;
+  removeItem(it.id); S.customers = S.customers.filter(x => x !== c);
+  const R = q.reward;
+  S.rep += R.rep || 0;
+  if (R.gems) for (const [k, n] of Object.entries(R.gems)) S.gems[k] += n;
+  if (R.bp && !S.bps[R.bp]) { S.bps[R.bp] = true; chron(`${q.who}에게서 「${BP[R.bp].name}」 도안을 선물받았다.`); }
+  S.quests.done[q.id] = true;
+  chron(`<b>특별 의뢰 완료</b> — ${q.who}에게 ${it.name}을(를) 건넸다.`);
+  if (R.gold) gotMoney(R.gold, it, 'customer');
+  scheduleReview(it, c, q.id);
+  return { q, it, c };
+}
+
+/* ---------- 경매 ---------- */
+export function startAuction(itemId) {
+  if (S.auction || S.stage < 2) return false;
+  const it = S.inv.find(x => x.id === itemId); if (!it || it.g < 2) return false;
+  removeItem(it.id);
+  const dur = 30000 / SPEED;
+  S.auction = { it, price: Math.round(marketValue(it) * 0.9), end: now() + dur, dur, bids: [], next: now() + 1500 / SPEED };
+  emitEv('auction', S.auction);
+  return true;
+}
+function tickAuction() {
+  const A = S.auction; if (!A) return;
+  const t = now();
+  if (t >= A.next && t < A.end) {
+    const p = 0.6 + 0.07 * A.it.g - 0.035 * A.bids.length;
+    if (Math.random() < p) {
+      A.price = Math.round(A.price * rnd(1.06, 1.2));
+      A.bids.push({ who: pick(BIDDERS), price: A.price });
+      emitEv('bid', A);
+    }
+    A.next = t + rnd(1200, 3200) / SPEED;
+  }
+  if (t >= A.end) {
+    const price = Math.round(A.price * 0.95);
+    S.rep += repGain(A.it) * 3;
+    gotMoney(price, A.it, 'auction');
+    chron(`경매 낙찰 — ${A.it.name}, ${A.bids.length ? A.bids[A.bids.length - 1].who : '상인 길드'}에게 ${fmt(price)}골드`);
+    emitEv('auctionEnd', { A, price });
+    S.auction = null;
+  }
+}
+
+/* ---------- 진열장 ---------- */
+export function toShowcase(id) {
+  if (S.show.length >= showCap()) return false;
+  const it = S.inv.find(x => x.id === id); if (!it) return false;
+  S.inv = S.inv.filter(x => x.id !== id); S.show.push(it);
+  if (!S.firsts.show) { S.firsts.show = 1; chron(`처음으로 진열장에 작품을 걸었다 — ${it.name}`); }
+  emitEv('showcase'); return true;
+}
+export function fromShowcase(id) {
+  if (S.inv.length >= invCap()) return false;
+  const it = S.show.find(x => x.id === id); if (!it) return false;
+  S.show = S.show.filter(x => x.id !== id); S.inv.push(it); emitEv('showcase'); return true;
+}
+
+/* ---------- 구매·성장 ---------- */
+export function buyMat(id, n) { const c = matPrice(id) * n; if (S.gold < c || !metalOpen(id)) return false; S.gold -= c; S.mats[id] += n; return true; }
+export function buyGem(id, n) { const c = GM[id].price * n; if (S.gold < c || !gemOpen(id)) return false; S.gold -= c; S.gems[id] += n; return true; }
+export function buyBp(id) { const b = BP[id]; if (S.bps[id] || !bpOpen(id) || S.gold < b.cost) return false; S.gold -= b.cost; S.bps[id] = true; chron(`새 도안 「${b.name}」을 손에 넣었다.`); emitEv('bp', b); return true; }
+export const UPALL = Object.fromEntries([...UPGRADES, ...BIZUP].map(u => [u.k, u]));
+export function buyUp(k) {
+  const u = UPALL[k], l = S.up[k];
+  if (l >= u.max || u.stage > S.stage || S.gold < u.cost(l)) return false;
+  S.gold -= u.cost(l); S.up[k]++;
+  if (k === 'appr' && S.up.appr === 1) chron('첫 도제를 들였다. 굶주린 눈빛이 예전의 나와 닮았다.');
+  emitEv('upgrade', k); return true;
+}
+export const branchCost = () => 120000 * Math.pow(1.8, S.branches.length);
+export function openBranch(kind) {
+  if (S.stage < 3 || S.branches.length >= BRANCH_TOWNS.length || S.gold < branchCost()) return false;
+  S.gold -= branchCost(); addBranch(kind); return true;
+}
+function addBranch(kind = 'weapon') {
+  const town = BRANCH_TOWNS[S.branches.length];
+  S.branches.push({ town, kind });
+  chron(`${town}에 ${S.branches.length}호 지점(${KINDS[kind]} 전문)을 열었다.`);
+  emitEv('banner', `🏪 ${town} 지점 개점!`);
+}
+export function stageReady() {
+  const nx = STAGES[S.stage].next; if (!nx) return false;
+  return S.rep >= nx.rep && S.gold >= nx.gold && (!nx.branches || S.branches.length >= nx.branches);
+}
+export function advance() {
+  if (!stageReady()) return false;
+  S.gold -= STAGES[S.stage].next.gold; S.stage++;
+  const st = STAGES[S.stage];
+  chron(`<b>[${st.name}]</b> ${st.desc}`);
+  if (S.stage === 1) { S.mats.iron += 12; }
+  if (S.stage === 3) addBranch('weapon');
+  emitEv('stage', S.stage);
+  return true;
+}
+
+/* ---------- 고물 줍기 (시간 행동) ---------- */
+export function startScav() { if (S.scav) return false; S.scav = { end: now() + 9000 / SPEED, dur: 9000 / SPEED }; return true; }
+function finishScav() {
+  const got = { scrap: Math.round(rnd(3, 7)) };
+  if (Math.random() < 0.25) got.iron = Math.round(rnd(1, 3));
+  if (Math.random() < 0.06) got.ruby = 1;
+  S.mats.scrap += got.scrap; if (got.iron) S.mats.iron += got.iron; if (got.ruby) S.gems.ruby += 1;
+  S.scav = null; emitEv('scav', got);
+}
+
+/* ---------- 초당 수입 ---------- */
+function refValue() {
+  let best = 0;
+  for (const b of BLUEPRINTS) if (S.bps[b.id]) for (const m of METALS) if (metalOpen(m.id)) best = Math.max(best, baseValue({ bp: b.id, metal: m.id, gem: 'none' }, 0, 0.5));
+  return best;
+}
+export function perSec() {
+  const rv = refValue();
+  let branch = 0;
+  for (const b of S.branches) branch += rv * 0.02 * S.demand[b.kind];
+  branch *= Math.pow(1.5, S.up.manager) * Math.pow(1.12, S.up.route);
+  return {
+    branch,
+    rep: S.show.reduce((a, it) => a + GRADES[it.g].rep * 0.03, 0) + S.branches.length * 0.5,
+    star: S.up.mineStar * 0.15, abyss: S.up.mineAbyss * 0.03,
+  };
+}
+export const workInterval = () => 14 / Math.max(1, S.up.appr) * Math.pow(0.88, S.up.furnace);
+function apprenticeCraft(quiet) {
+  const sel = S.work;
+  if (!S.bps[sel.bp] || !canCraft(sel)) return null;
+  payCraft(sel);
+  const g = rollGrade(0.3, sel.gem, false);
+  const it = makeItem(sel, g, 0.3);
+  it.isNew = recordItem(it, false);
+  gainXp(Math.ceil(Math.sqrt(it.base)) * 0.25);
+  if (sel.dest === 'sell' && g <= 1 || S.inv.length >= invCap()) { const p = wholesale(it); if (!quiet) emitEv('apprSold', { it, p }); }
+  else { S.inv.push(it); if (!quiet) emitEv('apprMade', it); }
+  return it;
+}
+
+/* ---------- 시세 ---------- */
+function tickTrends(dt) {
+  S.trendT += dt;
+  if (S.trendT >= 8) {
+    S.trendT = 0;
+    for (const k in S.demand) S.demand[k] = Math.min(1.8, Math.max(0.6, S.demand[k] + rnd(-0.06, 0.06) + (1 - S.demand[k]) * 0.08));
+    for (const k in S.matMod) S.matMod[k] = Math.min(1.35, Math.max(0.7, S.matMod[k] + rnd(-0.05, 0.05) + (1 - S.matMod[k]) * 0.1));
+  }
+  const t = now();
+  if (!S.nextNewsAt) S.nextNewsAt = t + 90000 / SPEED;
+  if (S.news && t >= S.news.end) S.news = null;
+  if (!S.news && t >= S.nextNewsAt && S.stage >= 1) {
+    const n = pick(NEWS.filter(n => n.kind !== 'acc' || S.stage >= 2));
+    S.news = { ...n, end: t + 120000 / SPEED };
+    S.demand[n.kind] = n.up ? rnd(1.5, 1.8) : rnd(0.6, 0.72);
+    S.nextNewsAt = t + rnd(150000, 240000) / SPEED;
+    emitEv('news', S.news);
+  }
+}
+
+/* ---------- 한 틱 ---------- */
+export function step(dt) {
+  const p = perSec();
+  S.gold += p.branch * dt; S.stats.earned += p.branch * dt;
+  S.rep += p.rep * dt; S.mats.star += p.star * dt; S.mats.abyss += p.abyss * dt;
+  tickTrends(dt);
+  const t = now();
+  if (S.scav && t >= S.scav.end) finishScav();
+  // 손님
+  const interval = 26000 * Math.pow(0.85, S.up.sign) / (1 + S.show.length * 0.08) / SPEED;
+  if (!S.nextCustAt) S.nextCustAt = t + 3000;
+  if (t >= S.nextCustAt) { if (S.customers.length < 3) spawnCustomer(); S.nextCustAt = t + rnd(0.7, 1.3) * interval; }
+  for (const c of [...S.customers]) {
+    c.patience = Math.max(0, 100 - (t - c.born) / (c.life / SPEED) * 100);
+    if (c.patience <= 0) { S.customers = S.customers.filter(x => x !== c); if (c.quest) S.nextQuestAt = t + 120000 / SPEED; emitEv('custLeave', { c, angry: true }); }
+  }
+  // 도제
+  if (S.up.appr > 0 && S.work.on) {
+    S.workT += dt;
+    const iv = workInterval();
+    if (S.workT >= iv) { S.workT -= iv; apprenticeCraft(false); }
+  } else S.workT = 0;
+  tickAuction(); tickReviews(); tickQuests();
+}
+export function offline() {
+  const el = Math.min((now() - (S.last || now())) / 1000, 8 * 3600);
+  if (el < 30) return null;
+  const before = { gold: S.gold, rep: S.rep, crafted: S.stats.crafted };
+  const p = perSec();
+  S.gold += p.branch * el; S.stats.earned += p.branch * el; S.rep += p.rep * el;
+  S.mats.star += p.star * el; S.mats.abyss += p.abyss * el;
+  let made = [], n = 0;
+  if (S.up.appr > 0 && S.work.on) {
+    const count = Math.min(Math.floor(el / workInterval()), 2000);
+    for (let i = 0; i < count; i++) { const it = apprenticeCraft(true); if (!it) break; n++; if (it.g >= 2) made.push(it); }
+  }
+  if (S.auction) tickAuction();
+  const revs = []; for (const p of [...S.pendingRev]) { S.pendingRev = S.pendingRev.filter(x => x !== p); revs.push(genReview(p)); }
+  return { revs, el, gold: S.gold - before.gold, rep: S.rep - before.rep, n, best: made.sort((a, b) => b.g - a.g).slice(0, 3) };
+}
+export function chron(html) { S.chron.push({ t: now(), html }); if (S.chron.length > 200) S.chron.shift(); emitEv('chron'); }
+export function teaser() {
+  const nb = BLUEPRINTS.find(b => !bpOpen(b.id));
+  if (nb) return `떠도는 소문 — "${STAGES[nb.stage].name}만 손댈 수 있다는 「${nb.name}」 도안이 있다더군."`;
+  return '떠도는 소문 — "심연석 왕관을 전설 등급으로 벼린 자는 아직 없다."';
+}
+export { QUESTS, GRADES, METALS, GEMS, BLUEPRINTS, STAGES, KINDS, BP, MT, GM, UPGRADES, BIZUP, AWAKEN, ROLES };

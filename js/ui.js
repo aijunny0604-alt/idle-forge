@@ -1,0 +1,430 @@
+import * as G from './game.js';
+import { S, fmt, fmtR, feel, BP, MT, GM, GRADES, METALS, GEMS, BLUEPRINTS, STAGES, KINDS, UPGRADES, BIZUP, AWAKEN } from './game.js';
+import { itemIcon, toScreen, W } from './world.js';
+import { SFX, AUDIO, setBgm, setSfx } from './audio.js';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export const UI = { panel: null, busy: false, dispGold: 0 };
+const KIND_ICON = { tool: '🐴', weapon: '⚔️', armor: '🛡️', acc: '💍', any: '✨' };
+const ROLE_ICON = { farmer: '👨‍🌾', wanderer: '🧭', guard: '💂', soldier: '🪖', adventurer: '🎒', merc: '🪓', knight: '🛡️', noble: '🎩', collector: '🧐', prince: '👑' };
+const gTag = g => `<b class="gt" style="--gc:${GRADES[g].color}">${GRADES[g].name}</b>`;
+const icon = (d, size = 96, sil = false) => `<img class="ico" src="${itemIcon(d, size, sil)}" alt="">`;
+
+/* ---------- 알림 ---------- */
+export function toast(html) {
+  const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = html;
+  const box = $('#toasts'); box.appendChild(t);
+  while (box.children.length > 4) box.firstChild.remove();
+  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 400); }, 3800);
+}
+let bannerT;
+export function banner(text) {
+  const b = $('#banner'); b.textContent = text; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
+  clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('on'), 4200);
+}
+export function floatText(x, y, text, cls = '') {
+  const e = document.createElement('div'); e.className = 'float ' + cls; e.textContent = text;
+  e.style.left = x + 'px'; e.style.top = y + 'px'; $('#fx2d').appendChild(e);
+  setTimeout(() => e.remove(), 1200);
+}
+export function coinsFly(fromX, fromY, n = 10) {
+  const tgt = $('#goldIcon').getBoundingClientRect();
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement('div'); c.className = 'coin'; $('#fx2d').appendChild(c);
+    const sx = fromX + (Math.random() - .5) * 60, sy = fromY + (Math.random() - .5) * 40;
+    const mx = sx + (Math.random() - .5) * 160, my = sy - 80 - Math.random() * 80;
+    c.animate([
+      { transform: `translate(${sx}px,${sy}px) scale(.4)`, opacity: 0 },
+      { transform: `translate(${mx}px,${my}px) scale(1.1)`, opacity: 1, offset: .35 },
+      { transform: `translate(${tgt.x + tgt.width / 2}px,${tgt.y + tgt.height / 2}px) scale(.6)`, opacity: 1 },
+    ], { duration: 700 + i * 45, easing: 'cubic-bezier(.3,.1,.3,1)' }).onfinish = () => { c.remove(); bumpGold(); };
+  }
+}
+function bumpGold() { const g = $('#goldBox'); g.classList.remove('bump'); void g.offsetWidth; g.classList.add('bump'); }
+
+/* ---------- HUD ---------- */
+export function hud(dt) {
+  const target = S.gold;
+  UI.dispGold += (target - UI.dispGold) * Math.min(1, dt * 6);
+  if (Math.abs(target - UI.dispGold) < 1) UI.dispGold = target;
+  $('#gold').textContent = fmt(UI.dispGold);
+  const p = G.perSec();
+  $('#gps').textContent = p.branch > 0 ? `+${fmtR(p.branch)}/초` : feel(S.gold);
+  $('#rep').textContent = fmt(S.rep);
+  $('#rps').textContent = p.rep > 0 ? `+${fmtR(p.rep)}/초` : '명성';
+  $('#lv').textContent = `Lv.${S.lv}`;
+  $('#xpbar').style.width = (S.xp / G.xpNeed(S.lv) * 100) + '%';
+  $('#stageName').textContent = STAGES[S.stage].name;
+  // 목표
+  const nx = STAGES[S.stage].next, ge = $('#goal');
+  if (nx) {
+    const c = (ok, t) => `<span class="${ok ? 'ok' : ''}">${ok ? '✔' : '○'} ${t}</span>`;
+    const html = `<div class="gl">다음 목표</div><b>${nx.label}</b><div class="req">${c(S.rep >= nx.rep, `명성 ${fmt(S.rep)}/${fmt(nx.rep)}`)}${c(S.gold >= nx.gold, `골드 ${fmt(S.gold)}/${fmt(nx.gold)}`)}${nx.branches ? c(S.branches.length >= nx.branches, `지점 ${S.branches.length}/${nx.branches}`) : ''}</div>
+      <button class="btn primary sm" data-act="advance" ${G.stageReady() ? '' : 'disabled'}>${STAGES[S.stage + 1].name}(으)로 ↗</button>`;
+    if (ge._h !== html) { ge.innerHTML = html; ge._h = html; }
+  } else if (ge._h !== 'end') { ge.innerHTML = `<div class="gl">최종 목표</div><b>심연석 왕관을 전설 등급 이상으로</b>`; ge._h = 'end'; }
+  // 뉴스
+  const n = $('#news');
+  if (S.news) { n.textContent = `📰 ${S.news.text}`; n.classList.add('on'); n.classList.toggle('down', !S.news.up); } else n.classList.remove('on');
+  // 고물 줍기 진행
+  const sc = $('#scavBtn');
+  if (S.scav) { const k = 1 - (S.scav.end - G.now()) / S.scav.dur; sc.style.setProperty('--p', Math.min(100, k * 100) + '%'); sc.classList.add('run'); sc.querySelector('span').textContent = '뒤지는 중…'; }
+  else { sc.classList.remove('run'); sc.querySelector('span').textContent = '고물 뒤지기'; }
+  // 도제
+  const ab = $('#apprBox');
+  if (S.up.appr > 0) {
+    ab.classList.remove('hidden');
+    const k = S.work.on ? S.workT / G.workInterval() : 0;
+    ab.innerHTML = `<img src="${itemIcon({ bp: S.work.bp, metal: S.work.metal, gem: S.work.gem }, 64)}"><div><b>도제 ${S.up.appr}명</b> ${S.work.on ? '작업 중' : '쉬는 중'}<div class="bar"><i style="width:${k * 100}%"></i></div></div>`;
+  } else ab.classList.add('hidden');
+  bubbles();
+  auctionBox();
+  if (UI.panel && UI.live) UI.live();
+}
+
+/* ---------- 손님 말풍선 ---------- */
+function bubbles() {
+  const box = $('#bubbles');
+  const seen = new Set();
+  for (const c of S.customers) {
+    const p = W.customers.get(c.id); if (!p || p.leaving) continue;
+    seen.add(String(c.id));
+    let b = box.querySelector(`[data-cid="${c.id}"]`);
+    if (!b) {
+      b = document.createElement('div'); b.className = 'bubble'; b.dataset.cid = c.id; b.dataset.act = 'cust'; b.dataset.id = c.id;
+      if (c.quest) b.classList.add('quest');
+      b.innerHTML = c.quest ? `<span class="want">❗</span><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16"/></svg>` : `<span class="want">${KIND_ICON[c.kind]}</span>${c.minGrade > 0 ? `<i class="dot" style="background:${GRADES[c.minGrade].color}"></i>` : ''}<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16"/></svg>`;
+      box.appendChild(b);
+    }
+    const s = toScreen(p.root.position.clone().setY(p.s * 1.95 + 0.25));
+    const arrived = p.anim.mode === 'idle';
+    b.style.transform = `translate(${s.x - 24}px,${s.y - 52}px) scale(${arrived ? 1 : 0.001})`;
+    b.querySelector('circle').style.strokeDashoffset = 100 - c.patience;
+    b.classList.toggle('hurry', c.patience < 30);
+    b.classList.toggle('match', S.inv.some(it => G.custMatches(c, it)));
+  }
+  box.querySelectorAll('.bubble').forEach(b => { if (!seen.has(b.dataset.cid)) b.remove(); });
+}
+
+/* ---------- 경매 상자 ---------- */
+function auctionBox() {
+  const a = S.auction, box = $('#auctionBox');
+  if (!a) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  const left = Math.max(0, Math.ceil((a.end - G.now()) / 1000));
+  const last = a.bids[a.bids.length - 1];
+  const html = `<img src="${itemIcon(a.it, 64)}"><div><div class="al">🔨 경매 진행 중 · ${left}초</div><b style="color:${GRADES[a.it.g].color}">${esc(a.it.name)}</b><div class="ap">💰 ${fmt(a.price)}</div><small>${last ? `${last.who} 입찰!` : '첫 입찰을 기다리는 중…'} · 입찰 ${a.bids.length}회</small></div>`;
+  if (box._h !== html) { box.innerHTML = html; box._h = html; }
+}
+
+/* ---------- 패널 ---------- */
+const PANELS = { craft: '🔨 제작', inv: '📦 창고', market: '🛒 시장', codex: '📖 도감', grow: '⭐ 성장', biz: '🏪 사업', rev: '💬 모험가 후기', chron: '📜 연대기' };
+export function openPanel(name) {
+  if (UI.busy) return;
+  UI.panel = name;
+  $('#panel').classList.remove('hidden');
+  $('#panelTitle').textContent = PANELS[name];
+  document.querySelectorAll('#dock button').forEach(b => b.classList.toggle('on', b.dataset.id === name));
+  renderPanel(); W.onPanel?.(true);
+}
+export function closePanel() { W.onPanel?.(false); UI.panel = null; UI.live = null; $('#panel').classList.add('hidden'); document.querySelectorAll('#dock button').forEach(b => b.classList.remove('on')); }
+export function renderPanel() {
+  const b = $('#panelBody'); UI.live = null;
+  const f = { craft: pCraft, inv: pInv, market: pMarket, codex: pCodex, grow: pGrow, biz: pBiz, rev: pRev, chron: pChron }[UI.panel];
+  if (f) { const st = b.scrollTop; b.innerHTML = f(); b.scrollTop = st; }
+  refreshDisabled();
+}
+export function refreshDisabled() {
+  document.querySelectorAll('#panel [data-need]').forEach(el => { el.disabled = S.gold < +el.dataset.need; });
+}
+
+function pCraft() {
+  const sel = S.sel;
+  const bps = BLUEPRINTS.filter(b => G.bpOpen(b.id) && S.bps[b.id]);
+  let h = `<div class="sec">도안</div><div class="chips big">${bps.map(b => `<button class="chip ${sel.bp === b.id ? 'on' : ''}" data-act="selBp" data-id="${b.id}">${icon({ bp: b.id, metal: sel.metal, gem: sel.gem }, 72)}<span>${b.name}</span></button>`).join('')}</div>`;
+  if (BLUEPRINTS.some(b => G.bpOpen(b.id) && !S.bps[b.id])) h += `<p class="hint">🛒 시장에서 새 도안을 살 수 있어요</p>`;
+  h += `<div class="sec">금속</div><div class="chips">${METALS.map(m => {
+    const open = G.metalOpen(m.id);
+    return `<button class="chip metal ${sel.metal === m.id ? 'on' : ''}" data-act="selMetal" data-id="${m.id}" ${open ? '' : 'disabled'}><i class="sw" style="background:linear-gradient(135deg,${m.c[0]},${m.c[1]} 55%,${m.c[2]})"></i><span>${open ? m.name : '???'}</span><small>${open ? `보유 ${fmt(S.mats[m.id])}` : STAGES[m.stage].name}</small></button>`;
+  }).join('')}</div>`;
+  h += `<div class="sec">보석 <small>(선택)</small></div><div class="chips">${GEMS.filter(g => G.gemOpen(g.id)).map(g => `<button class="chip gem ${sel.gem === g.id ? 'on' : ''}" data-act="selGem" data-id="${g.id}">${g.id === 'none' ? '<i class="sw none"></i>' : `<i class="sw gemsw" style="--a:${g.c[0]};--b:${g.c[1]};--c:${g.c[2]}"></i>`}<span>${g.name}</span>${g.id !== 'none' ? `<small>${g.opt}${g.b ? ' · 등급↑' : ''}</small>` : ''}</button>`).join('')}</div>`;
+  const cost = G.craftCost(sel), bp = BP[sel.bp];
+  const lo = G.baseValue(sel, 0, 0.3), hi = G.baseValue(sel, 2, 1), top = G.baseValue(sel, 5, 1);
+  const pr = G.gradeProbs(1, sel.gem, true), pn = G.gradeProbs(0.5, sel.gem, true);
+  h += `<div class="recipe">
+    <div class="rv">${icon({ ...sel, g: 0 }, 120)}</div>
+    <div class="ri"><b>${MT[sel.metal].name} ${bp.name}</b> <small>${KINDS[bp.kind]}</small>
+      <div>재료 ${MT[sel.metal].name} ${bp.qty}개${sel.gem !== 'none' ? ` + ${GM[sel.gem].name}` : ''} → <b>${cost.gold ? `💰 ${fmt(cost.gold)} 구매` : '보유 재료로 제작'}</b></div>
+      <div>예상가 <b>${fmt(lo)} ~ ${fmt(hi)}</b> <small>(신화면 ${fmt(top)})</small></div>
+      <div class="probs">${GRADES.map((g, i) => `<span style="--gc:${g.color}" title="${g.name}">${g.name} ${(pn[i] * 100).toFixed(pn[i] < .01 ? 2 : 1)}%<em>→${(pr[i] * 100).toFixed(pr[i] < .01 ? 2 : 1)}%</em></span>`).join('')}</div>
+      <small class="dim">보통 솜씨 → 완벽한 단조일 때 확률</small>
+    </div></div>
+    <button class="btn primary wide" data-act="forge" ${G.canCraft(sel) ? '' : 'disabled'}>🔥 직접 단조하기</button>`;
+  if (S.up.appr > 0) {
+    const w = S.work;
+    h += `<div class="appr"><div class="sec">도제 공방 <small>도제 ${S.up.appr}명 · ${G.workInterval().toFixed(1)}초마다 1점</small></div>
+      <div class="row"><img src="${itemIcon({ bp: w.bp, metal: w.metal, gem: w.gem }, 64)}"><div class="grow">지금 지시: <b>${MT[w.metal].name} ${BP[w.bp].name}${w.gem !== 'none' ? ' + ' + GM[w.gem].name : ''}</b><br><small>도제 솜씨는 보통이라 높은 등급은 드뭅니다</small></div></div>
+      <div class="btns"><button class="btn sm" data-act="workSet">이 조합으로 지시</button><button class="btn sm ${w.on ? 'primary' : ''}" data-act="workToggle">${w.on ? '작업 중 ⏸' : '쉬는 중 ▶'}</button><button class="btn sm" data-act="workDest">${w.dest === 'sell' ? '일반·고급은 바로 도매' : '모두 창고로'}</button></div></div>`;
+  }
+  UI.live = () => { const b = document.querySelector('#panel [data-act=forge]'); if (b) b.disabled = !G.canCraft(S.sel) || UI.busy; };
+  return h;
+}
+
+function itemCard(it, extra = '') {
+  return `<button class="item g${it.g}" style="--gc:${GRADES[it.g].color}" data-act="item" data-id="${it.id}">${icon(it, 88)}<span class="nm">${esc(it.name)}</span><span class="pv">💰 ${fmt(G.marketValue(it))}</span>${extra}</button>`;
+}
+function pInv() {
+  let h = `<div class="sec">진열장 <small>${S.show.length}/${G.showCap()} · 진열품은 명성을 만들고 부자 손님을 부릅니다</small></div>`;
+  h += S.show.length ? `<div class="grid">${S.show.map(it => itemCard(it, '<em class="tagS">진열 중</em>')).join('')}</div>` : `<p class="hint">아끼는 작품을 진열장에 걸어 보세요.</p>`;
+  h += `<div class="sec">창고 <small>${S.inv.length}/${G.invCap()}</small> <button class="btn xs" data-act="sellLow">일반·고급 모두 도매</button></div>`;
+  h += S.inv.length ? `<div class="grid">${[...S.inv].sort((a, b) => b.g - a.g || b.base - a.base).map(it => itemCard(it)).join('')}</div>` : `<p class="hint">창고가 비었어요. 🔨 제작에서 무언가를 만들어 보세요.</p>`;
+  return h;
+}
+function trend(v) { return v > 1.15 ? `<b class="up">▲${Math.round((v - 1) * 100)}%</b>` : v < 0.87 ? `<b class="down">▼${Math.round((1 - v) * 100)}%</b>` : `<span class="dim">보합</span>`; }
+function pMarket() {
+  let h = '';
+  if (S.news) h += `<div class="newsCard ${S.news.up ? '' : 'down'}">📰 ${S.news.text}</div>`;
+  h += `<div class="sec">물건 시세 <small>손님·도매 가격에 반영</small></div><div class="trends">${Object.entries(KINDS).map(([k, n]) => `<div>${KIND_ICON[k]} ${n}<br>${trend(S.demand[k])}</div>`).join('')}</div>`;
+  h += `<div class="sec">금속 <small>시세는 계속 변합니다. 쌀 때 사 두세요</small></div>`;
+  for (const m of METALS) {
+    if (!G.metalOpen(m.id)) { h += `<div class="row lock"><i class="sw" style="background:#555"></i><div class="grow">???<br><small>${STAGES[m.stage].name}부터</small></div></div>`; break; }
+    const p = G.matPrice(m.id);
+    h += `<div class="row"><i class="sw" style="background:linear-gradient(135deg,${m.c[0]},${m.c[1]} 55%,${m.c[2]})"></i><div class="grow"><b>${m.name}</b> <small>보유 ${fmt(S.mats[m.id])}</small><br>개당 💰${fmt(p)} ${trend(1 / S.matMod[m.id])}</div>
+      <div class="btns">${[1, 10, 50].map(n => `<button class="btn xs" data-act="buyMat" data-id="${m.id}" data-n="${n}" data-need="${p * n}">×${n}</button>`).join('')}</div></div>`;
+  }
+  const gems = GEMS.filter(g => g.id !== 'none' && G.gemOpen(g.id));
+  if (gems.length) {
+    h += `<div class="sec">보석</div>`;
+    for (const g of gems) h += `<div class="row"><i class="sw gemsw" style="--a:${g.c[0]};--b:${g.c[1]};--c:${g.c[2]}"></i><div class="grow"><b>${g.name}</b> <small>보유 ${S.gems[g.id]} · 값 ×${g.mult}${g.b ? ' · 높은 등급 확률↑' : ''}</small><br>💰${fmt(g.price)}</div><div class="btns">${[1, 5].map(n => `<button class="btn xs" data-act="buyGem" data-id="${g.id}" data-n="${n}" data-need="${g.price * n}">×${n}</button>`).join('')}</div></div>`;
+  }
+  h += `<div class="sec">도안 상점</div><div class="grid">`;
+  for (const b of BLUEPRINTS) {
+    if (S.bps[b.id]) continue;
+    const open = G.bpOpen(b.id);
+    h += `<div class="item bpc ${open ? '' : 'lock'}">${icon({ bp: b.id, metal: 'iron' }, 80, !open)}<span class="nm">${open ? b.name : '???'}</span>${open ? `<button class="btn xs primary" data-act="buyBp" data-id="${b.id}" data-need="${b.cost}">💰 ${fmt(b.cost)}</button>` : `<small>${STAGES[b.stage].name}</small>`}</div>`;
+  }
+  h += `</div>`;
+  UI.live = refreshDisabled;
+  return h;
+}
+function pCodex() {
+  const c = G.codexStats();
+  let h = `<div class="codexHead"><b>${c.found}</b> / ${c.total} 발견 <small>칸 하나마다 판매가 +1% · 한 줄을 다 채우면 +15%</small><div class="bar big"><i style="width:${c.found / c.total * 100}%"></i></div></div>`;
+  h += `<div class="codex"><div></div>${METALS.map(m => `<div class="ch ${c.cols[m.id] ? 'done' : ''}">${m.name}</div>`).join('')}`;
+  for (const b of BLUEPRINTS) {
+    h += `<div class="rh ${c.rows[b.id] ? 'done' : ''}">${b.name}</div>`;
+    for (const m of METALS) {
+      const g = S.codex[b.id + '_' + m.id];
+      h += g == null ? `<div class="cc empty">${S.bps[b.id] && G.metalOpen(m.id) ? icon({ bp: b.id, metal: m.id }, 56, true) : '<span>?</span>'}</div>`
+        : `<div class="cc" style="--gc:${GRADES[g].color}" title="${m.name} ${b.name} · 최고 ${GRADES[g].name}">${icon({ bp: b.id, metal: m.id, g }, 56)}</div>`;
+    }
+  }
+  return h + `</div>`;
+}
+function upRow(u) {
+  if (u.stage > S.stage) return '';
+  const l = S.up[u.k], max = l >= u.max, c = u.cost(l);
+  return `<div class="row"><div class="grow"><b>${u.name}</b> <small>${l}단계</small><br><small>${u.desc}</small></div>${max ? '<span class="dim">최대</span>' : `<button class="btn sm" data-act="up" data-id="${u.k}" data-need="${c}">💰 ${fmt(c)}</button>`}</div>`;
+}
+function pGrow() {
+  let h = `<div class="sec">대장간</div>` + UPGRADES.map(upRow).join('');
+  h += `<div class="sec">스킬 각성 <small>숙련도가 오르면 열립니다</small></div>`;
+  for (const a of AWAKEN) h += `<div class="row ${S.lv >= a.lv ? '' : 'lock'}"><div class="grow"><b>${S.lv >= a.lv ? '✨ ' + a.name : '🔒 ???'}</b> <small>Lv.${a.lv}</small><br><small>${S.lv >= a.lv ? a.desc : '아직 손이 모른다.'}</small></div></div>`;
+  h += `<div class="sec">곧 추가될 기능</div><div class="row lock"><div class="grow"><b>🔮 인챈트</b><br><small>완성품에 마법 효과(불꽃·서리·번개·축복)를 새겨 값과 능력을 올립니다.</small></div></div>`;
+  UI.live = refreshDisabled;
+  return h;
+}
+function pBiz() {
+  if (S.stage < 3) return `<div class="row lock"><div class="grow"><b>🏪 체인점</b><br><small>${STAGES[3].name} 단계가 되면 여러 도시에 내 이름을 단 가게를 열 수 있습니다.</small></div></div>${S.stage >= 2 ? '' : `<div class="row lock"><div class="grow"><b>🔨 경매장</b><br><small>${STAGES[2].name}부터 희귀 이상 작품을 경매에 올릴 수 있습니다.</small></div></div>`}`;
+  const p = G.perSec();
+  let h = `<div class="stat2"><div>🏪 지점 <b>${S.branches.length}</b>곳</div><div>💰 <b>${fmtR(p.branch)}</b>/초</div><div>⭐ <b>+${fmtR(p.rep)}</b>/초</div></div>`;
+  h += `<div class="sec">새 지점 <small>전문 분야 시세가 높을수록 많이 법니다</small></div><div class="btns">${['tool', 'weapon', 'armor', 'acc'].map(k => `<button class="btn sm" data-act="branch" data-id="${k}" data-need="${G.branchCost()}">${KIND_ICON[k]} ${KINDS[k]} 전문점</button>`).join('')}</div><small class="dim">개점 비용 💰 ${fmt(G.branchCost())}</small>`;
+  h += `<div class="sec">사업</div>` + BIZUP.map(upRow).join('');
+  h += `<div class="sec">지점 목록</div>` + S.branches.map((b, i) => `<div class="row"><div class="grow"><b>${i + 1}호점 · ${b.town}</b> <small>${KIND_ICON[b.kind]} ${KINDS[b.kind]} 전문 · 시세 ${trend(S.demand[b.kind])}</small></div></div>`).join('');
+  UI.live = refreshDisabled;
+  return h;
+}
+export const stars = n => '<span class="stars">' + '★'.repeat(n) + '<i>' + '★'.repeat(5 - n) + '</i></span>';
+function pRev() {
+  const avg = G.fameAvg();
+  let h = `<div class="codexHead"><b>${S.revStat.n ? avg.toFixed(1) : '-'}</b> ${S.revStat.n ? stars(Math.round(avg)) : ''} <small>후기 ${S.revStat.n}개 · 평점이 높을수록 손님들이 더 비싸게 삽니다</small></div>`;
+  if (S.pendingRev.length) h += `<p class="hint">⏳ ${S.pendingRev.length}명이 내 물건을 들고 모험 중이에요. 곧 후기가 도착합니다.</p>`;
+  if (!S.reviews.length) h += `<p class="hint">손님에게 물건을 팔면, 그 손님이 실전에서 써 보고 후기를 남깁니다.</p>`;
+  h += S.reviews.map(r => `<div class="rev ${r.quest ? 'q' : ''} s${r.stars}"><div class="rh"><span class="av">${ROLE_ICON[r.role] || '🙂'}</span><div class="grow"><b>${esc(r.who)}</b> ${stars(r.stars)}<br><small>${esc(r.it.name)}${r.quest ? ' · ⭐특별 의뢰' : ''}</small></div><img src="${itemIcon(r.it, 56)}"></div>
+    <p>${esc(r.text)}</p>${r.dmg ? `<div class="dmg">💥 ${r.dmg.toLocaleString()} 피해 · vs ${esc(r.foe)}</div>` : ''}${r.rep ? `<small class="${r.rep > 0 ? 'up' : 'down'}">명성 ${r.rep > 0 ? '+' : ''}${r.rep}</small>` : ''}</div>`).join('');
+  return h;
+}
+/** 전투 소식 카드 (별 4개 이상) */
+export function battleNews(r) {
+  const box = document.createElement('div'); box.className = 'battle'; box.dataset.act = 'dock'; box.dataset.id = 'rev';
+  box.innerHTML = `<div class="bt">⚔️ 전투 소식</div><div class="bb"><div class="bi"><img src="${itemIcon(r.it, 96)}"><i class="slash"></i></div>
+    <div class="bx"><b>${esc(r.who)}</b> ${stars(r.stars)}<p>${esc(r.text)}</p>${r.dmg ? `<div class="dmg big">💥 <span>0</span></div>` : ''}</div></div>`;
+  $('#battleBox').appendChild(box);
+  if (r.dmg) { const el = box.querySelector('.dmg span'); const t0 = performance.now(); const up = () => { const k = Math.min(1, (performance.now() - t0) / 900); el.textContent = Math.round(r.dmg * (1 - Math.pow(1 - k, 3))).toLocaleString(); if (k < 1) requestAnimationFrame(up); }; setTimeout(up, 500); }
+  setTimeout(() => { box.classList.add('out'); setTimeout(() => box.remove(), 500); }, 7000);
+}
+export function questOpen(cid) {
+  const c = S.customers.find(x => x.id === cid), q = G.questOf(c); if (!q) return;
+  UI.modalCtx = { type: 'quest', cid };
+  const list = S.inv.filter(it => G.custMatches(c, it));
+  const R = q.reward;
+  const rw = [R.gold ? `💰 ${fmt(R.gold)}` : '', R.rep ? `⭐ ${fmt(R.rep)}` : '', ...(R.gems ? Object.entries(R.gems).map(([k, n]) => `💎 ${GM[k].name} ×${n}`) : []), R.bp ? `📜 「${BP[R.bp].name}」 도안` : ''].filter(Boolean);
+  modal(`<div class="qbadge">⭐ 특별 의뢰</div><div class="cust"><div class="av">${q.icon}</div><div><h2>${esc(q.who)}</h2></div></div>
+    <p class="story">${q.story}</p>
+    <div class="qreq"><b>요청</b> ${METALS[q.minMetal].name} 이상 · <b style="color:${GRADES[q.minGrade].color}">${GRADES[q.minGrade].name}</b> 이상 · ${BP[q.bp].name}${S.bps[q.bp] ? '' : ' <small class="down">(도안 필요 — 시장)</small>'}</div>
+    <div class="qrew"><b>보상</b> ${rw.map(x => `<span>${x}</span>`).join('')}</div>
+    ${list.length ? `<div class="sec">건넬 물건</div><div class="grid">${list.map(it => `<button class="item g${it.g}" style="--gc:${GRADES[it.g].color}" data-act="questGive" data-id="${it.id}">${icon(it, 88)}<span class="nm">${esc(it.name)}</span></button>`).join('')}</div>` : `<p class="hint">조건에 맞는 물건이 아직 없어요. 의뢰인은 한동안 기다려 줍니다.</p>`}
+    <div class="acts"><button class="btn ghost" data-act="close">조금만 기다려 주세요</button></div>`, '#ffc93c', 'quest');
+}
+function pChron() {
+  const s = S.stats, mins = Math.floor((G.now() - s.start) / 60000);
+  let h = '';
+  if (s.firstSale) h += `<div class="wall"><div>🖼️ 벽에 걸린 첫 작품<br><b>${esc(s.firstSale.name)}</b><br><small>${fmt(s.firstSale.price)}골드</small></div><div>🏆 최고 판매<br><b style="color:${GRADES[s.best.g].color}">${esc(s.best.name)}</b><br><small>${fmt(s.best.price)}골드 · 첫 판매의 ${fmt(s.best.price / s.firstSale.price)}배</small></div></div>`;
+  h += `<div class="stat2"><div>만든 작품 <b>${fmt(s.crafted)}</b></div><div>판 작품 <b>${fmt(s.sold)}</b></div><div>완벽 단조 <b>${fmt(s.perfect)}</b></div><div>번 돈 <b>${fmt(s.earned)}</b></div><div>플레이 <b>${Math.floor(mins / 60)}시간 ${mins % 60}분</b></div></div>`;
+  h += `<div class="sec">연대기</div><ol class="chron">${[...S.chron].reverse().map(c => `<li>${c.html}</li>`).join('')}</ol>`;
+  h += `<div class="sec">설정</div><div class="btns"><button class="btn sm" data-act="bgm">${AUDIO.bgm ? '🎵 배경음 켜짐' : '🔇 배경음 꺼짐'}</button><button class="btn sm" data-act="sfx">${AUDIO.sfx ? '🔊 효과음 켜짐' : '🔈 효과음 꺼짐'}</button><button class="btn sm ghost" data-act="reset">처음부터 다시</button></div>`;
+  return h;
+}
+
+/* ---------- 모달 ---------- */
+export function modal(html, color = '#c8925a', cls = '') {
+  const m = $('#modal'); m.className = cls; const c = $('#card');
+  c.style.setProperty('--gc', color); c.innerHTML = html; m.classList.remove('hidden');
+}
+export function closeModal() { $('#modal').classList.add('hidden'); UI.modalCtx = null; }
+export function itemDetail(it) {
+  UI.modalCtx = { type: 'item', id: it.id };
+  const inShow = S.show.some(x => x.id === it.id);
+  const G0 = GRADES[it.g], mv = G.marketValue(it);
+  modal(`<div class="dt"><img class="big" src="${itemIcon(it, 220)}"><div>
+    <div class="gl" style="color:${G0.color}">[ ${G0.name} ] ${KINDS[BP[it.bp].kind]}</div><h2 style="color:${G0.color}">${esc(it.name)}</h2>
+    <div class="st">${it.atk ? `<span>⚔️ 공격 ${it.atk}</span>` : ''}${it.def ? `<span>🛡️ 방어 ${it.def}</span>` : ''}<span>✦ 품질 ${Math.round(it.q * 100)}%</span></div>
+    ${it.opts.length ? `<ul>${it.opts.map(o => `<li>${o}</li>`).join('')}</ul>` : ''}
+    <p class="fl">${it.flavor}</p>
+    <div class="price">💰 ${fmt(mv)}</div><div class="feel">${feel(mv)} · 도매가 ${fmt(mv * 0.6)}</div></div></div>
+    <div class="acts">
+      ${inShow ? `<button class="btn" data-act="unshow">진열에서 내리기</button>` : `<button class="btn" data-act="show" ${S.show.length >= G.showCap() ? 'disabled' : ''}>🖼️ 진열장에 걸기</button>`}
+      ${!inShow && S.stage >= 2 && it.g >= 2 ? `<button class="btn" data-act="auction" ${S.auction ? 'disabled' : ''}>🔨 경매에 올리기</button>` : ''}
+      ${!inShow ? `<button class="btn" data-act="whole">도매로 팔기 (${fmt(mv * 0.6)})</button>` : ''}
+      <button class="btn ghost" data-act="close">닫기</button></div>`, G0.color);
+}
+
+/* 흥정 */
+export function haggleOpen(cid) {
+  const c = S.customers.find(x => x.id === cid); if (!c) return;
+  if (c.quest) return questOpen(cid);
+  UI.modalCtx = { type: 'haggle', cid };
+  const list = S.inv.filter(it => G.custMatches(c, it));
+  const want = `${c.kind === 'any' ? '아무 물건이나' : KINDS[c.kind]}${c.minMetal > 0 ? ` · ${METALS[c.minMetal].name} 이상` : ''}${c.minGrade > 0 ? ` · ${GRADES[c.minGrade].name} 등급 이상` : ''}`;
+  modal(`<div class="cust"><div class="av">${ROLE_ICON[c.role]}</div><div><h2>${esc(c.name)}</h2><p>"${want}을(를) 찾고 있어요."</p><small class="dim">${G.hint(c)}</small></div></div>
+    ${list.length ? `<div class="sec">보여 줄 물건을 고르세요</div><div class="grid">${list.map(it => `<button class="item g${it.g}" style="--gc:${GRADES[it.g].color}" data-act="offer" data-id="${it.id}">${icon(it, 88)}<span class="nm">${esc(it.name)}</span><span class="pv">제안가 💰 ${fmt(G.offerPrice(c, it))}</span></button>`).join('')}</div>`
+      : `<p class="hint">맞는 물건이 창고에 없어요. 🔨 제작에서 ${want} 물건을 만들어 보세요.</p>`}
+    <div class="acts"><button class="btn ghost" data-act="dismiss">돌려보내기</button><button class="btn ghost" data-act="close">잠깐만요</button></div>`, '#c8925a');
+}
+export function haggleOffer(cid, itemId, msg) {
+  const c = S.customers.find(x => x.id === cid), it = S.inv.find(x => x.id === itemId);
+  if (!c || !it) return closeModal();
+  UI.modalCtx = { type: 'offer', cid, itemId };
+  const p = G.offerPrice(c, it);
+  const opt = (ask, label, risk, cls) => `<button class="btn ask ${cls}" data-act="ask" data-n="${ask}"><b>${label}</b><span>💰 ${fmt(p * ask)}</span><small>${risk}</small></button>`;
+  modal(`<div class="cust"><div class="av">${ROLE_ICON[c.role]}</div><div><h2>${esc(c.name)}</h2><p>${msg || `"${esc(it.name)}… 이거 ${fmt(p)}골드에 주실래요?"`}</p><small class="dim">${G.hint(c)}${c.fails ? ` · 남은 인내 ${2 - c.fails}번` : ''}</small></div></div>
+    <div class="offerItem">${icon(it, 110)}<div><b style="color:${GRADES[it.g].color}">${esc(it.name)}</b><div class="price">💰 ${fmt(p)}</div><div class="feel">${feel(p)}</div></div></div>
+    <div class="asks">${opt(1, '좋아요, 팔게요', '확실', 'safe')}${opt(1.15, '조금만 더…', '거의 성공', '')}${opt(1.3, '더 받아야죠', '반반', 'risk')}${opt(1.5, '배짱 장사', '도박', 'gamble')}</div>
+    <div class="acts"><button class="btn ghost" data-act="cust" data-id="${cid}">다른 물건 보여주기</button></div>`, '#c8925a');
+}
+
+/* ---------- 미니게임 (타이밍) ---------- */
+function miniLoop(setup) {
+  return new Promise(res => {
+    const box = $('#mini'); box.innerHTML = setup.html; box.classList.remove('hidden');
+    const t0 = performance.now(); let done = false, raf;
+    const finish = (score, label) => {
+      if (done) return; done = true; cancelAnimationFrame(raf);
+      removeEventListener('keydown', key); box.removeEventListener('pointerdown', ptr);
+      box.classList.add('judged');
+      setTimeout(() => { box.classList.add('hidden'); box.classList.remove('judged'); box.innerHTML = ''; res(score); }, setup.hold ?? 260);
+    };
+    const press = () => { if (done) return; const t = (performance.now() - t0) / 1000; const r = setup.press(t); if (r) finish(r.score, r.label); };
+    const key = e => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); press(); } };
+    const ptr = e => { e.preventDefault(); press(); };
+    addEventListener('keydown', key); box.addEventListener('pointerdown', ptr);
+    const loop = () => { const t = (performance.now() - t0) / 1000; const r = setup.frame(t, box); if (r) { finish(r.score, r.label); return; } raf = requestAnimationFrame(loop); };
+    raf = requestAnimationFrame(loop);
+  });
+}
+function judgeText(score) { return score >= 0.95 ? ['완벽!', 'perfect'] : score >= 0.65 ? ['좋아!', 'good'] : ['아쉽다…', 'miss']; }
+export function judgePop(x, y, score) {
+  const [t, c] = judgeText(score); floatText(x, y, t, 'judge ' + c);
+  if (c === 'perfect') SFX.perfect(); else if (c === 'good') SFX.good(); else SFX.miss();
+}
+const skillW = () => (1 + Math.min(S.lv, 30) * 0.012);
+/** 가열: 온도계 바늘이 오르내림. 최적 구간에서 누르기 */
+export function heatGame(diff, anchor) {
+  const c = 0.6 + Math.random() * 0.22, hw = 0.075 * diff * skillW() * (S.lv >= 8 ? 1.3 : 1) * (1 + 0.03 * S.up.furnace), T = 1.7;
+  const pos = toScreen(anchor);
+  return miniLoop({
+    html: `<div class="mg heat" style="left:${Math.min(innerWidth - 120, pos.x + 120)}px;top:${Math.max(40, pos.y - 260)}px">
+      <div class="mgT">🔥 가열</div><div class="therm"><div class="zone" style="bottom:${(c - hw) * 100}%;height:${hw * 200}%"><i style="bottom:30%;height:40%"></i></div><div class="needle"></div></div>
+      <div class="mgH">빨갛게 달아오르면<br><kbd>Space</kbd> / 클릭!</div></div>`,
+    frame(t, box) { const x = 0.5 - 0.5 * Math.cos(t / T * Math.PI * 2); box.querySelector('.needle').style.bottom = (x * 100) + '%'; this.x = x; W.fireBoost = 1 + x * 0.9; if (t > T * 3.5) return { score: 0.15 }; },
+    press() { const d = Math.abs(this.x - c); return { score: d < hw * 0.4 ? 1 : d < hw ? 0.75 : Math.max(0.15, 0.55 - d * 2) }; },
+  });
+}
+/** 망치질: 줄어드는 원이 과녁 원과 겹칠 때 */
+export function ringGame(diff, anchor, k) {
+  const target = 0.34, tol = 0.07 * diff * skillW() * (S.lv >= 16 ? 1.3 : 1), T = 1.05 / (1 + k * 0.12);
+  const p = toScreen(anchor);
+  return miniLoop({
+    hold: 120,
+    html: `<div class="mg ring" style="left:${p.x}px;top:${p.y}px"><div class="tgt" style="width:${target * 360}px;height:${target * 360}px"></div><div class="tol" style="width:${(target + tol) * 360}px;height:${(target + tol) * 360}px"></div><div class="shr"></div><div class="mgH">${k + 1} / 3 번째 망치질</div></div>`,
+    frame(t, box) { const r = 1 - t / T; this.r = r; const s = box.querySelector('.shr'); s.style.width = s.style.height = Math.max(0, r) * 360 + 'px'; if (r < 0) return { score: 0.1 }; },
+    press() { const d = Math.abs(this.r - target); return { score: d < tol * 0.45 ? 1 : d < tol ? 0.7 : 0.2 }; },
+  });
+}
+/** 담금질: 가로 게이지 */
+export function quenchGame(diff, anchor) {
+  const c = 0.3 + Math.random() * 0.45, hw = 0.065 * diff * skillW(), T = 1.25;
+  const p = toScreen(anchor);
+  return miniLoop({
+    html: `<div class="mg quench" style="left:${p.x}px;top:${Math.max(60, p.y - 200)}px"><div class="mgT">💧 담금질</div><div class="bar2"><div class="zone" style="left:${(c - hw) * 100}%;width:${hw * 200}%"><i></i></div><div class="needle"></div></div><div class="mgH">색이 맞을 때 물에 넣기 <kbd>Space</kbd></div></div>`,
+    frame(t, box) { const ph = (t / T) % 2; const x = ph < 1 ? ph : 2 - ph; this.x = x; box.querySelector('.needle').style.left = x * 100 + '%'; if (t > T * 4) return { score: 0.15 }; },
+    press() { const d = Math.abs(this.x - c); return { score: d < hw * 0.4 ? 1 : d < hw ? 0.75 : Math.max(0.15, 0.5 - d * 2) }; },
+  });
+}
+
+/* ---------- 공개 카드 ---------- */
+export function revealCard(it, idx, total) {
+  return new Promise(res => {
+    UI.revealRes = res;
+    const G0 = GRADES[it.g], mv = G.marketValue(it);
+    const c = G.codexStats();
+    modal(`<div class="rv-new">${it.isNew ? '📖 도감 신규 등록!' : ''}</div>
+      <div class="gl" style="color:${G0.color}">[ ${G0.name} ]</div><h2 style="color:${G0.color}">${esc(it.name)}</h2>
+      <div class="st">${it.atk ? `<span>⚔️ ${it.atk}</span>` : ''}${it.def ? `<span>🛡️ ${it.def}</span>` : ''}<span>✦ 품질 ${Math.round(it.q * 100)}%</span></div>
+      ${it.opts.length ? `<ul>${it.opts.map(o => `<li>${o}</li>`).join('')}</ul>` : ''}
+      <p class="fl">${it.flavor}</p>
+      <div class="price">💰 ${fmt(mv)}</div><div class="feel">${feel(mv)}</div>
+      <div class="acts"><button class="btn primary" data-act="revealOk">창고에 넣기</button>${S.show.length < G.showCap() ? `<button class="btn" data-act="revealShow">🖼️ 진열하기</button>` : ''}<button class="btn" data-act="revealSell">도매 (${fmt(mv * 0.6)})</button></div>
+      <small class="dim">도감 ${c.found}/${c.total}${total > 1 ? ` · ${idx + 1}/${total}` : ''}</small>`, G0.color, 'side g' + it.g);
+    UI.modalCtx = { type: 'reveal', id: it.id };
+  });
+}
+export function intro() {
+  modal(`<div class="introArt">🔨</div><h2>망치 하나로</h2><p class="sub">Hammer & Hearth</p>
+    <p>빈털터리 대장장이 <b>리네</b>의 전 재산은 쓰레기 더미에서 주운 망치 한 자루.<br>
+    오늘부터 작은 화로에 불을 붙입니다.</p>
+    <ul class="howto"><li>🔨 <b>도안·금속·보석</b>을 골라 직접 단조 — 타이밍이 좋을수록 높은 등급</li>
+    <li>🤝 손님과 <b>흥정</b>해서 비싸게 팔고, 시세가 오를 때를 노리세요</li>
+    <li>📖 <b>도감</b>을 채우고 <b>진열장</b>에 명품을 걸어 두세요</li>
+    <li>🏪 골목 대장간 → 왕국의 명장 → 체인점 → 대륙 상단</li></ul>
+    <div class="acts"><button class="btn primary" data-act="close">화로에 불 붙이기</button></div>`, '#e8553a');
+}
+export function offlineCard(r) {
+  const h = Math.floor(r.el / 3600), m = Math.floor(r.el % 3600 / 60);
+  modal(`<div class="introArt">🌙</div><h2>다녀오셨어요?</h2><p class="dim">자리를 비운 ${h ? h + '시간 ' : ''}${m}분 동안</p>
+    <div class="offl">${r.gold >= 1 ? `<div>💰 <b>+${fmt(r.gold)}</b><small>${feel(r.gold)}</small></div>` : ''}${r.rep >= 1 ? `<div>⭐ <b>+${fmt(r.rep)}</b></div>` : ''}${r.n ? `<div>🔨 도제가 <b>${r.n}</b>점 제작</div>` : ''}${r.revs && r.revs.length ? `<div>💬 새 후기 <b>${r.revs.length}</b>개 ${stars(Math.round(r.revs.reduce((a, x) => a + x.stars, 0) / r.revs.length))}</div>` : ''}</div>
+    ${r.best.length ? `<div class="sec">도제의 수작</div><div class="grid">${r.best.map(it => `<div class="item g${it.g}" style="--gc:${GRADES[it.g].color}">${icon(it, 80)}<span class="nm">${esc(it.name)}</span></div>`).join('')}</div>` : ''}
+    ${!r.n && !r.gold ? '<p class="hint">도제를 고용하면 자리를 비운 동안에도 물건을 만듭니다.</p>' : ''}
+    <p class="fl">${G.teaser()}</p><div class="acts"><button class="btn primary" data-act="close">다시 망치를 든다</button></div>`, '#8a7ad8');
+}

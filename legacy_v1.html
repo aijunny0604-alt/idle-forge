@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>망치 하나로 — 방치형 대장간</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#14100d;--panel:#1f1813;--panel2:#2a2019;--line:#3d2f24;--text:#efe6da;--dim:#a8998a;--ember:#ff8a2a;--gold:#ffd166;--red:#ff6b6b;--green:#6bd68a}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:'Noto Sans KR',system-ui,sans-serif;font-size:14px}
+body{background:radial-gradient(ellipse at 30% -10%,#3a2414 0%,transparent 55%),var(--bg);min-height:100vh}
+button{font-family:inherit;cursor:pointer;border:1px solid #6b4a2c;background:linear-gradient(#5a3a20,#3e2814);color:#ffe9cf;border-radius:8px;padding:7px 12px;font-weight:700;font-size:13px;transition:filter .12s,transform .05s}
+button:hover:not(:disabled){filter:brightness(1.25)}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{opacity:.38;cursor:not-allowed}
+button.primary{background:linear-gradient(#ff9d3c,#d2601a);border-color:#ffb46b;color:#2a1405}
+button.ghost{background:transparent;border-color:var(--line);color:var(--dim)}
+button.sm{padding:4px 9px;font-size:12px}
+h1,h2,h3{font-family:'Black Han Sans','Noto Sans KR',sans-serif;font-weight:400;margin:0}
+h3{font-size:17px;color:var(--gold);margin:14px 0 8px}
+small,.dim{color:var(--dim)}
+.hidden{display:none!important}
+
+/* 상단 */
+#top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:10px 18px;background:rgba(20,16,13,.94);border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto}
+.logo{font-size:30px;filter:drop-shadow(0 0 8px #ff8a2a88)}
+.brand h1{font-size:24px;letter-spacing:1px;line-height:1.3;padding:0 2px 3px;background:linear-gradient(#ffe3a3,#ff9a3c);-webkit-background-clip:text;background-clip:text;color:transparent}
+#stageName{display:inline-block;margin-top:1px;font-size:12px;color:#ffcf9a;background:#3a2516;border:1px solid #6b4a2c;border-radius:20px;padding:1px 9px}
+.stats{display:flex;gap:10px;flex-wrap:wrap}
+.stat{display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 12px;min-width:110px}
+.stat span{font-weight:900;font-size:16px}
+.stat em{font-style:normal;font-size:11px;color:var(--dim)}
+#gold{color:var(--gold)}
+.bar{height:5px;background:#000a;border-radius:3px;overflow:hidden;width:70px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff9a3c,#ffd166)}
+
+main{display:grid;grid-template-columns:minmax(330px,1fr) minmax(360px,1.15fr);gap:14px;padding:14px 18px 40px;max-width:1280px;margin:0 auto}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+@media(max-width:860px){main{grid-template-columns:1fr;padding:10px}#top{padding:8px 10px}.stat{min-width:0}}
+
+/* 목표 */
+#goal{background:linear-gradient(135deg,#2e2116,#22190f);border:1px solid #5c4128;border-radius:12px;padding:10px 12px}
+#goal .gt{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#goal .gt b{font-family:'Black Han Sans';font-weight:400;font-size:16px;color:#ffcf9a}
+.req{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.req span{font-size:12px;padding:2px 8px;border-radius:12px;background:#0004;border:1px solid var(--line)}
+.req span.ok{color:var(--green);border-color:#2f6b40}
+.req span.no{color:var(--dim)}
+
+/* 모루 */
+#anvilWrap{position:relative;margin-top:12px;height:210px;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 50% 115%,#ff7a1a55 0%,#5a1f0a33 35%,transparent 70%),linear-gradient(#1a130f,#120d0a);border:1px solid var(--line);user-select:none;-webkit-user-select:none;touch-action:manipulation;cursor:pointer}
+#anvilWrap.hot{background:radial-gradient(ellipse at 50% 115%,#ff8a2a99 0%,#a0300e44 40%,transparent 72%),linear-gradient(#1d1410,#120d0a)}
+#anvilWrap.hot .glow{animation:glow 1.4s ease-in-out infinite}
+.glow{position:absolute;inset:auto 0 0 0;height:60%;background:radial-gradient(ellipse at 50% 100%,#ff8a2a40,transparent 70%);pointer-events:none}
+@keyframes glow{50%{opacity:.4}}
+.anvil{position:absolute;left:50%;bottom:22px;width:200px;height:80px;transform:translateX(-50%)}
+.anvil div{position:absolute}
+.anvil .top{left:8px;top:0;width:184px;height:28px;background:linear-gradient(#8a8f99,#4a4e57);border-radius:4px 40px 8px 8px;box-shadow:inset 0 2px 0 #b9bec8}
+.anvil .horn{left:-14px;top:4px;width:40px;height:14px;background:linear-gradient(#7b8089,#454951);border-radius:20px 0 0 20px}
+.anvil .neck{left:66px;top:28px;width:70px;height:26px;background:linear-gradient(90deg,#33363d,#4a4e57,#33363d)}
+.anvil .foot{left:36px;top:54px;width:130px;height:26px;background:linear-gradient(#3b3e45,#26282d);border-radius:6px 6px 3px 3px}
+.piece{left:62px;top:-10px;width:80px;height:10px;border-radius:3px;background:#555;transition:background .3s}
+#anvilWrap.hot .piece{background:linear-gradient(90deg,#ffde8a,#ff7a1a,#ffde8a);box-shadow:0 0 14px #ff8a2a,0 0 30px #ff5a1a88}
+#craftIcon{position:absolute;left:50%;top:22px;transform:translateX(-50%);font-size:40px;opacity:.9;filter:drop-shadow(0 0 10px #ff8a2a)}
+#hammer{position:absolute;left:calc(50% + 40px);bottom:96px;font-size:54px;transform-origin:80% 80%;transform:rotate(25deg);pointer-events:none}
+#hammer.hit{animation:hit .14s ease-out}
+@keyframes hit{0%{transform:rotate(-35deg)}60%{transform:rotate(8deg)}100%{transform:rotate(25deg)}}
+.spark{position:absolute;width:5px;height:5px;border-radius:50%;background:#ffe08a;box-shadow:0 0 6px #ff8a2a;pointer-events:none;animation:spark .55s ease-out forwards}
+@keyframes spark{to{transform:translate(var(--dx),var(--dy));opacity:0}}
+.pop{position:absolute;pointer-events:none;font-weight:900;color:#ffd166;text-shadow:0 0 6px #000;animation:pop .8s ease-out forwards}
+@keyframes pop{to{transform:translateY(-40px);opacity:0}}
+#craftInfo{position:absolute;left:10px;right:10px;top:8px;display:flex;justify-content:space-between;font-size:12px;color:var(--dim);pointer-events:none}
+.prog{position:absolute;left:12px;right:12px;bottom:8px;height:7px;background:#0008;border-radius:4px;overflow:hidden;pointer-events:none}
+.prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff7a1a,#ffd166)}
+#forgeBtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+
+/* 제작법 */
+.rec{display:grid;grid-template-columns:38px 1fr auto;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;background:var(--panel2)}
+.rec.sel{border-color:#ff9a3c;box-shadow:0 0 0 1px #ff9a3c55 inset}
+.rec .ic{font-size:26px;text-align:center}
+.rec .nm{font-weight:700}
+.rec .mt{font-size:12px;color:var(--dim)}
+.rec .mt .short{color:var(--red)}
+.rec.lock{opacity:.55}
+.rec.sil .ic{filter:brightness(0) drop-shadow(0 0 4px #ff8a2a);opacity:.7}
+
+/* 주문 */
+#order .ord{border:1px dashed #8a6a3c;background:#2b2115;border-radius:12px;padding:10px 12px;margin-bottom:12px}
+#order .ord b{color:#ffcf9a}
+/* 탭 */
+#tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:10px}
+#tabs button{background:transparent;border-color:transparent;color:var(--dim)}
+#tabs button.on{background:#3a2516;border-color:#6b4a2c;color:#ffe3c0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.item{border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--panel2);cursor:pointer;position:relative;transition:transform .1s}
+.item:hover{transform:translateY(-2px)}
+.item .ic{font-size:24px}
+.item .nm{font-size:12px;font-weight:700;line-height:1.3;margin:2px 0}
+.item .pv{font-size:12px;color:var(--gold)}
+.g4,.g5{animation:shine 2.4s linear infinite}
+@keyframes shine{50%{box-shadow:0 0 14px var(--gc)}}
+.row{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);margin-bottom:6px}
+.row .ic{font-size:22px;width:30px;text-align:center}
+.row .tx{flex:1;min-width:0}
+.row .tx small{display:block}
+.btns{display:flex;gap:4px;flex-wrap:wrap}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--dim);font-weight:700}
+.chron li{margin:0 0 6px;line-height:1.5}
+.chron{padding-left:18px;max-height:420px;overflow:auto}
+.wall{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap;margin-bottom:8px}
+.wall>div{flex:1;min-width:150px;border:1px solid #5c4128;background:linear-gradient(#2e2116,#1f160e);border-radius:10px;padding:10px}
+.wall b{color:#ffcf9a}
+
+/* 모달 */
+#modal{position:fixed;inset:0;z-index:50;background:#000b;display:flex;align-items:center;justify-content:center;padding:16px}
+.card{width:min(420px,100%);max-height:90vh;overflow:auto;background:linear-gradient(#2a1f17,#1a130e);border:2px solid var(--gc,#6b4a2c);border-radius:16px;padding:20px;box-shadow:0 0 40px var(--gc,#0000);animation:cardIn .35s cubic-bezier(.2,1.4,.4,1)}
+@keyframes cardIn{from{transform:scale(.7);opacity:0}}
+.card .big{font-size:64px;text-align:center;filter:drop-shadow(0 0 16px var(--gc))}
+.card .gl{text-align:center;font-weight:900;letter-spacing:2px;color:var(--gc)}
+.card h2{text-align:center;font-size:22px;margin:4px 0 10px;color:var(--gc)}
+.card .st{display:flex;justify-content:center;gap:14px;font-weight:700;margin-bottom:8px}
+.card ul{margin:6px 0;padding-left:18px;color:#cfe8ff;font-size:13px}
+.card .fl{font-style:italic;color:var(--dim);border-left:3px solid var(--line);padding-left:10px;margin:10px 0;font-size:13px}
+.card .price{text-align:center;font-size:20px;font-weight:900;color:var(--gold);margin-top:8px}
+.card .feel{text-align:center;font-size:12px;color:#ffcf9a}
+.card .acts{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+.burst{position:fixed;inset:0;pointer-events:none;z-index:49;background:radial-gradient(circle at 50% 50%,var(--gc) 0%,transparent 60%);animation:burst .9s ease-out forwards}
+@keyframes burst{from{opacity:.8}to{opacity:0}}
+
+/* 알림 */
+#toasts{position:fixed;right:14px;bottom:14px;z-index:60;display:flex;flex-direction:column;gap:6px;align-items:flex-end;pointer-events:none}
+.toast{background:#2a1f17ee;border:1px solid #6b4a2c;border-radius:10px;padding:8px 12px;max-width:320px;font-size:13px;animation:tin .25s ease-out}
+@keyframes tin{from{transform:translateX(30px);opacity:0}}
+#banner{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:55;pointer-events:none;background:linear-gradient(90deg,transparent,#4a2c10f0 15%,#4a2c10f0 85%,transparent);color:#ffe3a3;padding:10px 60px;font-family:'Black Han Sans';font-size:18px;text-align:center;white-space:nowrap;max-width:96vw;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .4s}
+#banner.on{opacity:1}
+@media(max-width:600px){#banner{font-size:14px;padding:8px 24px;white-space:normal}}
+</style>
+</head>
+<body>
+<header id="top">
+  <div class="brand"><span class="logo">⚒</span><div><h1>망치 하나로</h1><span id="stageName"></span></div></div>
+  <div class="stats">
+    <div class="stat" title="골드"><b>💰</b><div><span id="gold">0</span><br><em id="gps"></em></div></div>
+    <div class="stat" title="명성"><b>⭐</b><div><span id="rep">0</span><br><em id="rps">명성</em></div></div>
+    <div class="stat" title="대장장이 숙련도"><b>🔨</b><div><span id="lv">Lv.1</span><div class="bar"><i id="xpbar"></i></div></div></div>
+  </div>
+</header>
+
+<main>
+  <section class="panel" id="forge">
+    <div id="goal"></div>
+    <div id="anvilWrap" title="모루를 두드리면 제작이 빨라집니다">
+      <div class="glow"></div>
+      <div id="craftInfo"><span id="craftName">모루를 눌러 제작 시작</span><span id="craftTime"></span></div>
+      <div id="craftIcon"></div>
+      <div class="anvil"><div class="horn"></div><div class="top"></div><div class="piece"></div><div class="neck"></div><div class="foot"></div></div>
+      <div id="hammer">🔨</div>
+      <div class="prog"><i id="craftBar"></i></div>
+    </div>
+    <div id="forgeBtns"></div>
+    <h3>제작법</h3>
+    <div id="recipes"></div>
+  </section>
+
+  <section class="panel" id="side">
+    <div id="order"></div>
+    <nav id="tabs"></nav>
+    <div id="tabBody"></div>
+  </section>
+</main>
+
+<div id="banner"></div>
+<div id="toasts"></div>
+<div id="modal" class="hidden"><div class="card" id="card"></div></div>
+
+<script>
+'use strict';
+/* =========================================================
+   망치 하나로 — 거지에서 대륙 상단까지 (방치형 대장간)
+   단일 파일. 저장은 localStorage.  ?speed=N 으로 시간 가속(테스트용)
+   ========================================================= */
+const SAVE_KEY = 'hammer-one-v1';
+const SPEED = Math.max(1, +(new URLSearchParams(location.search).get('speed') || 1));
+const $ = s => document.querySelector(s);
+const now = () => Date.now();
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+/* ---------- 데이터 ---------- */
+const GRADES = [
+  { name: '일반', color: '#c9c2b6', mult: 1,   rep: 1,   w: 70 },
+  { name: '고급', color: '#6bd68a', mult: 1.8, rep: 2,   w: 22 },
+  { name: '희귀', color: '#4aa8ff', mult: 3.5, rep: 5,   w: 6 },
+  { name: '영웅', color: '#b77cff', mult: 8,   rep: 15,  w: 1.6 },
+  { name: '전설', color: '#ffb020', mult: 25,  rep: 50,  w: 0.38 },
+  { name: '신화', color: '#ff4d6d', mult: 100, rep: 200, w: 0.02 },
+];
+const MATS = [
+  { id: 'scrap',  name: '고철',   icon: '🔩', price: 1,    stage: 0 },
+  { id: 'iron',   name: '철',     icon: '⛓️', price: 6,    stage: 1 },
+  { id: 'steel',  name: '강철',   icon: '🔗', price: 25,   stage: 1 },
+  { id: 'silver', name: '은',     icon: '🥈', price: 120,  stage: 2 },
+  { id: 'star',   name: '별철',   icon: '🌠', price: 700,  stage: 3 },
+  { id: 'abyss',  name: '심연석', icon: '🌑', price: 5000, stage: 4 },
+];
+const MAT = Object.fromEntries(MATS.map(m => [m.id, m]));
+const RECIPES = [
+  { id: 'nails',   name: '녹슨 못 묶음',   icon: '📌', kind: '잡화',   cost: { scrap: 2 },                         base: 4,      time: 2,  stage: 0, skill: 1 },
+  { id: 'dagger0', name: '무딘 단검',      icon: '🔪', kind: '단검',   cost: { scrap: 5 },                         base: 14,     time: 4,  stage: 0, skill: 1,  atk: 5 },
+  { id: 'dagger1', name: '철 단검',        icon: '🗡️', kind: '단검',   cost: { iron: 4 },                          base: 65,     time: 5,  stage: 1, skill: 1,  atk: 12 },
+  { id: 'sword1',  name: '철 장검',        icon: '⚔️', kind: '장검',   cost: { iron: 10 },                         base: 170,    time: 8,  stage: 1, skill: 3,  atk: 25 },
+  { id: 'axe2',    name: '강철 도끼',      icon: '🪓', kind: '도끼',   cost: { steel: 6, iron: 4 },                base: 480,    time: 10, stage: 1, skill: 6,  atk: 45 },
+  { id: 'armor2',  name: '강철 흉갑',      icon: '🛡️', kind: '갑옷',   cost: { steel: 15 },                        base: 1100,   time: 14, stage: 2, skill: 8,  def: 60 },
+  { id: 'rapier3', name: '은빛 세검',      icon: '🤺', kind: '세검',   cost: { silver: 8, steel: 6 },              base: 3300,   time: 16, stage: 2, skill: 12, atk: 90 },
+  { id: 'great4',  name: '별철 대검',      icon: '🗡️', kind: '대검',   cost: { star: 6, silver: 6 },               base: 15000,  time: 22, stage: 3, skill: 16, atk: 220 },
+  { id: 'plate4',  name: '별철 판금갑',    icon: '🛡️', kind: '갑옷',   cost: { star: 15 },                         base: 32000,  time: 28, stage: 3, skill: 22, def: 300 },
+  { id: 'spear5',  name: '심연석 창',      icon: '🔱', kind: '창',     cost: { abyss: 5, star: 8 },                base: 100000, time: 35, stage: 4, skill: 28, atk: 600 },
+  { id: 'crown',   name: '왕관 「새벽의 맹세」', icon: '👑', kind: '장신구', cost: { abyss: 15, star: 15, silver: 20 }, base: 300000, time: 50, stage: 4, skill: 35, def: 150, atk: 150 },
+];
+RECIPES.forEach((r, i) => r.tier = i);
+const R = Object.fromEntries(RECIPES.map(r => [r.id, r]));
+
+const STAGES = [
+  { name: '떠돌이',      desc: '가진 건 쓰레기 더미에서 주운 망치 한 자루.',      next: { label: '골목 대장간 임대', rep: 5,    gold: 100 } },
+  { name: '골목 대장간', desc: '비 새는 지붕, 그래도 내 화로다.',                 next: { label: '왕국 명장 시험 응시', rep: 150,  gold: 5000 } },
+  { name: '왕국의 명장', desc: '왕실 문장을 단 간판. 귀족들이 줄을 선다.',        next: { label: '첫 지점 개점 허가', rep: 1200, gold: 150000 } },
+  { name: '체인점',      desc: '내 이름을 단 가게가 여러 도시에 있다.',           next: { label: '대륙 상단 설립', rep: 6000, gold: 8000000, branches: 5 } },
+  { name: '대륙 상단',   desc: '광산과 무역로, 대륙의 쇠가 내 손을 거친다.',      next: null },
+];
+const BRANCH_NAMES = ['미르포트', '로웬 교차로', '사르디아', '케일번', '엘도라 항구', '그레이몰', '벨루나', '하젤린 북문', '토르바 협곡', '세렌 호숫가', '아샤르 사막길', '노스윈드'];
+const PREFIX = [[''], ['잘 벼린', '단단한', '균형 잡힌'], ['푸른 결의', '서리 맺힌', '바람결'], ['폭풍을 부르는', '핏빛 맹세의', '달빛 각인'], ['왕들이 탐낸', '불사조 깃든', '천둥 군주의'], ['새벽을 가르는', '별이 내려앉은', '세계를 벼린']];
+const EPITHET = ['잿빛 늑대', '마지막 노래', '검은 서약', '은빛 강', '붉은 새벽', '침묵의 탑', '첫눈', '유랑자의 별', '무너진 성문', '여름 폭풍', '고요한 칼날', '녹슬지 않는 약속'];
+const OPTS = ['치명타 확률', '공격 속도', '내구도', '화염 피해', '냉기 저항', '기절 확률', '생명력 흡수', '이동 속도', '방어 관통', '행운'];
+const FLAVOR = [
+  ['평범하다. 그래도 누군가에겐 첫 장비가 된다.', '망치 자국이 조금 남아 있다.', '쓸 만은 하다.'],
+  ['날이 고르게 섰다. 손님이 고개를 끄덕였다.', '무게 중심이 손에 착 붙는다.'],
+  ['쇠의 결이 물결처럼 흐른다. 대장간 앞에 사람이 모이기 시작했다.', '두드릴 때 맑은 종소리가 났다.'],
+  ['완성되는 순간 화로의 불이 한 번 크게 일렁였다.', '용병들 사이에 이 무기의 소문이 돌기 시작했다.'],
+  ['이것을 본 늙은 대장장이가 말없이 모자를 벗었다.', '왕궁 시종이 밤새 말을 달려 값을 물으러 왔다.'],
+  ['쇠가 아니라 별을 두드린 것 같았다. 대장간 전체가 한동안 조용했다.', '세상에 하나뿐인 것. 다시 만들 수 있을지 장담할 수 없다.'],
+];
+const CUSTOMERS = ['변방 기사 로엔', '상인 길드장 마라', '용병대장 브릭', '젊은 영주 세린', '은퇴한 검투사 투반', '왕실 집사 엘바', '수도원 기사 하윈', '사냥꾼 미르', '항구 경비대장 도라', '여행하는 음유시인 펠'];
+const AWAKEN = [
+  { lv: 10, name: '불꽃 읽기',  desc: '모루를 두드릴 때 2배 빨라지고, 고철을 2개씩 줍습니다.' },
+  { lv: 20, name: '쇠의 목소리', desc: '5% 확률로 등급이 한 단계 더 오릅니다.' },
+  { lv: 30, name: '새벽 단조',  desc: '10% 확률로 한 번에 두 점을 만듭니다.' },
+];
+const FEEL = [
+  { v: 5000000, n: '성', u: '채' },
+  { v: 50000,   n: '저택', u: '채' },
+  { v: 500,     n: '군마', u: '마리' },
+  { v: 2,       n: '빵', u: '덩이' },
+];
+
+/* ---------- 상태 ---------- */
+function fresh() {
+  return {
+    v: 1, gold: 0, rep: 0, lv: 1, xp: 0, stage: 0,
+    mats: { scrap: 3, iron: 0, steel: 0, silver: 0, star: 0, abyss: 0 },
+    up: { shelf: 0, furnace: 0, anvil: 0, appr: 0, manager: 0, route: 0, mineStar: 0, mineAbyss: 0 },
+    autoHammer: false, autoOn: false, clerk: false, clerkMax: 1,
+    branches: [], inv: [], craft: null, sel: 'nails',
+    order: null, nextOrderAt: 0, pending: null,
+    chron: [], firsts: {}, uid: 1, ended: false, tab: 'inv',
+    stats: { crafted: 0, sold: 0, earned: 0, clicks: 0, best: null, firstSale: null, start: now() },
+    last: now(),
+  };
+}
+let S = load();
+function load() {
+  const f = fresh();
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (!d || d.v !== 1) return f;
+    return { ...f, ...d, mats: { ...f.mats, ...d.mats }, up: { ...f.up, ...d.up }, stats: { ...f.stats, ...d.stats } };
+  } catch (e) { return f; }
+}
+function save() { S.last = now(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
+
+/* ---------- 계산 ---------- */
+function fmt(n) {
+  n = Math.floor(n || 0);
+  if (n < 10000) return n.toLocaleString('ko-KR');
+  for (const [v, s] of [[1e16, '경'], [1e12, '조'], [1e8, '억'], [1e4, '만']]) {
+    if (n >= v) { const x = n / v; return (x >= 100 ? String(Math.floor(x)) : (x >= 10 ? x.toFixed(1) : x.toFixed(2)).replace(/\.?0+$/, '')) + s; }
+  }
+}
+const fmtR = n => n < 10 ? n.toFixed(1) : fmt(n);
+function feel(g) {
+  for (const f of FEEL) if (g >= f.v) { const k = g / f.v; return `≈ ${f.n} ${k >= 100 ? fmt(k) : k.toFixed(k < 10 ? 1 : 0).replace(/\.0$/, '')}${f.u} 값`; }
+  return '≈ 빵 한 조각 값';
+}
+function josa(w, a, b) {
+  for (let i = w.length - 1; i >= 0; i--) { const c = w.charCodeAt(i); if (c >= 0xac00 && c <= 0xd7a3) return w + ((c - 0xac00) % 28 ? a : b); }
+  return w + a + '(' + b + ')';
+}
+const unlocked = r => r.stage <= S.stage && S.lv >= r.skill;
+const invCap = () => 8 + 4 * S.up.shelf;
+function bestBase() { let b = 4; for (const r of RECIPES) if (unlocked(r)) b = Math.max(b, r.base); return b; }
+function gradeProbs() {
+  const b = 0.03 * (S.lv - 1) + 0.06 * S.up.anvil;
+  const w = GRADES.map((G, i) => G.w * Math.pow(1 + b, i));
+  const s = w.reduce((a, x) => a + x, 0);
+  return w.map(x => x / s);
+}
+function rollGrade() {
+  const p = gradeProbs(); let r = Math.random(), g = 0;
+  for (; g < p.length - 1; g++) { if (r < p[g]) break; r -= p[g]; }
+  if (S.lv >= 20 && g < 5 && Math.random() < 0.05) { g++; toast('🔊 쇠의 목소리! 등급이 한 단계 올랐습니다'); }
+  return g;
+}
+const craftDur = r => r.time * Math.pow(0.88, S.up.furnace) * Math.max(0.5, 1 - 0.015 * (S.lv - 1));
+const priceMult = () => (1 + Math.log10(1 + S.rep) * 0.15) * Math.pow(1.15, S.up.route);
+const repGain = it => GRADES[it.g].rep * (1 + R[it.r].tier * 0.6);
+const xpNeed = lv => Math.floor(8 * Math.pow(1.28, lv - 1));
+const branchCost = () => 60000 * Math.pow(1.75, S.branches.length);
+function perSec() {
+  const bb = bestBase();
+  return {
+    appr: S.up.appr * bb / 120,
+    branch: S.branches.length * bb * 0.03 * Math.pow(1.5, S.up.manager) * Math.pow(1.15, S.up.route),
+    rep: S.branches.length * 0.4,
+    star: S.up.mineStar * 0.08,
+    abyss: S.up.mineAbyss * 0.015,
+  };
+}
+function missingCost(r) {
+  let c = 0;
+  for (const [k, v] of Object.entries(r.cost)) { const lack = v - Math.floor(S.mats[k]); if (lack > 0) { if (MAT[k].stage > S.stage) return Infinity; c += lack * MAT[k].price; } }
+  return c;
+}
+function canCraft(r) {
+  if (!r || S.craft || !unlocked(r) || S.inv.length >= invCap()) return false;
+  const m = missingCost(r);
+  return m === 0 || (S.autoHammer && m <= S.gold);
+}
+
+/* ---------- 업그레이드 정의 ---------- */
+const UPS = [
+  { k: 'shelf',   icon: '🗄️', name: '진열대 확장', stage: 0, max: 15, cost: l => 40 * Math.pow(2, l),    desc: () => `보관 칸 ${invCap()} → ${invCap() + 4}` },
+  { k: 'furnace', icon: '🔥', name: '화로 개량',   stage: 1, max: 20, cost: l => 80 * Math.pow(2.3, l),  desc: () => '제작 시간 −12%' },
+  { k: 'anvil',   icon: '⚒️', name: '명품 모루',   stage: 1, max: 20, cost: l => 200 * Math.pow(2.6, l), desc: () => '높은 등급이 더 잘 나옵니다' },
+  { k: 'appr',    icon: '🧑‍🏭', name: '도제 고용',  stage: 1, max: 50, cost: l => 300 * Math.pow(1.6, l), desc: () => `자리를 비워도 잡화를 만들어 팝니다 (1명당 +${fmtR(bestBase() / 120)}/초)` },
+];
+const BIZ = [
+  { k: 'manager',   icon: '🎩', name: '지점장 교육',  stage: 3, max: 10, cost: l => 200000 * Math.pow(3, l),   desc: () => '모든 지점 수입 ×1.5' },
+  { k: 'route',     icon: '🐫', name: '무역로 개척',  stage: 4, max: 10, cost: l => 3000000 * Math.pow(2.2, l), desc: () => '모든 판매가·지점 수입 ×1.15' },
+  { k: 'mineStar',  icon: '⛏️', name: '별철 광산',    stage: 4, max: 30, cost: l => 2000000 * Math.pow(1.8, l), desc: () => '별철 +0.08/초' },
+  { k: 'mineAbyss', icon: '🕳️', name: '심연 채굴장',  stage: 4, max: 30, cost: l => 5000000 * Math.pow(1.9, l), desc: () => '심연석 +0.015/초' },
+];
+const ALLUP = Object.fromEntries([...UPS, ...BIZ].map(u => [u.k, u]));
+const ONES = [
+  { k: 'autoHammer', icon: '⚙️', name: '자동 망치', stage: 1, cost: 1500, desc: '같은 물건을 계속 만들고, 모자란 재료는 시장에서 사 옵니다.' },
+  { k: 'clerk',      icon: '🧾', name: '점원 고용', stage: 1, cost: 3000, desc: '정해 둔 등급 이하 작품은 만들자마자 팝니다.' },
+];
+
+/* ---------- 행동 ---------- */
+function gather() {
+  const n = S.lv >= 10 ? 2 : 1;
+  S.mats.scrap += n;
+  floatText($('#anvilWrap'), `+${n} 🔩`);
+  dirty();
+}
+function startCraft(id, quiet) {
+  const r = R[id];
+  if (!canCraft(r)) { if (!quiet) { if (S.inv.length >= invCap()) toast('창고가 가득 찼습니다. 팔거나 진열대를 늘리세요'); else if (r && unlocked(r)) toast('재료가 모자랍니다'); } return false; }
+  for (const [k, v] of Object.entries(r.cost)) {
+    const lack = v - Math.floor(S.mats[k]);
+    if (lack > 0) { S.gold -= lack * MAT[k].price; S.mats[k] += lack; }
+    S.mats[k] -= v;
+  }
+  S.sel = id;
+  S.craft = { rid: id, t: 0, dur: craftDur(r) };
+  dirty();
+  return true;
+}
+function hammer(e) {
+  if (!S.craft) { startCraft(S.sel); return; }
+  const k = S.lv >= 10 ? 0.5 : 0.25;
+  S.craft.t += k; S.stats.clicks++;
+  const h = $('#hammer'); h.classList.remove('hit'); void h.offsetWidth; h.classList.add('hit');
+  const w = $('#anvilWrap'), rc = w.getBoundingClientRect();
+  const cx = rc.width / 2, cy = rc.height - 100;
+  for (let i = 0; i < 8; i++) {
+    const s = document.createElement('div'); s.className = 'spark';
+    s.style.left = cx + 'px'; s.style.top = cy + 'px';
+    s.style.setProperty('--dx', rnd(-90, 90) + 'px'); s.style.setProperty('--dy', rnd(-90, 10) + 'px');
+    w.appendChild(s); setTimeout(() => s.remove(), 600);
+  }
+}
+function makeItem(r, g) {
+  const G = GRADES[g], k = rnd(0.9, 1.1);
+  let name = r.name;
+  const pre = pick(PREFIX[g]); if (pre) name = pre + ' ' + name;
+  if (g >= 3 && r.id !== 'crown') name += ` 「${pick(EPITHET)}」`;
+  const opts = [];
+  const pool = [...OPTS];
+  for (let i = 0; i < [0, 1, 1, 2, 3, 4][g]; i++) { const o = pool.splice(Math.floor(Math.random() * pool.length), 1)[0]; opts.push(`${o} +${Math.round(rnd(2, 5 + g * 6))}%`); }
+  return {
+    id: S.uid++, r: r.id, g, name, opts, flavor: pick(FLAVOR[g]),
+    atk: r.atk ? Math.round(r.atk * Math.pow(G.mult, 0.55) * k) : 0,
+    def: r.def ? Math.round(r.def * Math.pow(G.mult, 0.55) * k) : 0,
+    value: Math.round(r.base * G.mult * k),
+  };
+}
+function gainXp(x) {
+  S.xp += x;
+  while (S.xp >= xpNeed(S.lv)) {
+    S.xp -= xpNeed(S.lv); S.lv++;
+    toast(`🔨 숙련도 Lv.${S.lv}!`);
+    const a = AWAKEN.find(a => a.lv === S.lv);
+    if (a) { banner(`✨ 스킬 각성 — 「${a.name}」`); chron(`숙련 Lv.${S.lv}, 스킬 「${a.name}」에 눈을 떴다. ${a.desc}`); }
+    const nr = RECIPES.find(r => r.skill === S.lv && r.stage <= S.stage);
+    if (nr) toast(`📜 새 제작법: ${nr.name}`);
+  }
+}
+function finishCraft() {
+  const r = R[S.craft.rid]; S.craft = null;
+  const n = S.lv >= 30 && Math.random() < 0.1 ? 2 : 1;
+  if (n === 2) toast('🌅 새벽 단조! 한 번에 두 점을 만들었습니다');
+  let show = null;
+  for (let i = 0; i < n; i++) {
+    const g = rollGrade(), it = makeItem(r, g);
+    S.stats.crafted++;
+    gainXp(Math.ceil(Math.sqrt(r.base)) * (1 + g * 0.5));
+    const firstR = !S.firsts['r_' + r.id];
+    if (firstR) { S.firsts['r_' + r.id] = 1; chron(`처음으로 ${josa(r.name, '을', '를')} 완성했다.`); }
+    if (g >= 2 && !S.firsts['g' + g]) {
+      S.firsts['g' + g] = 1;
+      banner(`📢 우리 대장간 최초! [${GRADES[g].name}] 등급 — ${it.name}`);
+      chron(`처음으로 <b style="color:${GRADES[g].color}">[${GRADES[g].name}]</b> 등급을 만들었다: ${it.name}`);
+    }
+    if (r.id === 'crown' && g >= 4 && !S.ended) { S.ended = true; setTimeout(showEnding, 900); }
+    if (S.clerk && g <= S.clerkMax && !firstR) sell(it, false, true);
+    else { S.inv.push(it); if ((g >= 2 || firstR) && !show) show = it; else toast(`<b style="color:${GRADES[g].color}">[${GRADES[g].name}]</b> ${it.name} 완성`); }
+  }
+  if (show) { if ($('#modal').classList.contains('hidden')) showItem(show, true); else toast(`<b style="color:${GRADES[show.g].color}">[${GRADES[show.g].name}]</b> ${show.name} 완성`); }
+  if (S.autoOn) startCraft(r.id, true);
+  dirty();
+}
+function salePrice(it) { return Math.round(it.value * priceMult()); }
+function sell(it, haggle, silent, mult = 1) {
+  let price = salePrice(it) * mult, msg = '';
+  if (haggle) {
+    const ch = 0.5 + Math.min(0.3, S.lv * 0.01);
+    if (Math.random() < ch) { price *= 1.3; msg = '흥정 성공! 손님이 웃돈을 얹었다'; }
+    else { price *= 0.85; msg = '흥정 실패… 손님이 콧방귀를 뀌며 깎았다'; }
+  }
+  price = Math.round(price);
+  S.inv = S.inv.filter(x => x.id !== it.id);
+  S.gold += price; S.stats.earned += price; S.stats.sold++;
+  const rg = repGain(it) * (mult > 1 ? 2 : 1); S.rep += rg;
+  if (!S.stats.firstSale) { S.stats.firstSale = { name: it.name, price, g: it.g }; chron(`첫 판매. ${josa(it.name, '을', '를')} ${fmt(price)}골드에 팔았다. 이 돈으로 빵을 샀다.`); }
+  if (!S.stats.best || price > S.stats.best.price) {
+    const old = S.stats.best; S.stats.best = { name: it.name, price, g: it.g };
+    if (old && price >= 1000 && price > old.price * 2) chron(`최고가 판매 갱신: ${it.name} — ${fmt(price)}골드 (${feel(price)})`);
+  }
+  if (!silent) toast(`${msg ? msg + '<br>' : ''}💰 +${fmt(price)} <small>${feel(price)}</small> · ⭐ +${fmtR(rg)}`);
+  if (it.g >= 3 && !S.pending && S.gold > 2000 && Math.random() < 0.3) {
+    const loss = Math.floor(S.gold * 0.1); S.gold -= loss;
+    S.pending = { at: now() + 45000 / SPEED, gold: loss * 2, rep: Math.ceil(rg * 2) };
+    setTimeout(() => toast(`⚖️ 질투한 길드가 '시장 질서'를 핑계로 벌금을 매겼다… −${fmt(loss)}골드`), 400);
+  }
+  dirty();
+  return price;
+}
+function sellLow() {
+  const list = S.inv.filter(x => x.g <= 1); if (!list.length) return;
+  let t = 0; for (const it of list) t += sell(it, false, true);
+  toast(`일반·고급 ${list.length}점 판매 · 💰 +${fmt(t)}`);
+}
+function buyMat(id, n) { const m = MAT[id]; const c = m.price * n; if (S.gold < c) return; S.gold -= c; S.mats[id] += n; dirty(); }
+function buyUp(k) {
+  const u = ALLUP[k], l = S.up[k], c = u.cost(l);
+  if (l >= u.max || S.gold < c || u.stage > S.stage) return;
+  S.gold -= c; S.up[k]++;
+  if (k === 'appr' && S.up.appr === 1) chron('첫 도제를 받았다. 굶주린 눈빛이 예전의 나와 닮았다.');
+  if (k === 'mineStar' && S.up.mineStar === 1) chron('첫 광산을 샀다. 이제 쇠를 사지 않고 캐낸다.');
+  dirty();
+}
+function buyOne(k) {
+  const o = ONES.find(o => o.k === k); if (S[k] || S.gold < o.cost) return;
+  S.gold -= o.cost; S[k] = true; if (k === 'autoHammer') S.autoOn = true;
+  toast(`${o.icon} ${o.name} 완료`); dirty();
+}
+function openBranch() {
+  if (S.stage < 3 || S.branches.length >= BRANCH_NAMES.length) return;
+  const c = branchCost(); if (S.gold < c) return;
+  S.gold -= c; addBranch();
+}
+function addBranch() {
+  const n = BRANCH_NAMES[S.branches.length];
+  S.branches.push({ name: n, at: now() });
+  banner(`🏪 ${n} 지점 개점!`);
+  chron(`${n}에 ${S.branches.length}호 지점을 열었다.`);
+  dirty();
+}
+function stageReady() {
+  const nx = STAGES[S.stage].next; if (!nx) return false;
+  return S.rep >= nx.rep && S.gold >= nx.gold && (!nx.branches || S.branches.length >= nx.branches);
+}
+function advance() {
+  if (!stageReady()) return;
+  const nx = STAGES[S.stage].next;
+  S.gold -= nx.gold; S.stage++;
+  const st = STAGES[S.stage];
+  banner(`🏆 ${st.name} — ${st.desc}`);
+  chron(`<b>[${st.name}]</b> ${st.desc}`);
+  if (S.stage === 1) { S.mats.iron += 10; S.nextOrderAt = now() + 40000 / SPEED; toast('대장간 주인이 남은 철 10개를 두고 갔다'); }
+  if (S.stage === 3) addBranch();
+  const nr = RECIPES.filter(r => r.stage === S.stage);
+  if (nr.length) toast(`📜 새 제작법 ${nr.length}종이 열렸습니다`);
+  if (S.stage >= 1) S.sel = RECIPES.filter(unlocked).pop().id;
+  dirty();
+}
+/* 주문 */
+function genOrder() {
+  const av = RECIPES.filter(unlocked).slice(-3);
+  const r = pick(av);
+  const minG = Math.min(4, 1 + Math.floor(Math.random() * (1 + Math.min(S.stage, 2))));
+  S.order = { rid: r.id, minG, mult: +rnd(2, 3).toFixed(1), who: pick(CUSTOMERS), exp: now() + 180000 / SPEED };
+  toast(`📨 ${S.order.who}의 주문이 들어왔습니다`);
+  dirty();
+}
+function orderMatch() {
+  const o = S.order; if (!o) return null;
+  return S.inv.filter(x => x.r === o.rid && x.g >= o.minG).sort((a, b) => a.g - b.g || a.value - b.value)[0] || null;
+}
+function fulfill() {
+  const it = orderMatch(); if (!it) return;
+  const o = S.order; S.order = null; S.nextOrderAt = now() + rnd(60000, 150000) / SPEED;
+  const p = sell(it, false, true, o.mult);
+  toast(`🤝 ${o.who}: "역시 소문대로군." 💰 +${fmt(p)} <small>${feel(p)}</small>`);
+  if (!S.firsts.order) { S.firsts.order = 1; chron(`${o.who}의 주문을 처음으로 해냈다. 단골이 생겼다.`); }
+}
+
+/* ---------- 시간 흐름 ---------- */
+function step(dt) {
+  const p = perSec();
+  const g = (p.appr + p.branch) * dt;
+  S.gold += g; S.stats.earned += g; S.rep += p.rep * dt;
+  S.mats.star += p.star * dt; S.mats.abyss += p.abyss * dt;
+  if (S.craft) { S.craft.t += dt; if (S.craft.t >= S.craft.dur) finishCraft(); }
+  const t = now();
+  if (S.stage >= 1) {
+    if (!S.order && !S.nextOrderAt) S.nextOrderAt = t + 40000 / SPEED;
+    if (!S.order && t >= S.nextOrderAt) genOrder();
+    if (S.order && t >= S.order.exp) { toast(`😞 ${S.order.who}는 기다리다 떠났습니다`); S.order = null; S.nextOrderAt = t + rnd(60000, 150000) / SPEED; dirty(); }
+  }
+  if (S.pending && t >= S.pending.at) {
+    S.gold += S.pending.gold; S.rep += S.pending.rep;
+    toast(`📣 시민들이 청원을 올렸다! 벌금이 철회되고 배상금까지 받았다 💰 +${fmt(S.pending.gold)} ⭐ +${S.pending.rep}`);
+    chron(`길드의 억지 벌금을 시민들이 막아 주었다. 오히려 두 배를 돌려받았다.`);
+    S.pending = null; dirty();
+  }
+}
+function offline() {
+  const el = Math.min((now() - (S.last || now())) / 1000, 8 * 3600);
+  if (el < 30) return;
+  const p = perSec(), before = { gold: S.gold, rep: S.rep, star: S.mats.star, abyss: S.mats.abyss };
+  const g = (p.appr + p.branch) * el;
+  S.gold += g; S.stats.earned += g; S.rep += p.rep * el;
+  S.mats.star += p.star * el; S.mats.abyss += p.abyss * el;
+  if (el < 60 && g < 1) return;
+  const h = Math.floor(el / 3600), m = Math.floor(el % 3600 / 60);
+  const lines = [];
+  if (S.gold - before.gold >= 1) lines.push(`💰 골드 +${fmt(S.gold - before.gold)} <small>${feel(S.gold - before.gold)}</small>`);
+  if (S.rep - before.rep >= 1) lines.push(`⭐ 명성 +${fmt(S.rep - before.rep)}`);
+  if (S.mats.star - before.star >= 1) lines.push(`🌠 별철 +${fmt(S.mats.star - before.star)}`);
+  if (S.mats.abyss - before.abyss >= 1) lines.push(`🌑 심연석 +${fmt(S.mats.abyss - before.abyss)}`);
+  if (!lines.length) lines.push('<span class="dim">도제를 고용하면 자리를 비운 동안에도 돈을 법니다.</span>');
+  openModal(`<div class="big">🌙</div><h2 style="color:#ffcf9a">돌아오셨군요</h2>
+    <p style="text-align:center" class="dim">자리를 비운 ${h ? h + '시간 ' : ''}${m}분 동안</p>
+    <div style="line-height:2;text-align:center">${lines.join('<br>')}</div>
+    <p class="fl">${teaser()}</p>
+    <div class="acts"><button class="primary" data-act="close">다시 망치를 든다</button></div>`, '#ffcf9a');
+}
+function teaser() {
+  const nr = RECIPES.find(r => !unlocked(r));
+  if (nr && nr.stage > S.stage) return `떠도는 소문 — "${STAGES[nr.stage].name}만이 다룬다는 물건이 있다더군. 실루엣만 봐도 심상치 않아."`;
+  if (nr) return `떠도는 소문 — "숙련도 ${nr.skill}에 이른 대장장이는 ${josa(nr.name, '을', '를')} 만든다지."`;
+  return '떠도는 소문 — "새벽의 맹세를 신화 등급으로 만든 자는 아직 없다."';
+}
+
+/* ---------- UI 공통 ---------- */
+let isDirty = true, ptrDown = false;
+function dirty() { isDirty = true; }
+addEventListener('pointerdown', () => ptrDown = true, true);
+addEventListener('pointerup', () => setTimeout(() => ptrDown = false, 0), true);
+addEventListener('pointercancel', () => ptrDown = false, true);
+function toast(html) {
+  const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = html;
+  const box = $('#toasts'); box.appendChild(t);
+  while (box.children.length > 5) box.firstChild.remove();
+  setTimeout(() => t.remove(), 4200);
+}
+let bannerT;
+function banner(text) { const b = $('#banner'); b.textContent = text; b.classList.add('on'); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('on'), 4200); }
+function chron(html) { S.chron.push({ t: now(), html }); if (S.chron.length > 200) S.chron.shift(); dirty(); }
+function floatText(el, text) {
+  const p = document.createElement('div'); p.className = 'pop'; p.textContent = text;
+  p.style.left = rnd(30, 70) + '%'; p.style.top = '45%'; el.appendChild(p); setTimeout(() => p.remove(), 800);
+}
+function openModal(html, color) {
+  const c = $('#card'); c.style.setProperty('--gc', color || '#6b4a2c'); c.innerHTML = html;
+  $('#modal').classList.remove('hidden');
+}
+function closeModal() { $('#modal').classList.add('hidden'); }
+let modalItem = null;
+function showItem(it, fresh) {
+  modalItem = it.id;
+  const G = GRADES[it.g], r = R[it.r], p = salePrice(it);
+  if (fresh && it.g >= 3) { const b = document.createElement('div'); b.className = 'burst'; b.style.setProperty('--gc', G.color + '88'); document.body.appendChild(b); setTimeout(() => b.remove(), 900); }
+  const ord = S.order && S.order.rid === it.r && it.g >= S.order.minG;
+  openModal(`<div class="big">${r.icon}</div>
+    <div class="gl">[ ${G.name} ] ${r.kind}</div>
+    <h2>${it.name}</h2>
+    <div class="st">${it.atk ? `<span>⚔️ 공격력 ${it.atk}</span>` : ''}${it.def ? `<span>🛡️ 방어력 ${it.def}</span>` : ''}</div>
+    ${it.opts.length ? `<ul>${it.opts.map(o => `<li>${o}</li>`).join('')}</ul>` : ''}
+    <div class="fl">${it.flavor}</div>
+    <div class="price">💰 ${fmt(p)}골드</div><div class="feel">${feel(p)}</div>
+    <div class="acts">
+      ${ord ? `<button class="primary" data-act="fulfillItem">📨 주문 납품 ×${S.order.mult}</button>` : ''}
+      <button class="${ord ? '' : 'primary'}" data-act="sellItem">바로 판매</button>
+      <button data-act="haggleItem" title="성공하면 ×1.3, 실패하면 ×0.85">흥정하기</button>
+      <button class="ghost" data-act="close">보관</button>
+    </div>`, G.color);
+}
+function showEnding() {
+  const s = S.stats, mins = Math.floor((now() - s.start) / 60000);
+  const first = s.firstSale ? s.firstSale.price : 1, best = s.best ? s.best.price : 1;
+  chron('<b>왕관 「새벽의 맹세」</b>를 완성했다. 쓰레기 더미에서 망치를 줍던 날로부터 여기까지 왔다.');
+  openModal(`<div class="big">👑</div><h2>새벽의 맹세</h2>
+    <p style="text-align:center">쓰레기 더미에서 주운 망치 한 자루로 시작해<br>대륙의 쇠가 모두 당신의 손을 거치게 되었습니다.</p>
+    <table><tr><td>플레이 시간</td><td>${Math.floor(mins / 60)}시간 ${mins % 60}분</td></tr>
+    <tr><td>만든 작품</td><td>${fmt(s.crafted)}점</td></tr><tr><td>지점</td><td>${S.branches.length}곳</td></tr>
+    <tr><td>첫 판매 → 최고 판매</td><td>${fmt(first)} → ${fmt(best)}골드 (${fmt(best / first)}배)</td></tr></table>
+    <p class="fl">이야기는 끝났지만 화로는 꺼지지 않습니다. 신화 등급 왕관에 도전해 보세요.</p>
+    <div class="acts"><button class="primary" data-act="close">계속 두드린다</button></div>`, '#ffb020');
+}
+
+/* ---------- 렌더 ---------- */
+function matText(r) {
+  return Object.entries(r.cost).map(([k, v]) => {
+    const short = Math.floor(S.mats[k]) < v;
+    return `<span class="${short ? 'short' : ''}">${MAT[k].icon}${MAT[k].name} ${v}</span>`;
+  }).join(' · ');
+}
+function renderGoal() {
+  const st = STAGES[S.stage], nx = st.next;
+  if (!nx) { $('#goal').innerHTML = `<div class="gt"><b>🏛️ ${st.name}</b></div><div class="dim" style="margin-top:4px">최종 목표: 왕관 「새벽의 맹세」를 전설 등급 이상으로 완성하기${S.ended ? ' — <span style="color:var(--green)">달성!</span>' : ''}</div>`; return; }
+  const c = (ok, t) => `<span class="${ok ? 'ok' : 'no'}">${ok ? '✔' : '○'} ${t}</span>`;
+  $('#goal').innerHTML = `<div class="gt"><b>다음 목표 · ${nx.label}</b><button class="primary sm" data-act="advance">${STAGES[S.stage + 1].name}(으)로</button></div>
+    <div class="req" id="reqs">${c(S.rep >= nx.rep, `명성 ${fmt(S.rep)}/${fmt(nx.rep)}`)}${c(S.gold >= nx.gold, `골드 ${fmt(S.gold)}/${fmt(nx.gold)} (지불)`)}${nx.branches ? c(S.branches.length >= nx.branches, `지점 ${S.branches.length}/${nx.branches}`) : ''}</div>`;
+}
+function renderRecipes() {
+  let h = '', sil = false;
+  for (const r of RECIPES) {
+    if (r.stage > S.stage) {
+      if (!sil) { sil = true; h += `<div class="rec lock sil"><div class="ic">${r.icon}</div><div><div class="nm">???</div><div class="mt">${STAGES[r.stage].name}이 되면 공개됩니다</div></div><div></div></div>`; }
+      continue;
+    }
+    const lock = S.lv < r.skill;
+    h += `<div class="rec ${S.sel === r.id ? 'sel' : ''} ${lock ? 'lock' : ''}">
+      <div class="ic">${r.icon}</div>
+      <div><div class="nm">${r.name}</div>
+      <div class="mt">${lock ? `숙련 Lv.${r.skill} 필요` : `${matText(r)} · ${craftDur(r).toFixed(1)}초 · 기본가 ${fmt(r.base)}`}</div></div>
+      <div>${lock ? '' : `<button class="sm" data-act="craft" data-id="${r.id}">제작</button>`}</div></div>`;
+  }
+  $('#recipes').innerHTML = h;
+}
+function renderForgeBtns() {
+  let h = `<button data-act="gather">🔩 고철 줍기 (+${S.lv >= 10 ? 2 : 1})</button>`;
+  if (S.autoHammer) h += `<button data-act="auto" class="${S.autoOn ? 'primary' : ''}">⚙️ 자동 반복 ${S.autoOn ? 'ON' : 'OFF'}</button>`;
+  h += `<span class="dim" style="align-self:center;font-size:12px">창고 ${S.inv.length}/${invCap()}</span>`;
+  $('#forgeBtns').innerHTML = h;
+}
+function renderOrder() {
+  const o = S.order;
+  if (!o) { $('#order').innerHTML = ''; return; }
+  const r = R[o.rid], m = orderMatch();
+  $('#order').innerHTML = `<div class="ord"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+    <div>📨 <b>${o.who}</b>의 주문<br><span>${r.icon} ${r.name} · <b style="color:${GRADES[o.minG].color}">${GRADES[o.minG].name}</b> 이상 · 값 <b>×${o.mult}</b>, 명성 ×2</span><br><small id="ordT"></small></div>
+    <button class="primary sm" data-act="fulfill">${m ? '납품' : '물건 없음'}</button></div></div>`;
+}
+const TABS = [['inv', '창고'], ['market', '시장'], ['grow', '성장'], ['biz', '사업'], ['chron', '연대기'], ['prob', '확률표']];
+function renderTabs() { $('#tabs').innerHTML = TABS.map(([k, n]) => `<button class="${S.tab === k ? 'on' : ''}" data-act="tab" data-id="${k}">${n}${k === 'inv' && S.inv.length ? ` ${S.inv.length}` : ''}</button>`).join(''); }
+function renderTab() {
+  const b = $('#tabBody'); let h = '';
+  if (S.tab === 'inv') {
+    h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center"><button class="sm" data-act="sellLow">일반·고급 모두 팔기</button>`;
+    if (S.clerk) h += `<span class="dim" style="font-size:12px">점원 자동 판매:</span>${[0, 1, 2, 3].map(g => `<button class="sm ${S.clerkMax === g ? 'primary' : 'ghost'}" data-act="clerkMax" data-id="${g}">${GRADES[g].name} 이하</button>`).join('')}`;
+    h += `</div>`;
+    if (!S.inv.length) h += `<p class="dim">창고가 비었습니다. 모루를 두드려 무언가를 만들어 보세요.</p>`;
+    h += `<div class="grid">${[...S.inv].sort((a, b) => b.g - a.g || b.value - a.value).map(it => `<div class="item g${it.g}" style="--gc:${GRADES[it.g].color};border-color:${it.g >= 2 ? GRADES[it.g].color + '88' : ''}" data-act="item" data-id="${it.id}">
+      <div class="ic">${R[it.r].icon}</div><div class="nm" style="color:${GRADES[it.g].color}">${it.name}</div><div class="pv">💰 ${fmt(salePrice(it))}</div></div>`).join('')}</div>`;
+  } else if (S.tab === 'market') {
+    h += `<p class="dim" style="margin-top:0">재료 시장 — 가진 재료</p>`;
+    for (const m of MATS) {
+      if (m.stage > S.stage) { h += `<div class="row" style="opacity:.5"><div class="ic" style="filter:brightness(0)">${m.icon}</div><div class="tx">???<small>${STAGES[m.stage].name}부터 거래</small></div></div>`; break; }
+      h += `<div class="row"><div class="ic">${m.icon}</div><div class="tx"><b>${m.name}</b> <span class="dim">보유 ${fmt(S.mats[m.id])}</span><small>개당 ${fmt(m.price)}골드</small></div>
+        <div class="btns">${[1, 10, 100].map(n => `<button class="sm" data-act="buy" data-id="${m.id}" data-n="${n}">×${n}</button>`).join('')}</div></div>`;
+    }
+  } else if (S.tab === 'grow') {
+    h += `<p class="dim" style="margin-top:0">대장간과 내 손을 키웁니다.</p>`;
+    for (const u of UPS) h += upRow(u);
+    for (const o of ONES) {
+      if (o.stage > S.stage) continue;
+      h += `<div class="row"><div class="ic">${o.icon}</div><div class="tx"><b>${o.name}</b>${S[o.k] ? ' <span style="color:var(--green)">✔ 보유</span>' : ''}<small>${o.desc}</small></div>
+        ${S[o.k] ? '' : `<button class="sm" data-act="one" data-id="${o.k}">${fmt(o.cost)}</button>`}</div>`;
+    }
+    h += `<h3>스킬 각성</h3>`;
+    for (const a of AWAKEN) h += `<div class="row" style="${S.lv >= a.lv ? '' : 'opacity:.5'}"><div class="ic">${S.lv >= a.lv ? '✨' : '🔒'}</div><div class="tx"><b>${S.lv >= a.lv ? a.name : '???'}</b> <span class="dim">숙련 Lv.${a.lv}</span><small>${S.lv >= a.lv ? a.desc : '아직 손이 모른다.'}</small></div></div>`;
+  } else if (S.tab === 'biz') {
+    if (S.stage < 3) {
+      h += `<div class="row" style="opacity:.6"><div class="ic" style="filter:brightness(0) drop-shadow(0 0 4px #ff8a2a)">🏪</div><div class="tx"><b>???</b><small>${STAGES[3].name} 단계가 되면 이 곳이 열립니다. 내 이름을 단 가게가 여러 도시에…</small></div></div>`;
+    } else {
+      const p = perSec();
+      h += `<div class="wall"><div>🏪 지점 <b>${S.branches.length}</b>곳<br><small>지점 수입 ${fmtR(p.branch)}/초 · 명성 +${fmtR(p.rep)}/초</small></div><div>🧑‍🏭 도제 <b>${S.up.appr}</b>명<br><small>${fmtR(p.appr)}/초</small></div></div>`;
+      const can = S.branches.length < BRANCH_NAMES.length;
+      h += `<div class="row"><div class="ic">🏗️</div><div class="tx"><b>새 지점 열기</b>${can ? ` — ${BRANCH_NAMES[S.branches.length]}` : ''}<small>지점마다 대표 상품 기준 수입 · 명성 +0.4/초</small></div>${can ? `<button class="sm" data-act="branch">${fmt(branchCost())}</button>` : '<span class="dim">모든 도시 진출</span>'}</div>`;
+      for (const u of BIZ) h += upRow(u);
+      h += `<h3>지점 목록</h3>` + S.branches.map((x, i) => `<div class="row"><div class="ic">🏪</div><div class="tx"><b>${i + 1}호점 · ${x.name}</b></div></div>`).join('');
+    }
+  } else if (S.tab === 'chron') {
+    const s = S.stats, mins = Math.floor((now() - s.start) / 60000);
+    if (s.firstSale) {
+      const k = s.best ? s.best.price / s.firstSale.price : 1;
+      h += `<div class="wall"><div>🖼️ 벽에 걸린 첫 작품<br><b>${s.firstSale.name}</b><br><small>${fmt(s.firstSale.price)}골드에 팔았다</small></div>
+        <div>🏆 최고 판매<br><b style="color:${GRADES[s.best.g].color}">${s.best.name}</b><br><small>${fmt(s.best.price)}골드 · 첫 판매의 ${fmt(k)}배</small></div></div>`;
+    }
+    h += `<table><tr><td>만든 작품</td><td>${fmt(s.crafted)}점</td><td>판 작품</td><td>${fmt(s.sold)}점</td></tr><tr><td>번 돈</td><td>${fmt(s.earned)}</td><td>플레이</td><td>${Math.floor(mins / 60)}시간 ${mins % 60}분</td></tr></table>`;
+    h += `<h3>연대기</h3><ol class="chron" reversed>${[...S.chron].reverse().map(c => `<li>${c.html} <small>${new Date(c.t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</small></li>`).join('') || '<li class="dim">아직 기록이 없습니다.</li>'}</ol>`;
+    h += `<p style="margin-top:16px"><button class="ghost sm" data-act="reset">처음부터 다시 하기</button></p>`;
+  } else if (S.tab === 'prob') {
+    const p = gradeProbs();
+    h += `<p class="dim" style="margin-top:0">제작 등급 확률을 모두 공개합니다. 숙련도와 명품 모루 단계가 오르면 높은 등급이 잘 나옵니다. 이 게임에는 유료 결제가 없습니다.</p>
+      <table><tr><th>등급</th><th>현재 확률</th><th>가격 배율</th><th>명성</th></tr>
+      ${GRADES.map((G, i) => `<tr><td style="color:${G.color};font-weight:900">${G.name}</td><td>${(p[i] * 100).toFixed(p[i] < 0.01 ? 3 : 2)}%</td><td>×${G.mult}</td><td>×${G.rep}</td></tr>`).join('')}</table>
+      <p class="dim" style="font-size:12px">숙련 Lv.${S.lv} · 명품 모루 ${S.up.anvil}단계${S.lv >= 20 ? ' · 「쇠의 목소리」 5% 등급 상승 별도' : ''}</p>`;
+  }
+  b.innerHTML = h;
+}
+function upRow(u) {
+  if (u.stage > S.stage) return '';
+  const l = S.up[u.k], max = l >= u.max;
+  return `<div class="row"><div class="ic">${u.icon}</div><div class="tx"><b>${u.name}</b> <span class="dim">${l}단계</span><small>${u.desc()}</small></div>${max ? '<span class="dim">최대</span>' : `<button class="sm" data-act="up" data-id="${u.k}">${fmt(u.cost(l))}</button>`}</div>`;
+}
+function renderAll() {
+  renderGoal(); renderRecipes(); renderForgeBtns(); renderOrder(); renderTabs(); renderTab();
+  isDirty = false;
+}
+/* 버튼 활성화 검사 (매 틱, DOM 재생성 없이) */
+function canAct(el) {
+  const a = el.dataset.act, id = el.dataset.id;
+  switch (a) {
+    case 'craft': return canCraft(R[id]);
+    case 'buy': return S.gold >= MAT[id].price * +el.dataset.n;
+    case 'up': { const u = ALLUP[id]; return S.up[id] < u.max && S.gold >= u.cost(S.up[id]); }
+    case 'one': return S.gold >= ONES.find(o => o.k === id).cost;
+    case 'branch': return S.gold >= branchCost();
+    case 'advance': return stageReady();
+    case 'fulfill': return !!orderMatch();
+    case 'sellLow': return S.inv.some(x => x.g <= 1);
+    default: return true;
+  }
+}
+function tickUI() {
+  if (isDirty && !ptrDown) renderAll();
+  const p = perSec();
+  $('#gold').textContent = fmt(S.gold);
+  $('#gps').textContent = p.appr + p.branch > 0 ? `+${fmtR(p.appr + p.branch)}/초` : '골드';
+  $('#rep').textContent = fmt(S.rep);
+  $('#rps').textContent = p.rep > 0 ? `+${fmtR(p.rep)}/초` : '명성';
+  $('#lv').textContent = `Lv.${S.lv}`;
+  $('#xpbar').style.width = (S.xp / xpNeed(S.lv) * 100) + '%';
+  $('#stageName').textContent = STAGES[S.stage].name;
+  const w = $('#anvilWrap');
+  if (S.craft) {
+    const r = R[S.craft.rid];
+    w.classList.add('hot');
+    $('#craftIcon').textContent = r.icon;
+    $('#craftName').textContent = `${r.name} 제작 중 — 두드리면 빨라집니다`;
+    $('#craftTime').textContent = Math.max(0, S.craft.dur - S.craft.t).toFixed(1) + '초';
+    $('#craftBar').style.width = Math.min(100, S.craft.t / S.craft.dur * 100) + '%';
+  } else {
+    w.classList.remove('hot');
+    $('#craftIcon').textContent = '';
+    $('#craftName').textContent = canCraft(R[S.sel]) ? `모루를 눌러 「${R[S.sel].name}」 제작` : (S.stage === 0 && S.mats.scrap < 2 ? '고철을 주워 오세요' : '재료나 창고를 확인하세요');
+    $('#craftTime').textContent = '';
+    $('#craftBar').style.width = '0';
+  }
+  if (S.order) { const t = $('#ordT'); if (t) t.textContent = `남은 시간 ${Math.max(0, Math.ceil((S.order.exp - now()) / 1000 * SPEED))}초`; }
+  const reqs = $('#reqs'); if (reqs && STAGES[S.stage].next && !ptrDown) renderGoal();
+  document.querySelectorAll('main [data-act]').forEach(el => { if (el.tagName === 'BUTTON') el.disabled = !canAct(el); });
+  document.title = S.craft ? `🔥 ${fmt(S.gold)}골드 — 망치 하나로` : `${fmt(S.gold)}골드 — 망치 하나로`;
+}
+
+/* ---------- 입력 ---------- */
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
+  const a = el.dataset.act, id = el.dataset.id;
+  const it = () => S.inv.find(x => x.id === modalItem);
+  switch (a) {
+    case 'craft': startCraft(id); break;
+    case 'gather': gather(); break;
+    case 'auto': S.autoOn = !S.autoOn; if (S.autoOn && !S.craft) startCraft(S.sel, true); dirty(); break;
+    case 'tab': S.tab = id; dirty(); break;
+    case 'item': { const x = S.inv.find(x => x.id === +id); if (x) showItem(x); break; }
+    case 'sellItem': { const x = it(); closeModal(); if (x) sell(x, false); break; }
+    case 'haggleItem': { const x = it(); closeModal(); if (x) sell(x, true); break; }
+    case 'fulfillItem': { closeModal(); fulfill(); break; }
+    case 'close': closeModal(); break;
+    case 'sellLow': sellLow(); break;
+    case 'clerkMax': S.clerkMax = +id; dirty(); break;
+    case 'buy': buyMat(id, +el.dataset.n); break;
+    case 'up': buyUp(id); break;
+    case 'one': buyOne(id); break;
+    case 'branch': openBranch(); break;
+    case 'advance': advance(); break;
+    case 'fulfill': fulfill(); break;
+    case 'reset': if (confirm('모든 진행 상황을 지우고 처음부터 시작할까요?')) { localStorage.removeItem(SAVE_KEY); S = fresh(); intro(); dirty(); } break;
+  }
+  tickUI();
+});
+$('#anvilWrap').addEventListener('pointerdown', e => { e.preventDefault(); hammer(e); });
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+addEventListener('keydown', e => { if (e.code === 'Space' && $('#modal').classList.contains('hidden') && e.target === document.body) { e.preventDefault(); hammer(); } if (e.key === 'Escape') closeModal(); });
+
+function intro() {
+  chron('쓰레기 더미에서 녹슨 망치 한 자루를 주웠다. 배가 고팠다.');
+  openModal(`<div class="big">🔨</div><h2 style="color:#ffcf9a">망치 하나로</h2>
+    <p style="line-height:1.7">당신은 빈털터리 떠돌이입니다. 가진 건 쓰레기 더미에서 주운 망치 한 자루.<br><br>
+    🔩 <b>고철을 주워</b> 모루를 <b>두드리면</b> 물건이 만들어집니다.<br>
+    💰 팔아서 돈과 명성을 모으고<br>
+    🏠 골목 대장간 → 왕국의 명장 → 체인점 → <b>대륙 상단</b>까지 올라가세요.</p>
+    <p class="dim" style="font-size:12px">모루를 빠르게 누르면(또는 스페이스바) 제작이 빨라집니다. 진행 상황은 자동 저장됩니다.</p>
+    <div class="acts"><button class="primary" data-act="close">망치를 든다</button></div>`, '#ffcf9a');
+}
+
+/* ---------- 시작 ---------- */
+const isNew = !localStorage.getItem(SAVE_KEY);
+if (isNew) intro(); else offline();
+let lastT = performance.now();
+setInterval(() => {
+  const t = performance.now(); let dt = Math.min((t - lastT) / 1000, 5); lastT = t;
+  dt *= SPEED;
+  // 큰 dt는 여러 번 나눠서 처리 (제작 완료 누락 방지)
+  while (dt > 0) { const d = Math.min(dt, 0.25); step(d); dt -= d; }
+  tickUI();
+}, 100);
+setInterval(save, 5000);
+addEventListener('beforeunload', save);
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+renderAll(); tickUI();
+window.__game = { get S() { return S; }, step, advance, startCraft, sell };
+</script>
+</body>
+</html>
