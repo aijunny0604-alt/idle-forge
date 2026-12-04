@@ -1,131 +1,124 @@
-/* 특별 공정 — 접쇠 단련: 같은 겹끼리 밀어 합치면 두 배로 접힌다 (2겹 → 4겹 → … → 1024겹).
-   망치질 횟수가 정해져 있고, 한 번에 두 번 이상 접으면 '연속 접기'로 망치질 +1. */
+/* 특별 공정 — 룬 각인: 시작 룬에서 끝 룬까지 칸을 이어 회로를 새긴다.
+   ✦ 마력석을 많이 지날수록 품질↑ · 바위 칸은 못 지나감 · 제한 시간 안에 끝 룬에 닿으면 성공.
+   조작: 마우스로 끌기/클릭 · 터치로 끌기 · 방향키/WASD. 왔던 칸으로 되돌아가면 지워진다. */
 import * as G from './game.js';
 import { SFX } from './audio.js';
 
-const N = 4;
-const COLORS = { 2: '#f3e2c8', 4: '#f0cfa0', 8: '#f4b070', 16: '#f59050', 32: '#f26a3c', 64: '#e8452e', 128: '#ffd24a', 256: '#ffc020', 512: '#ffa800', 1024: '#7fd8ff', 2048: '#c890ff' };
+const W = 6, H = 5, TIME = 12000;
+const key = (x, y) => x + ',' + y;
 
-export function foldGame(itemName, moves0 = 24) {
+function makeBoard() {
+  for (let tries = 0; tries < 50; tries++) {
+    const sy = Math.floor(Math.random() * H);
+    const path = [[0, sy]], seen = new Set([key(0, sy)]);
+    let x = 0, y = sy, guard = 0;
+    while (x < W - 1 && guard++ < 60) {
+      const opts = [];
+      const add = (dx, dy, w) => { const nx = x + dx, ny = y + dy; if (nx >= 0 && ny >= 0 && nx < W && ny < H && !seen.has(key(nx, ny))) for (let i = 0; i < w; i++) opts.push([nx, ny]); };
+      add(1, 0, 2); add(0, 1, 2); add(0, -1, 2);
+      if (!opts.length) break;
+      [x, y] = opts[Math.floor(Math.random() * opts.length)];
+      path.push([x, y]); seen.add(key(x, y));
+    }
+    if (x !== W - 1 || path.length < 7) continue;
+    const goal = path[path.length - 1];
+    const inner = path.slice(2, -1).sort(() => Math.random() - 0.5);
+    const gems = new Set(inner.slice(0, 2).map(([a, b]) => key(a, b)));
+    // 세 번째 마력석은 길 옆에 (돌아가야 먹을 수 있는 욕심 칸)
+    const side = [];
+    for (const [a, b] of path.slice(1, -1)) for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const k = key(a + dx, b + dy); if (a + dx >= 0 && b + dy >= 0 && a + dx < W && b + dy < H && !seen.has(k)) side.push(k); }
+    if (side.length) gems.add(side[Math.floor(Math.random() * side.length)]);
+    const rocks = new Set();
+    for (let a = 0; a < W; a++) for (let b = 0; b < H; b++) { const k = key(a, b); if (!seen.has(k) && !gems.has(k) && Math.random() < 0.38) rocks.add(k); }
+    return { start: [0, sy], goal, gems, rocks };
+  }
+  return { start: [0, 2], goal: [W - 1, 2], gems: new Set([key(2, 2), key(3, 2)]), rocks: new Set() };
+}
+
+export function foldGame(itemName) {
   return new Promise(resolve => {
-    let grid = Array.from({ length: N }, () => Array(N).fill(null));
-    let id = 0, moves = moves0, best = 2, folds = 0, ended = false;
-    const box = document.createElement('div'); box.className = 'foldMg';
+    const B = makeBoard();
+    let path = [B.start], ended = false, t0 = 0, raf;
+    const box = document.createElement('div'); box.className = 'runeMg';
     box.innerHTML = `
-      <div class="fHead"><b>✨ 특별 공정 · 접쇠 단련</b><small>${itemName}</small>
-        <div class="fStat"><span>🔨 남은 망치질 <em class="mv">${moves}</em></span><span>최고 <em class="bs">2겹</em></span><span>품질 <em class="bq">+0%</em></span></div>
-        <div class="fGoal"></div></div>
-      <div class="fBoard"><div class="fBg">${'<i></i>'.repeat(N * N)}</div><div class="fTiles"></div></div>
-      <div class="hHint">같은 겹끼리 밀어 합치기 · <kbd>←↑↓→</kbd> / <kbd>WASD</kbd> / 밀기 · 한 번에 2번 이상 접으면 망치질 +1</div>
-      <div class="btns fBtns"><button class="btn" data-c="stop">여기서 마무리</button></div>
+      <div class="fHead"><b>✨ 특별 공정 · 룬 각인</b><small>${itemName}</small>
+        <div class="fStat"><span>✦ 마력석 <em class="gc">0</em>/${B.gems.size}</span><span>완성하면 품질 <em class="bq">+0%</em></span></div>
+        <div class="bar"><i></i></div></div>
+      <div class="rBoard" style="--w:${W};--h:${H}">${Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => {
+        const k = key(x, y), c = B.rocks.has(k) ? 'rock' : B.gems.has(k) ? 'gem' : '';
+        const s = x === B.start[0] && y === B.start[1] ? 'start' : x === B.goal[0] && y === B.goal[1] ? 'goal' : '';
+        return `<div class="rc ${c} ${s}" data-x="${x}" data-y="${y}"><i></i></div>`;
+      }).join('')).join('')}</div>
+      <div class="hHint">시작 룬(주황)에서 끝 룬(파랑)까지 이어요 · 🖱️ 끌기/클릭 · <kbd>←↑↓→</kbd> · ✦를 많이 지날수록 품질↑ · 되돌아가면 지워져요</div>
       <div class="hChoice"></div>`;
     document.body.appendChild(box);
-    const tilesEl = box.querySelector('.fTiles');
-    const goals = [16, 32, 64, 128, 256, 512, 1024];
-    const upd = () => {
-      box.querySelector('.mv').textContent = moves;
-      box.querySelector('.bs').textContent = best + '겹';
-      box.querySelector('.bq').textContent = '+' + Math.round(G.foldBonus(best) * 100) + '%';
-      const nx = goals.find(g => g > best);
-      box.querySelector('.fGoal').innerHTML = goals.map(g => `<i class="${g <= best ? 'on' : ''} ${g === nx ? 'nx' : ''}">${g}</i>`).join('');
-      box.classList.toggle('low', moves <= 5);
+    const cell = (x, y) => box.querySelector(`.rc[data-x="${x}"][data-y="${y}"]`);
+    const bar = box.querySelector('.bar i');
+    const gemsOn = () => path.filter(([x, y]) => B.gems.has(key(x, y))).length;
+    const bonusOf = (ok, g, timeK) => ok ? Math.min(0.6, 0.1 + 0.13 * g + (timeK > 0.5 ? 0.06 : 0)) : 0;
+    function paint() {
+      box.querySelectorAll('.rc').forEach(e => e.classList.remove('on', 'head'));
+      path.forEach(([x, y], i) => { const e = cell(x, y); e.classList.add('on'); e.style.setProperty('--i', i); });
+      const [hx, hy] = path[path.length - 1]; cell(hx, hy).classList.add('head');
+      box.querySelector('.gc').textContent = gemsOn();
+      box.querySelector('.bq').textContent = '+' + Math.round(bonusOf(true, gemsOn(), 1) * 100) + '%';
+    }
+    function step(x, y) {
+      if (ended) return;
+      if (!t0) { t0 = performance.now(); raf = requestAnimationFrame(loop); }
+      const [hx, hy] = path[path.length - 1];
+      if (Math.abs(x - hx) + Math.abs(y - hy) !== 1) return;
+      const prev = path[path.length - 2];
+      if (prev && prev[0] === x && prev[1] === y) { path.pop(); SFX.click(); paint(); return; }   // 되돌리기
+      const k = key(x, y);
+      if (x < 0 || y < 0 || x >= W || y >= H || B.rocks.has(k) || path.some(([a, b]) => a === x && b === y)) { const e = cell(x, y); if (e) { e.classList.remove('no'); void e.offsetWidth; e.classList.add('no'); } SFX.miss(); return; }
+      path.push([x, y]);
+      if (B.gems.has(k)) { SFX.perfect(); pop(x, y, '✦'); } else SFX.clank(0.5 + path.length * 0.02);
+      paint();
+      if (x === B.goal[0] && y === B.goal[1]) finish(true);
+    }
+    function pop(x, y, t) {
+      const e = cell(x, y), r = e.getBoundingClientRect(), p = document.createElement('div');
+      p.className = 'hpop crit'; p.textContent = t; p.style.left = (r.left + r.width / 2) + 'px'; p.style.top = r.top + 'px'; box.appendChild(p); setTimeout(() => p.remove(), 900);
+    }
+    function loop() {
+      const k = 1 - (performance.now() - t0) / TIME;
+      bar.style.width = Math.max(0, k * 100) + '%'; bar.parentElement.classList.toggle('low', k < 0.3);
+      if (k <= 0) return finish(false);
+      if (!ended) raf = requestAnimationFrame(loop);
+    }
+    // 입력: 키보드
+    const onKey = e => {
+      const d = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] }[e.code];
+      if (!d) return; e.preventDefault(); const [hx, hy] = path[path.length - 1]; step(hx + d[0], hy + d[1]);
     };
-    function spawn() {
-      const empty = []; grid.forEach((r, y) => r.forEach((c, x) => { if (!c) empty.push([x, y]); }));
-      if (!empty.length) return;
-      const [x, y] = empty[Math.floor(Math.random() * empty.length)];
-      grid[y][x] = { id: ++id, v: Math.random() < 0.88 ? 2 : 4, isNew: true };
-    }
-    function draw(mergedIds = new Set()) {
-      const seen = new Set();
-      grid.forEach((r, y) => r.forEach((c, x) => {
-        if (!c) return; seen.add(c.id);
-        let el = tilesEl.querySelector(`[data-id="${c.id}"]`);
-        if (!el) { el = document.createElement('div'); el.className = 'ft'; el.dataset.id = c.id; tilesEl.appendChild(el); if (c.isNew) el.classList.add('new'); }
-        el.style.setProperty('--x', x); el.style.setProperty('--y', y);
-        el.style.setProperty('--c', COLORS[c.v] || '#fff');
-        el.className = 'ft v' + Math.min(c.v, 2048) + (c.isNew ? ' new' : '') + (mergedIds.has(c.id) ? ' merged' : '') + (c.v >= 128 ? ' hot' : '');
-        el.innerHTML = `<b>${c.v}</b><small>겹</small>`;
-        c.isNew = false;
-      }));
-      tilesEl.querySelectorAll('.ft').forEach(el => { if (!seen.has(+el.dataset.id)) { el.classList.add('gone'); setTimeout(() => el.remove(), 120); } });
-    }
-    function move(dir) {
-      if (ended || moves <= 0) return;
-      const vec = { L: [-1, 0], R: [1, 0], U: [0, -1], D: [0, 1] }[dir];
-      let moved = false, merges = 0; const mergedIds = new Set(); const old = grid.map(r => r.slice());
-      const order = [...Array(N).keys()]; const xs = vec[0] > 0 ? [...order].reverse() : order, ys = vec[1] > 0 ? [...order].reverse() : order;
-      const locked = new Set();
-      for (const y of ys) for (const x of xs) {
-        const c = grid[y][x]; if (!c) continue;
-        let cx = x, cy = y;
-        while (true) {
-          const nx = cx + vec[0], ny = cy + vec[1];
-          if (nx < 0 || ny < 0 || nx >= N || ny >= N) break;
-          const t = grid[ny][nx];
-          if (!t) { grid[ny][nx] = c; grid[cy][cx] = null; cx = nx; cy = ny; moved = true; continue; }
-          if (t.v === c.v && !locked.has(t.id)) {
-            // 합치기: 살아남는 타일 = 앞 칸 타일
-            t.v *= 2; locked.add(t.id); mergedIds.add(t.id); grid[cy][cx] = null; moved = true; merges++; folds++;
-            // 사라지는 타일도 앞 칸으로 미끄러지게
-            const el = tilesEl.querySelector(`[data-id="${c.id}"]`); if (el) { el.style.setProperty('--x', nx); el.style.setProperty('--y', ny); }
-            if (t.v > best) best = t.v;
-          }
-          break;
-        }
-      }
-      if (!moved) { box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake'); SFX.miss(); return; }
-      moves--;
-      if (merges >= 2) { moves++; pop(`연속 접기 ×${merges}! 망치질 +1`, 'crit'); SFX.perfect(); }
-      else if (merges) SFX.clank(0.7 + Math.min(0.5, Math.log2(best) / 20)); else SFX.click();
-      spawn(); draw(mergedIds); upd();
-      if (mergedIds.size) { const top = Math.max(...[...mergedIds].map(i => grid.flat().find(c => c && c.id === i)?.v || 0)); if (top >= 64) { SFX.good(); pop(`${top}겹!`, top >= 256 ? 'crit' : 'gain'); } }
-      if (moves <= 0 || !canMove()) setTimeout(finish, 450);
-    }
-    function canMove() {
-      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-        const c = grid[y][x]; if (!c) return true;
-        if (x < N - 1 && grid[y][x + 1]?.v === c.v) return true;
-        if (y < N - 1 && grid[y + 1][x]?.v === c.v) return true;
-      }
-      return false;
-    }
-    function pop(text, cls) {
-      const e = document.createElement('div'); e.className = 'hpop ' + cls; e.textContent = text;
-      e.style.left = '50%'; e.style.top = '150px'; box.appendChild(e); setTimeout(() => e.remove(), 1100);
-    }
-    // 입력
-    const key = e => {
-      const m = { ArrowLeft: 'L', KeyA: 'L', ArrowRight: 'R', KeyD: 'R', ArrowUp: 'U', KeyW: 'U', ArrowDown: 'D', KeyS: 'D' }[e.code];
-      if (m) { e.preventDefault(); move(m); }
-    };
-    addEventListener('keydown', key);
-    let sp = null;
-    const board = box.querySelector('.fBoard');
-    box.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; sp = [e.clientX, e.clientY]; });
-    box.addEventListener('pointerup', e => {
-      if (!sp) return; const dx = e.clientX - sp[0], dy = e.clientY - sp[1]; sp = null;
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
-      move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U'));
-    });
-    box.querySelector('[data-c=stop]').onclick = () => { SFX.click(); finish(); };
-    board.style.touchAction = 'none'; box.style.touchAction = 'none';
+    addEventListener('keydown', onKey);
+    // 입력: 마우스/터치 끌기 (지나간 칸을 차례로 잇는다)
+    let down = false;
+    const at = e => { const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('.rc'); return el ? [+el.dataset.x, +el.dataset.y] : null; };
+    const board = box.querySelector('.rBoard');
+    board.addEventListener('pointerdown', e => { down = true; board.setPointerCapture(e.pointerId); const c = at(e); if (c) step(...c); });
+    board.addEventListener('pointermove', e => { if (!down) return; const c = at(e); if (c) step(...c); });
+    board.addEventListener('pointerup', () => { down = false; });
+    board.style.touchAction = 'none';
+    paint();
+    window.__rune = { B, step, st: () => ({ path: path.map(p => p.join(',')), ended }) };
 
-    spawn(); spawn(); spawn(); draw(); upd();
-    window.__fold = { move, st: () => ({ moves, best, folds, ended }) };
-
-    async function finish() {
-      if (ended) return; ended = true; removeEventListener('keydown', key);
-      const bonus = G.foldBonus(best), rec = G.recordFold(best);
-      if (bonus >= 0.25) SFX.fanfare(); else SFX.good();
+    async function finish(ok) {
+      if (ended) return; ended = true; cancelAnimationFrame(raf); removeEventListener('keydown', onKey);
+      const g = gemsOn(), timeK = t0 ? 1 - (performance.now() - t0) / TIME : 1, bonus = bonusOf(ok, g, timeK);
+      const stars = ok ? g : 0;
+      G.recordFold(ok, stars);
+      if (ok) { box.classList.add('win'); SFX.fanfare(); } else SFX.sad();
+      await new Promise(r => setTimeout(r, 500));
       const c = box.querySelector('.hChoice');
-      c.innerHTML = `<div class="hCard"><h3>✨ ${best}겹 접쇠 완성!</h3>
-        <p>접은 횟수 ${folds}번${rec ? ' · <span class="up">최고 기록!</span>' : ''}<br>품질 <b class="up">+${Math.round(bonus * 100)}%</b> — 좋은 등급이 나올 확률이 올라요</p>
+      c.innerHTML = `<div class="hCard"><h3>${ok ? `✨ 각인 성공! ${'★'.repeat(g)}${'☆'.repeat(B.gems.size - g)}` : '⌛ 시간이 다 됐다…'}</h3>
+        <p>${ok ? `마력석 ${g}개 · ${timeK > 0.5 ? '빠른 손놀림 보너스 · ' : ''}품질 <b class="up">+${Math.round(bonus * 100)}%</b>` : '각인 없이 그대로 담금질로 넘어가요'}</p>
         <div class="btns"><button class="btn primary" data-c="ok">담금질하러 가기</button></div></div>`;
       c.classList.add('on');
       await new Promise(res => { c.onclick = e => { if (e.target.closest('[data-c]')) { SFX.click(); res(); } }; });
       box.classList.add('end'); setTimeout(() => box.remove(), 400);
-      resolve({ best, folds, bonus });
+      resolve({ ok, stars, bonus });
     }
   });
 }

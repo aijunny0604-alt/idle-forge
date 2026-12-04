@@ -168,8 +168,9 @@ export const BOUNTY_T = [
   { t: 'craft', name: '{g} 이상 {n}점 만들기', icon: '🔨', n: [1, 3], g: true },
   { t: 'boss', name: '토벌 행군 두목 {n}번 쓰러뜨리기', icon: '🏹', n: [1, 2], st: 0 },
   { t: 'rocks', name: '광산에서 바위 {n}개 깨기', icon: '⛏️', n: [10, 25], st: 1 },
-  { t: 'fold', name: '접쇠 단련 {n}겹 이상 만들기', icon: '✨', n: [32, 128], pow2: true, st: 1 },
+  { t: 'fold', name: '특별 공정 룬 각인 {n}번 성공', icon: '✨', n: [1, 2], st: 1 },
   { t: 'spin', name: '모루 룰렛 {n}번 돌리기', icon: '🎡', n: [1, 3] },
+  { t: 'enh', name: '강화 {n}번 성공', icon: '⚒️', n: [2, 5] },
   { t: 'scav', name: '고물 더미 {n}번 뒤지기', icon: '🥫', n: [2, 4], max: 0 },
 ];
 

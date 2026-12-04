@@ -33,7 +33,7 @@ export function fresh() {
     auction: null, branches: [], scav: null,
     chron: [], firsts: {}, uid: 1, ended: false, tut: 0,
     reviews: [], pendingRev: [], revStat: { n: 0, sum: 0 }, quests: { done: {} }, nextQuestAt: 0,
-    mastery: {}, regs: {}, ledger: [], loot: {}, equip: { w: null, a: null }, huntCD: 0, hunts: {}, mines: {}, tix: 1, goldHam: 0, uniq: {}, bounty: null, special: false, roul: { free: 0, n: 0, pity: 0 }, fold: { best: 0, runs: 0 }, shop: null, lot: null, lotNext: 0,
+    mastery: {}, regs: {}, ledger: [], loot: {}, equip: { w: null, a: null }, huntCD: 0, hunts: {}, mines: {}, tix: 1, goldHam: 0, guard: 1, enhFail: 0, uniq: {}, bounty: null, special: false, roul: { free: 0, n: 0, pity: 0 }, fold: { best: 0, runs: 0 }, shop: null, lot: null, lotNext: 0,
     stats: { crafted: 0, sold: 0, earned: 0, best: null, firstSale: null, perfect: 0, start: now() },
     last: now(),
   };
@@ -127,7 +127,7 @@ export function valueMult(it) {
   const c = codexStats();
   return (1 + Math.min(0.3, (it.hk || 0) * 0.01)) * (1 + 0.01 * c.found + (c.rows[it.bp] ? 0.15 : 0) + (c.cols[it.metal] ? 0.15 : 0)) * Math.pow(1.12, S.up.route);
 }
-export const itemValue = it => Math.round(it.base * valueMult(it));
+export const itemValue = it => Math.round(it.base * valueMult(it) * enhMult(it.en || 0));
 export const marketValue = it => Math.round(itemValue(it) * S.demand[BP[it.bp].kind]);
 
 function makeItem(sel, g, q) {
@@ -869,10 +869,11 @@ export const _debugSpawnReg = id => spawnRegular(REG[id]);
 /* ---------- 특별 공정: 접쇠 단련 (머지 퍼즐) ---------- */
 /** 최고 겹 수 → 품질 보너스 */
 export const foldBonus = best => best >= 1024 ? 0.6 : best >= 512 ? 0.45 : best >= 256 ? 0.34 : best >= 128 ? 0.25 : best >= 64 ? 0.17 : best >= 32 ? 0.1 : best >= 16 ? 0.05 : 0;
-export function recordFold(best) {
-  bountyProg('fold', best);
-  const F = S.fold; F.runs++; const rec = best > F.best; if (rec) F.best = best;
-  if (best >= 128 && !S.firsts.fold128) { S.firsts.fold128 = 1; chron(`쇠를 ${best}겹까지 접었다. 결이 물결처럼 살아났다.`); }
+export function recordFold(ok, stars) {
+  const F = S.fold; F.runs++; if (ok) F.wins = (F.wins || 0) + 1;
+  if (ok) bountyProg('fold', 1);
+  const rec = ok && stars > F.best; if (rec) F.best = stars;
+  if (ok && stars >= 3 && !S.firsts.rune3) { S.firsts.rune3 = 1; chron('마력석 세 개를 모두 이어 룬을 새겼다. 쇠가 낮게 울었다.'); }
   return rec;
 }
 
@@ -887,7 +888,7 @@ export function roulSlots() {
   return [
     { id: 'g1', name: `${fmt(Math.round(c * 0.6))} 골드`, icon: '💰', w: 26, col: '#ffe08a', give: { gold: Math.round(c * 0.6) } },
     { id: 'mat', name: `${m.name} ×${Math.max(3, Math.round(c * 1.5 / m.price))}`, icon: '⛏️', w: 22, col: '#cfe0f0', give: { [m.id]: Math.max(3, Math.round(c * 1.5 / m.price)) } },
-    { id: 'scrap', name: '고철 ×3', icon: '🥫', w: 16, col: '#d8c8b0', give: { scrap: 3 } },
+    { id: 'guard', name: '보호 주문서', icon: '📜', w: 16, col: '#d8c8b0', guard: 1 },
     { id: 'tix', name: '티켓 ×2', icon: '🎟️', w: 10, col: '#ffc8e0', tix: 2 },
     { id: 'g2', name: `${fmt(c * 3)} 골드`, icon: '💰', w: 11, col: '#ffcf5a', give: { gold: c * 3 } },
     g ? { id: 'gem', name: `${g.name} ×1`, icon: '💎', w: 8, col: '#c8b8ff', give: { [g.id]: 1 } } : { id: 'gem', name: `강철 ×2`, icon: '⛏️', w: 8, col: '#c8b8ff', give: { steel: 2 } },
@@ -907,6 +908,7 @@ export function spin(how) {
   if (sl.big) S.roul.pity = 0;
   if (sl.give) addGot(sl.give);
   if (sl.tix) S.tix += sl.tix;
+  if (sl.guard) S.guard = (S.guard || 0) + sl.guard;
   if (sl.ham) S.goldHam = (S.goldHam || 0) + sl.ham;
   if (sl.id === 'jack') chron(`모루 룰렛 대박! ${sl.name} 골드가 쏟아졌다.`);
   return { i, slot: sl, n: slots.length };
@@ -934,13 +936,12 @@ export function newBounty() {
     return { t: b.t, icon: b.icon, name, n, g, prog: 0, done: false, got: false, gold: Math.round([30, 300, 3000, 30000, 300000][S.stage] * rnd(0.8, 1.3)) };
   }) };
 }
-export function tickBounty() { if (!S.bounty || S.bounty.day !== bDay()) newBounty(); }
+export function tickBounty() { if (!S.bounty || S.bounty.day !== bDay() || S.bounty.list.some(b => b.t === 'fold' && b.n > 5)) newBounty(); }
 export function bountyProg(t, v) {
   if (!S.bounty) return;
   for (const b of S.bounty.list) {
     if (b.t !== t || b.done) continue;
-    if (t === 'fold') { b.prog = Math.max(b.prog, v); if (v >= b.n) b.done = true; }
-    else if (t === 'craft') { if (v >= b.g) b.prog++; }
+    if (t === 'craft') { if (v >= b.g) b.prog++; }
     else b.prog += v;
     if (!b.done && b.prog >= b.n) b.done = true;
     if (b.done) { b.prog = b.n; emitEv('toast', `📜 현상 의뢰 완료! ${b.icon} ${b.name} — 보상을 받으세요`); emitEv('bounty'); }
@@ -960,6 +961,47 @@ export function openChest() {
   const u = pool[Math.floor(Math.random() * pool.length)];
   giveUniq(u.id, '현상 의뢰 보물상자');
   const extra = { tix: 2, gold: Math.round([60, 600, 6000, 60000, 600000][S.stage]) };
-  S.tix += extra.tix; S.gold += extra.gold;
+  S.tix += extra.tix; S.gold += extra.gold; S.guard = (S.guard || 0) + 1;
   return { u, extra };
+}
+
+/* ---------- 강화 (+1 ~ +15) ---------- */
+export const ENH_MAX = 15;
+export const ENH_RATE = [0.95, 0.9, 0.85, 0.78, 0.7, 0.6, 0.5, 0.42, 0.35, 0.28, 0.2, 0.14, 0.09, 0.06, 0.04];
+export const enhMult = en => 1 + 0.25 * en + (en >= 7 ? 0.5 * Math.pow(en - 6, 2) : 0);   // +10 ≈ ×11, +15 ≈ ×45
+/** 실패가 이어질수록 확률이 조금씩 오른다 (실패 1번당 +2%p, 최대 +20%p) */
+export const enhRate = it => Math.min(0.99, ENH_RATE[it.en || 0] + Math.min(0.2, (S.enhFail || 0) * 0.02));
+export const enhRisk = en => en < 5 ? 'keep' : en < 10 ? 'down' : 'break';
+export function enhCost(it) {
+  const en = it.en || 0;
+  return { gold: Math.max(5, Math.round(it.base * 0.08 * Math.pow(en + 1, 1.4))), mat: it.metal, n: BP[it.bp].qty * (1 + Math.floor(en / 3)) };
+}
+const findItem = id => S.inv.find(x => x.id === id) || S.show.find(x => x.id === id);
+export const canEnh = it => { if (!it || (it.en || 0) >= ENH_MAX) return false; const c = enhCost(it); return S.gold >= c.gold && S.mats[c.mat] >= c.n; };
+const nameEn = it => { it.name = it.name.replace(/^\+\d+ /, ''); if (it.en) it.name = `+${it.en} ${it.name}`; };
+export function enhance(id, useGuard) {
+  const it = findItem(id); if (!canEnh(it)) return null;
+  const c = enhCost(it), en = it.en || 0, rate = enhRate(it);
+  S.gold -= c.gold; S.mats[c.mat] -= c.n;
+  let res;
+  if (Math.random() < rate) {
+    it.en = en + 1; S.enhFail = 0; res = 'up';
+    if (it.atk) it.atk = Math.round(it.atk * 1.08) + 1; if (it.def) it.def = Math.round(it.def * 1.08) + 1;
+    bountyProg('enh', 1);
+    if (it.en === 7 || it.en === 10 || it.en >= 12) chron(`<b>+${it.en} 강화 성공</b> — ${it.name.replace(/^\+\d+ /, '')}. 쇠가 버텨 주었다.`);
+    if (it.en >= 10) emitEv('banner', `⚒️ +${it.en} 강화 성공!`);
+  } else {
+    S.enhFail = (S.enhFail || 0) + 1;
+    const risk = enhRisk(en);
+    if (risk === 'keep') res = 'keep';
+    else if (risk === 'down' || (useGuard && S.guard > 0) || Math.random() > 0.4) {
+      if (risk === 'break' && useGuard && S.guard > 0) { S.guard--; res = 'guarded'; } else res = 'down';
+      it.en = Math.max(0, en - 1);
+    } else {
+      res = 'broke'; removeItem(it.id);
+      chron(`+${en} ${it.name.replace(/^\+\d+ /, '')}이(가) 강화 중에 산산이 부서졌다…`);
+    }
+  }
+  if (res !== 'broke') nameEn(it);
+  return { res, it, en: it.en || 0, from: en, rate };
 }

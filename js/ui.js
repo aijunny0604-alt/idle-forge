@@ -187,7 +187,7 @@ function pCraft() {
   if (G.isMastered(sel)) h += `<div class="mastery done"><div><b>⚡ 숙련 완료</b> <small>손이 기억하는 조합 · 미니게임 없이 품질 ${Math.round(G.quickQ(sel) * 100)}%로 제작</small></div>
     <div class="btns"><button class="btn sm quick" data-act="quick" data-n="1" ${G.canCraft(sel) ? '' : 'disabled'}>⚡ 숙련 제작</button><button class="btn sm quick" data-act="quick" data-n="5" ${G.canCraft(sel) ? '' : 'disabled'}>⚡ ×5 연속</button></div></div>`;
   else h += `<div class="mastery"><b>숙련</b> <span class="pips">${[0, 1, 2].map(i => `<i class="${i < ms.n ? 'on' : ''}"></i>`).join('')}</span> <small>'좋아!' 이상으로 ${G.MASTER_N}번 벼리면 미니게임 없이 바로 만들 수 있어요</small></div>`;
-  if (S.stage >= 1) h += `<button class="spToggle ${S.special ? 'on' : ''}" data-act="special"><span class="sw2"><i></i></span><div><b>✨ 특별 공정 · 접쇠 단련</b><small>망치질 사이에 쇠를 접어 겹을 쌓는 퍼즐 · 많이 접을수록 품질 최대 +60%${S.fold.best ? ` · 최고 ${S.fold.best}겹` : ''}</small></div></button>`;
+  if (S.stage >= 1) h += `<button class="spToggle ${S.special ? 'on' : ''}" data-act="special"><span class="sw2"><i></i></span><div><b>✨ 특별 공정 · 룬 각인</b><small>망치질 뒤 10초 길 잇기 퍼즐 · ✦마력석을 많이 지날수록 품질 최대 +60%${S.fold.wins ? ` · 성공 ${S.fold.wins}번` : ''}</small></div></button>`;
   if (S.goldHam > 0) h += `<p class="hint gh">🔨✨ 황금 망치 ${S.goldHam}개 — 다음 직접 단조 때 등급이 한 단계 올라요</p>`;
   h += `<button class="btn primary wide" data-act="forge" ${G.canCraft(sel) ? '' : 'disabled'}>🔥 직접 단조하기${S.special && S.stage >= 1 ? ' ✨' : ''}</button>`;
   if (S.up.appr > 0) {
@@ -209,7 +209,7 @@ function pBounty() {
   G.tickBounty();
   const B = S.bounty;
   let h = `<p class="hint">매일 새 의뢰 3개. 다 끝내면 <b>보물상자</b>에서 <b>유니크 소재</b>가 반드시 나와요. 특별 의뢰(손님 의뢰)를 끝내도 유니크 소재를 받습니다.</p>`;
-  h += B.list.map((b, i) => `<div class="row bnt ${b.done ? 'done' : ''} ${b.got ? 'got' : ''}"><span class="hIco">${b.icon}</span><div class="grow"><b>${b.name}</b><div class="bar"><i style="width:${Math.min(100, b.prog / b.n * 100)}%"></i></div><small>${b.t === 'fold' ? `최고 ${b.prog}겹` : `${fmt(b.prog)} / ${fmt(b.n)}`} · 보상 💰${fmt(b.gold)} 🎟️1</small></div>
+  h += B.list.map((b, i) => `<div class="row bnt ${b.done ? 'done' : ''} ${b.got ? 'got' : ''}"><span class="hIco">${b.icon}</span><div class="grow"><b>${b.name}</b><div class="bar"><i style="width:${Math.min(100, b.prog / b.n * 100)}%"></i></div><small>${fmt(b.prog)} / ${fmt(b.n)} · 보상 💰${fmt(b.gold)} 🎟️1</small></div>
     ${b.got ? '<span class="ok">✔</span>' : `<button class="btn sm ${b.done ? 'primary' : ''}" data-act="claimB" data-id="${i}" ${b.done ? '' : 'disabled'}>받기</button>`}</div>`).join('');
   const ready = G.chestReady(), opened = B.chest;
   h += `<button class="chest ${ready ? 'ready' : ''} ${opened ? 'open' : ''}" data-act="openChest" ${ready ? '' : 'disabled'}><span class="cIco">${opened ? '📭' : '🎁'}</span><div><b>${opened ? '오늘 보물상자는 열었어요' : ready ? '보물상자 열기!' : '보물상자'}</b><small>${opened ? '내일 새 의뢰가 와요' : `의뢰 ${B.list.filter(b => b.got).length}/3 · 유니크 소재 확정 + 티켓 2장`}</small></div></button>`;
@@ -502,6 +502,7 @@ export function itemDetail(it) {
     <div class="acts">
       ${inShow ? `<button class="btn" data-act="unshow">진열에서 내리기</button>` : `<button class="btn" data-act="show" ${S.show.length >= G.showCap() ? 'disabled' : ''}>🖼️ 진열장에 걸기</button>`}
       ${!inShow && S.stage >= 2 && it.g >= 2 ? `<button class="btn" data-act="auction" ${S.auction ? 'disabled' : ''}>🔨 경매에 올리기</button>` : ''}
+      <button class="btn enhB" data-act="enh">⚒️ 강화 ${it.en ? `(+${it.en})` : ''}</button>
       ${!inShow ? `<button class="btn" data-act="whole">도매로 팔기 (${fmt(mv * 0.6)})</button>` : ''}
       <button class="btn ghost" data-act="close">닫기</button></div>`, G0.color);
 }

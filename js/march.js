@@ -55,6 +55,7 @@ const BAD = [
 ];
 function gatePair(i) {
   // 첫 관문은 둘 다 좋게, 이후엔 한쪽이 나쁠 수 있음
+  if (i === 0) return [GOOD[0](), GOOD[1]()].sort(() => Math.random() - 0.5);   // 첫 관문은 무조건 인원 추가
   const a = GOOD[Math.floor(Math.random() * GOOD.length)]();
   let b;
   if (i === 0 || Math.random() < 0.45) { do b = GOOD[Math.floor(Math.random() * GOOD.length)](); while (b.t === a.t); }
@@ -71,7 +72,7 @@ export function marchGame(h) {
     const rec = bossF.hp / 6;                                   // 패널의 '권장 공격'과 같은 기준
     let pow = Math.max(0.5, Math.min(3, 0.4 + 0.6 * st.atk / rec));   // 맨손이어도 병사는 기본 힘이 있다          // 병사 1명의 힘 (적 1마리 = 1)
     let dmgK = 60 / (60 + st.def);                               // 받는 피해 배율
-    let N = 5, kills = 0, slain = 0, packs = 0, ended = false, phase = 'run';
+    let N = 6, kills = 0, slain = 0, packs = 0, ended = false, phase = 'run';
     const loot = {};
     const L = 250;                                               // 길 길이
 
@@ -154,7 +155,7 @@ export function marchGame(h) {
     });
     packZ.forEach((z, i) => {
       const foe = foes[Math.min(foes.length - 1, Math.floor(i / 2))];
-      const n = Math.round([rnd(3, 5), rnd(6, 9), rnd(8, 12), rnd(12, 18)][i]);
+      const n = Math.round([rnd(2, 4), rnd(5, 8), rnd(8, 12), rnd(12, 18)][i]);
       const lane = i === 0 ? 0 : [-1, 0, 1][Math.floor(Math.random() * 3)];   // 한쪽에 몰려 있으면 피해 갈 수도 있다
       const wide = lane === 0;
       const cx = lane * ROAD / 2, hw = wide ? ROAD - 0.8 : ROAD / 2 - 0.4;

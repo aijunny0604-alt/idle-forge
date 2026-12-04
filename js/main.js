@@ -7,6 +7,7 @@ import { SFX, unlockAudio, setBgm, setSfx, AUDIO } from './audio.js';
 import * as U from './ui.js';
 import { marchGame } from './march.js';
 import { foldGame } from './fold.js';
+import { enhanceOpen } from './enhance.js';
 import { spinWheel, isSpinning } from './roulette.js';
 import { mineGame } from './mine.js';
 import { UI } from './ui.js';
@@ -303,6 +304,7 @@ document.addEventListener('click', e => {
     case 'quick': quickForge(n || 1); break;
     case 'huntGo': hunt(id); break;
     case 'mineGo': mine(id); break;
+    case 'enh': { const ctx = UI.modalCtx; if (!ctx || ctx.type !== 'item') break; U.closeModal(); enhanceOpen(ctx.id, it => { U.renderPanel(); if (it) U.itemDetail(it); }); break; }
     case 'selUniq': S.sel.uniq = id || null; SFX.click(); U.renderPanel(); break;
     case 'claimB': { const b = G.claimBounty(+id); if (b) { SFX.coin(5); U.toast(`📜 ${b.name}<br><small>💰 ${G.fmt(b.gold)} · 🎟️ 티켓 +1</small>`); G.save(); U.renderPanel(); } break; }
     case 'openChest': { const r = G.openChest(); if (r) { SFX.fanfare(); U.toast(`🎁 보물상자! 🎟️ +${r.extra.tix} · 💰 ${G.fmt(r.extra.gold)}`); G.save(); U.renderPanel(); } break; }
