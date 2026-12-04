@@ -176,17 +176,22 @@ async function pump(canTalk) {
 export const isTalking = () => talking;
 
 /* ---------- 미연시풍 대화창 ---------- */
+/* 초상: assets/portraits/{id}.webp (애니 일러스트, 투명 배경). 파일이 없으면 이모지로 대신 */
 const pCache = {};
-function portrait(who) {
-  if (pCache[who]) return pCache[who];
+function emojiPortrait(who) {
   const c = CAST[who], cv = document.createElement('canvas'); cv.width = 320; cv.height = 360;
   const g = cv.getContext('2d');
   g.font = '230px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(c.icon, 160, 200);
-  return (pCache[who] = cv.toDataURL());
+  g.fillText(c ? c.icon : '🙂', 160, 200);
+  return cv.toDataURL();
 }
+export function portrait(who) { return CAST[who] ? 'assets/portraits/' + who + '.webp' : (pCache[who] ||= emojiPortrait(who)); }
+export const portraitFallback = (img, who) => { img.onerror = null; img.src = pCache[who] ||= emojiPortrait(who); };
+// 미리 불러 두기(대화 시작 때 깜빡임 방지)
+export function preloadPortraits() { for (const k in CAST) { const i = new Image(); i.src = portrait(k); } }
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 /** lines: [[who, text], ...] → 클릭/Space로 넘김. 오른쪽 위 '건너뛰기' */
+window.__pfb = portraitFallback;
 export function talk(lines, meta = {}) {
   return new Promise(res => {
     const box = document.createElement('div'); box.className = 'vn';
@@ -194,8 +199,8 @@ export function talk(lines, meta = {}) {
     const right = others[0] || null;
     box.innerHTML = `${meta.head ? `<div class="vnHead"><small>${esc(meta.sub || '')}</small><b>${esc(meta.head)}</b></div>` : ''}
       <div class="vnStage">
-        <div class="vnP L" data-w="rine"><img src="${portrait('rine')}"></div>
-        ${right ? `<div class="vnP R" data-w="${right}"><img src="${portrait(right)}"></div>` : ''}
+        <div class="vnP L" data-w="rine"><img src="${portrait('rine')}" onerror="__pfb(this,'rine')"></div>
+        ${right ? `<div class="vnP R" data-w="${right}"><img src="${portrait(right)}" onerror="__pfb(this,'${right}')"></div>` : ''}
       </div>
       <div class="vnBox"><div class="vnName"></div><div class="vnText"></div><div class="vnRew"></div><i class="vnNext">▼</i></div>
       <button class="vnSkip">건너뛰기 ▶▶</button>`;
@@ -210,7 +215,7 @@ export function talk(lines, meta = {}) {
       }
       const [who, text] = lines[i], c = CAST[who];
       // 오른쪽 인물 교체
-      if (who !== 'rine') { const r = box.querySelector('.vnP.R'); if (r && r.dataset.w !== who) { r.dataset.w = who; r.querySelector('img').src = portrait(who); r.classList.remove('in'); void r.offsetWidth; r.classList.add('in'); } }
+      if (who !== 'rine') { const r = box.querySelector('.vnP.R'); if (r && r.dataset.w !== who) { r.dataset.w = who; const im = r.querySelector('img'); im.onerror = () => portraitFallback(im, who); im.src = portrait(who); r.classList.remove('in'); void r.offsetWidth; r.classList.add('in'); } }
       box.querySelectorAll('.vnP').forEach(p => p.classList.toggle('on', p.dataset.w === who));
       nameEl.innerHTML = `<b>${esc(c.name)}</b><small>${esc(c.title)}</small>`; nameEl.style.setProperty('--c', c.col);
       full = text; let k = 0; textEl.textContent = '';

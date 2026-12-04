@@ -10,6 +10,8 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 export const UI = { panel: null, busy: false, dispGold: 0, revTab: 'rev', advTab: 'hunt', mktTab: 'whole' };
 export const hearts = (h, xp = 0) => '<span class="hearts">' + [0, 1, 2, 3, 4].map(i => `<i class="${i < h ? 'on' : ''}">♥</i>`).join('') + '</span>';
 const KIND_ICON = { tool: '🐴', weapon: '⚔️', armor: '🛡️', acc: '💍', any: '✨' };
+/** 단골·등장인물이면 일러스트 초상, 아니면 이모지 */
+const avOf = (R, fb) => { const k = R && R.id.replace(/^r_/, ''); return k && Q.CAST[k] ? `<img class="pt" src="${Q.portrait(k)}" onerror="this.replaceWith('${fb}')">` : fb; };
 const ROLE_ICON = { farmer: '👨‍🌾', wanderer: '🧭', guard: '💂', soldier: '🪖', adventurer: '🎒', merc: '🪓', knight: '🛡️', noble: '🎩', collector: '🧐', prince: '👑' };
 const gTag = g => `<b class="gt" style="--gc:${GRADES[g].color}">${GRADES[g].name}</b>`;
 const icon = (d, size = 96, sil = false) => `<img class="ico" src="${itemIcon(d, size, sil)}" alt="">`;
@@ -128,9 +130,9 @@ function pQuest() {
   } else h += '<p class="hint">모든 장을 마쳤어요. 이제는 자유롭게 — 신화 등급 왕관에 도전해 보세요!</p>';
   const act = Object.entries(S.sq.act), open = Q.subsOpen();
   h += `<div class="sec">📗 진행 중인 부탁 <small>${act.length}/3</small></div>`;
-  h += act.length ? act.map(([id, a]) => { const sb = Q.SUB[id], w = Q.CAST[sb.who], p = Q.progOf(sb.step, a.prog); return `<div class="qCard"><div class="qWho" style="--c:${w.col}">${w.icon}</div><div class="grow"><b>${sb.title}</b> <small>${w.title} ${w.name}</small><div>${sb.step.text}</div>${qBar(p, sb.step.n)}<div class="qRew">🎁 ${Q.rewardText(sb.reward)}</div></div><button class="btn ghost sm" data-act="dropSub" data-id="${id}">포기</button></div>`; }).join('') : '<p class="hint">받은 부탁이 없어요. 아래에서 골라 보세요.</p>';
+  h += act.length ? act.map(([id, a]) => { const sb = Q.SUB[id], w = Q.CAST[sb.who], p = Q.progOf(sb.step, a.prog); return `<div class="qCard"><div class="qWho" style="--c:${w.col}">${avOf({ id: sb.who }, w.icon)}</div><div class="grow"><b>${sb.title}</b> <small>${w.title} ${w.name}</small><div>${sb.step.text}</div>${qBar(p, sb.step.n)}<div class="qRew">🎁 ${Q.rewardText(sb.reward)}</div></div><button class="btn ghost sm" data-act="dropSub" data-id="${id}">포기</button></div>`; }).join('') : '<p class="hint">받은 부탁이 없어요. 아래에서 골라 보세요.</p>';
   h += '<div class="sec">💌 들어온 부탁</div>';
-  h += open.length ? open.map(sb => { const w = Q.CAST[sb.who]; return `<div class="qCard"><div class="qWho" style="--c:${w.col}">${w.icon}</div><div class="grow"><b>${sb.title}</b> <small>${w.title} ${w.name}</small><div>${sb.step.text}</div><div class="qRew">🎁 ${Q.rewardText(sb.reward)}</div></div><button class="btn primary sm" data-act="acceptSub" data-id="${sb.id}" ${act.length >= 3 ? 'disabled' : ''}>수락</button></div>`; }).join('') : '<p class="hint">지금은 새 부탁이 없어요. 대장간이 커지면 더 많은 사람이 찾아와요.</p>';
+  h += open.length ? open.map(sb => { const w = Q.CAST[sb.who]; return `<div class="qCard"><div class="qWho" style="--c:${w.col}">${avOf({ id: sb.who }, w.icon)}</div><div class="grow"><b>${sb.title}</b> <small>${w.title} ${w.name}</small><div>${sb.step.text}</div><div class="qRew">🎁 ${Q.rewardText(sb.reward)}</div></div><button class="btn primary sm" data-act="acceptSub" data-id="${sb.id}" ${act.length >= 3 ? 'disabled' : ''}>수락</button></div>`; }).join('') : '<p class="hint">지금은 새 부탁이 없어요. 대장간이 커지면 더 많은 사람이 찾아와요.</p>';
   const dn = Object.keys(S.sq.done).length;
   if (dn) h += `<p class="dim" style="margin-top:10px">완료한 부탁 ${dn}개</p>`;
   return h;
@@ -477,7 +479,7 @@ function pRegs() {
   for (const R of REGULARS) {
     const st = S.regs[R.id], T = TRAITS[R.trait], met = st && st.visits;
     if (R.stage > S.stage && !met) { h += `<div class="reg lock"><span class="av">❔</span><div class="grow"><b>???</b><br><small>${STAGES[R.stage].name}부터 찾아옵니다</small></div></div>`; continue; }
-    h += `<div class="reg"><span class="av">${R.icon}</span><div class="grow"><b>${met ? esc(R.name) : '아직 만나지 못한 손님'}</b> ${met ? hearts(st.heart) : ''}<br>
+    h += `<div class="reg"><span class="av">${met ? avOf(R, R.icon) : R.icon}</span><div class="grow"><b>${met ? esc(R.name) : '아직 만나지 못한 손님'}</b> ${met ? hearts(st.heart) : ''}<br>
       <small class="trait">${T.icon} ${T.name} — ${T.desc}</small>${met ? `<p>${esc(R.lines[st.heart])}</p>${st.heart < 5 ? `<div class="bar"><i style="width:${st.xp / G.heartNeed(st.heart) * 100}%"></i></div>` : '<small class="up">평생 단골</small>'}` : ''}</div></div>`;
   }
   return h;
@@ -560,7 +562,7 @@ export function haggleOpen(cid) {
   const want = `${c.kind === 'any' ? '쓸 만한 물건' : KINDS[c.kind]}${c.minMetal > 0 ? ` · ${METALS[c.minMetal].name} 이상` : ''}${c.minGrade > 0 ? ` · ${GRADES[c.minGrade].name} 등급 이상` : ''}`;
   const R = c.reg ? G.REG[c.reg] : null, st = R ? G.regOf(R.id) : null, T = c.trait ? TRAITS[c.trait] : null;
   const rep = c.repair ? S.ledger.find(e => e.id === c.repair) : null;
-  modal(`<div class="cust"><div class="av">${R ? R.icon : ROLE_ICON[c.role]}</div><div><h2>${esc(c.name)} ${R ? hearts(st.heart) : ''}</h2>${R ? `<p class="greet">${esc(R.lines[st.heart])}</p>` : ''}<p>"${G.josa(want, '을', '를')} 찾고 있어요."</p><div class="reqBox"><span class="rl">요구 조건</span><div class="rqs">${reqChips(c)}</div><span class="cnt ${list.length ? 'ok' : 'no'}">${list.length ? `✓ 맞는 물건 ${list.length}개` : '✗ 맞는 물건 없음'}</span></div>${T ? `<small class="trait">${T.icon} ${T.name} — ${T.desc}</small><br>` : ''}<small class="dim">${G.hint(c)}</small></div></div>
+  modal(`<div class="cust"><div class="av">${R ? avOf(R, R.icon) : ROLE_ICON[c.role]}</div><div><h2>${esc(c.name)} ${R ? hearts(st.heart) : ''}</h2>${R ? `<p class="greet">${esc(R.lines[st.heart])}</p>` : ''}<p>"${G.josa(want, '을', '를')} 찾고 있어요."</p><div class="reqBox"><span class="rl">요구 조건</span><div class="rqs">${reqChips(c)}</div><span class="cnt ${list.length ? 'ok' : 'no'}">${list.length ? `✓ 맞는 물건 ${list.length}개` : '✗ 맞는 물건 없음'}</span></div>${T ? `<small class="trait">${T.icon} ${T.name} — ${T.desc}</small><br>` : ''}<small class="dim">${G.hint(c)}</small></div></div>
     ${rep ? `<div class="repairReq"><img src="${itemIcon(rep.it, 64)}"><div class="grow"><b>🔧 수리 부탁</b><br><small>"예전에 산 ${esc(rep.it.name)}, 공적 ${rep.feats.length}번에 날이 좀 상했어요. 다시 벼려 줄 수 있어요?"</small></div><button class="btn sm primary" data-act="repair">망치 들기</button></div>` : ''}
     ${list.length ? `<div class="sec">보여 줄 물건을 고르세요</div><div class="grid">${list.map(it => `<button class="item g${it.g}" style="--gc:${GRADES[it.g].color}" data-act="offer" data-id="${it.id}">${icon(it, 88)}<span class="nm">${esc(it.name)}</span><span class="pv">제안가 💰 ${fmt(G.offerPrice(c, it))}</span></button>`).join('')}</div>`
       : `<p class="hint">맞는 물건이 창고에 없어요. 🔨 제작에서 ${G.josa(want, '을', '를')} 만들어 보세요.</p>`}
@@ -572,7 +574,8 @@ export function haggleOffer(cid, itemId, msg, counter) {
   UI.modalCtx = { type: 'offer', cid, itemId };
   const p = G.offerPrice(c, it);
   const opt = (ask, label, risk, cls) => `<button class="btn ask ${cls}" data-act="ask" data-n="${ask}"><b>${label}</b><span>💰 ${fmt(p * ask)}</span><small>${risk}</small></button>`;
-  modal(`<div class="cust"><div class="av">${ROLE_ICON[c.role]}</div><div><h2>${esc(c.name)}</h2><p>${msg || `"${esc(it.name)}… 이거 ${fmt(p)}골드에 주실래요?"`}</p><small class="dim">${G.hint(c, it)}${c.fails ? ` · 남은 인내 ${G.maxFails(c) - c.fails}번` : ''}</small></div></div>
+  const RR = c.reg ? G.REG[c.reg] : null;
+  modal(`<div class="cust"><div class="av">${RR ? avOf(RR, RR.icon) : ROLE_ICON[c.role]}</div><div><h2>${esc(c.name)}</h2><p>${msg || `"${esc(it.name)}… 이거 ${fmt(p)}골드에 주실래요?"`}</p><small class="dim">${G.hint(c, it)}${c.fails ? ` · 남은 인내 ${G.maxFails(c) - c.fails}번` : ''}</small></div></div>
     <div class="offerItem">${icon(it, 110)}<div><b style="color:${GRADES[it.g].color}">${esc(it.name)}</b><div class="price">💰 ${fmt(p)}</div><div class="feel">${feel(p)}</div></div></div>
     ${counter ? `<button class="btn ask counter" data-act="ask" data-n="${counter}"><b>🤝 역제안 받기</b><span>💰 ${fmt(p * counter)}</span><small>${esc(c.name)}의 마지막 제안</small></button>` : ''}
     <div class="asks">${opt(1, '좋아요, 팔게요', '확실', 'safe')}${opt(1.15, '조금만 더…', '거의 성공', '')}${opt(1.3, '더 받아야죠', '반반', 'risk')}${opt(1.5, '배짱 장사', '도박', 'gamble')}</div>
@@ -788,7 +791,7 @@ export function revealCard(it, idx, total) {
   });
 }
 export function intro() {
-  modal(`<div class="introArt">🔨</div><h2>망치 하나로</h2><p class="sub">Hammer & Hearth</p>
+  modal(`<div class="introKey"><img src="assets/ui/keyart.webp" alt="" onerror="this.parentNode.outerHTML='<div class=introArt>🔨</div>'"></div><h2 class="introTitle">망치 하나로</h2><p class="sub">Hammer & Hearth</p>
     <p>빈털터리 대장장이 <b>리네</b>의 전 재산은 쓰레기 더미에서 주운 망치 한 자루.<br>
     잘 곳도 없어 골목 바닥에 박스를 깔고, 깡통에 불을 피웁니다.</p>
     <ul class="howto"><li>🧺 <b>고물 더미</b>를 뒤져 쇠붙이를 모으고</li><li>🔨 <b>도안·금속·보석</b>을 골라 직접 단조 — 타이밍이 좋을수록 높은 등급</li>

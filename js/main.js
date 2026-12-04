@@ -421,6 +421,7 @@ const fresh = !localStorage.getItem(G.SAVE_KEY);
 if (fresh) { G.chron('쓰레기 더미에서 녹슨 망치 한 자루를 주웠다. 리네의 이야기가 시작된다.'); U.intro(); }
 else { const r = G.offline(); if (r) U.offlineCard(r); }
 setTimeout(() => document.body.classList.add('ready'), 50);
+Q.preloadPortraits();
 Q.initStory({
   toast: m => U.toast(m),
   onChange: () => { if (UI.panel === 'quest') U.renderPanel(); },
