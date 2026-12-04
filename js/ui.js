@@ -1,3 +1,4 @@
+import { roulWheelHtml } from './roulette.js';
 import * as G from './game.js';
 import { S, fmt, fmtR, feel, BP, MT, GM, GRADES, METALS, GEMS, BLUEPRINTS, STAGES, KINDS, UPGRADES, BIZUP, AWAKEN, REGULARS, TRAITS, LEGEND } from './game.js';
 import { itemIcon, toScreen, W } from './world.js';
@@ -184,7 +185,9 @@ function pCraft() {
   if (G.isMastered(sel)) h += `<div class="mastery done"><div><b>⚡ 숙련 완료</b> <small>손이 기억하는 조합 · 미니게임 없이 품질 ${Math.round(G.quickQ(sel) * 100)}%로 제작</small></div>
     <div class="btns"><button class="btn sm quick" data-act="quick" data-n="1" ${G.canCraft(sel) ? '' : 'disabled'}>⚡ 숙련 제작</button><button class="btn sm quick" data-act="quick" data-n="5" ${G.canCraft(sel) ? '' : 'disabled'}>⚡ ×5 연속</button></div></div>`;
   else h += `<div class="mastery"><b>숙련</b> <span class="pips">${[0, 1, 2].map(i => `<i class="${i < ms.n ? 'on' : ''}"></i>`).join('')}</span> <small>'좋아!' 이상으로 ${G.MASTER_N}번 벼리면 미니게임 없이 바로 만들 수 있어요</small></div>`;
-  h += `<button class="btn primary wide" data-act="forge" ${G.canCraft(sel) ? '' : 'disabled'}>🔥 직접 단조하기</button>`;
+  if (S.stage >= 1) h += `<button class="spToggle ${S.special ? 'on' : ''}" data-act="special"><span class="sw2"><i></i></span><div><b>✨ 특별 공정 · 접쇠 단련</b><small>망치질 사이에 쇠를 접어 겹을 쌓는 퍼즐 · 많이 접을수록 품질 최대 +60%${S.fold.best ? ` · 최고 ${S.fold.best}겹` : ''}</small></div></button>`;
+  if (S.goldHam > 0) h += `<p class="hint gh">🔨✨ 황금 망치 ${S.goldHam}개 — 다음 직접 단조 때 등급이 한 단계 올라요</p>`;
+  h += `<button class="btn primary wide" data-act="forge" ${G.canCraft(sel) ? '' : 'disabled'}>🔥 직접 단조하기${S.special && S.stage >= 1 ? ' ✨' : ''}</button>`;
   if (S.up.appr > 0) {
     const w = S.work;
     h += `<div class="appr"><div class="sec">도제 공방 <small>도제 ${S.up.appr}명 · ${G.workInterval().toFixed(1)}초마다 1점</small></div>
@@ -222,6 +225,7 @@ function pHuntList() {
   let h = `<div class="meCard"><div class="mePic">👩‍🦰</div><div class="grow"><b>리네</b> <small>Lv.${S.lv}</small><div class="stat3"><span>❤️ ${st.hp}</span><span>⚔️ ${Math.round(st.atk)}</span><span>🛡️ ${st.def}</span></div></div><button class="btn xs" data-act="equipBest">최고 장비 자동</button></div>`;
   h += `<div class="sec">무기 <small>내가 만든 무기의 공격력이 그대로 전투력</small></div>${gear(ws, 'w', st.w)}`;
   h += `<div class="sec">방어구 <small>방패·투구·갑옷 — 체력과 방어가 오릅니다</small></div>${gear(as, 'a', st.a)}`;
+  h += `<p class="hint">🏃 토벌 행군 — 의용병을 이끌고 길을 달려요. 좌우로 끌어 좋은 관문을 고르고, 적 무리는 붙거나 피하고, 끝에서 두목을 망치 세례로 쓰러뜨리세요. 내 무기가 셀수록 병사 한 명이 강해집니다.</p>`;
   h += `<div class="sec">사냥터 ${cd > 0 ? `<small class="down">⏳ 쉬는 중 ${Math.ceil(cd / 1000)}초</small>` : ''}</div>`;
   for (const hh of G.HUNTS) {
     const open = G.huntOpen(hh), boss = hh.foes[hh.foes.length - 1], rec = Math.round(boss.hp / 6), R = S.hunts[hh.id];
@@ -246,9 +250,10 @@ function pInv() {
 }
 function trend(v) { return v > 1.15 ? `<b class="up">▲${Math.round((v - 1) * 100)}%</b>` : v < 0.87 ? `<b class="down">▼${Math.round((1 - v) * 100)}%</b>` : `<span class="dim">보합</span>`; }
 function pMarket() {
-  const tabs = `<div class="tabs mkt">${[['whole', '🏭 도매상'], ['shop', '🧺 잡화점' + (S.shop?.ped ? ' 🎒' : '')], ['lot', '🔨 재료 경매' + (S.lot ? ' •' : '')]].map(([k, n]) => `<button class="tab ${UI.mktTab === k ? 'on' : ''}" data-act="mktTab" data-id="${k}">${n}</button>`).join('')}</div>`;
+  const tabs = `<div class="tabs mkt">${[['whole', '🏭 도매상'], ['shop', '🧺 잡화점' + (S.shop?.ped ? ' 🎒' : '')], ['lot', '🔨 재료 경매' + (S.lot ? ' •' : '')], ['roul', '🎡 룰렛' + (G.roulFree() || S.tix > 0 ? ' •' : '')]].map(([k, n]) => `<button class="tab ${UI.mktTab === k ? 'on' : ''}" data-act="mktTab" data-id="${k}">${n}</button>`).join('')}</div>`;
   if (UI.mktTab === 'shop') return tabs + pShop();
   if (UI.mktTab === 'lot') return tabs + pLot();
+  if (UI.mktTab === 'roul') return tabs + pRoul();
   return tabs + pWhole();
 }
 function pWhole() {
@@ -285,6 +290,18 @@ function pWhole() {
 const sw = k => G.MT[k] ? `<i class="sw" style="background:linear-gradient(135deg,${G.MT[k].c[0]},${G.MT[k].c[1]} 55%,${G.MT[k].c[2]})"></i>` : G.GM[k] ? `<i class="sw gemsw" style="--a:${G.GM[k].c[0]};--b:${G.GM[k].c[1]};--c:${G.GM[k].c[2]}"></i>` : `<span class="hIco sm">${G.lootIcon(k)}</span>`;
 const have = k => G.MT[k] ? S.mats[k] : G.GM[k] ? S.gems[k] : S.loot[k] || 0;
 const leftTxt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`; };
+function pRoul() {
+  const c = G.ROUL_COST(), pity = S.roul.pity || 0;
+  let h = roulWheelHtml();
+  h += `<div class="roulInfo"><span>🎟️ 티켓 <b>${S.tix || 0}</b></span><span>🔨✨ 황금 망치 <b>${S.goldHam || 0}</b></span></div>`;
+  h += `<div class="pity"><small>대박 게이지 ${pity}/10 — 10번 안에 황금 망치나 대박이 꼭!</small><div class="bar"><i style="width:${pity * 10}%"></i></div></div>`;
+  h += `<div class="btns roulBtns">
+    <button class="btn primary" data-act="spin" data-id="free" ${G.roulFree() ? '' : 'disabled'}>${G.roulFree() ? '🎁 오늘의 무료' : '무료는 내일'}</button>
+    <button class="btn" data-act="spin" data-id="tix" ${(S.tix || 0) > 0 ? '' : 'disabled'}>🎟️ 티켓</button>
+    <button class="btn" data-act="spin" data-id="gold" ${S.gold >= c ? '' : 'disabled'}>💰 ${fmt(c)}</button></div>`;
+  h += `<p class="hint">티켓은 판매 8건마다, 두목을 쓰러뜨릴 때, 광산 최고 깊이를 갱신할 때 생겨요. 황금 망치는 다음 직접 단조의 등급을 한 단계 올려 줍니다.</p>`;
+  return h;
+}
 function pShop() {
   const sh = S.shop; if (!sh) return '<p class="hint">가게 문을 여는 중…</p>';
   let h = `<div class="sec">오늘의 특가 <small>${sh.day}일째 · 물건 교체까지 <span class="shopLeft">${leftTxt(sh.until - Date.now())}</span></small></div>`;

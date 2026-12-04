@@ -5,7 +5,9 @@ import { W, initWorld, updateWorld, render, camTo, setStageLook, shake, walkTo, 
 import { FX } from './fx.js';
 import { SFX, unlockAudio, setBgm, setSfx, AUDIO } from './audio.js';
 import * as U from './ui.js';
-import { huntBattle } from './hunt.js';
+import { marchGame } from './march.js';
+import { foldGame } from './fold.js';
+import { spinWheel, isSpinning } from './roulette.js';
 import { mineGame } from './mine.js';
 import { UI } from './ui.js';
 
@@ -133,6 +135,14 @@ async function forge() {
     await wait(0.12);
     hot.scale.setScalar(baseScale * (1 + (k + 1) * 0.17));
   }
+  // 2.5 특별 공정: 접쇠 단련
+  let sp = 0;
+  if (S.special && S.stage >= 1) {
+    camTo('anvil'); await wait(0.2);
+    const r = await foldGame(`${G.MT[job.sel.metal].name} ${bp.name}`);
+    sp = r.bonus;
+    FX.sparks(v3(-1.5, 0.95, -0.72), 30 + Math.round(sp * 80), 1.3); SFX.clank(1.2); shake(0.06);
+  }
   // 3. 담금질
   W.scene.remove(hot);
   const held = workpiece(job.sel, 'hot'); held.scale.multiplyScalar(0.7); smith.P.arms[1].hand.add(held); held.position.set(0, -0.1, 0.1); held.rotation.x = Math.PI / 2; smith.anim.carry = true;
@@ -145,7 +155,7 @@ async function forge() {
   await wait(0.9);
   // 4. 공개
   const q = 0.25 * heat + 0.5 * (hits.reduce((a, b) => a + b, 0) / 3) + 0.25 * quench;
-  const items = G.finishForge(job, q);
+  const items = G.finishForge(job, q, false, sp);
   await walkTo(smith, SPOT.anvil.p, SPOT.anvil.r);
   camTo('reveal');
   for (let i = 0; i < items.length; i++) {
@@ -171,7 +181,7 @@ async function hunt(id) {
   const smith = W.smith;
   camTo('shop'); SFX.whoosh();
   await walkTo(smith, v3(6.5, 0, 2.6), Math.PI / 2);
-  const res = await huntBattle(h);
+  const res = await marchGame(h);
   G.applyHunt(h, res);
   smith.root.position.set(6.5, 0, 2.6);
   camTo('home'); await walkTo(smith, SPOT.home.p, SPOT.home.r);
@@ -291,6 +301,8 @@ document.addEventListener('click', e => {
     case 'quick': quickForge(n || 1); break;
     case 'huntGo': hunt(id); break;
     case 'mineGo': mine(id); break;
+    case 'special': S.special = !S.special; SFX.click(); U.renderPanel(); break;
+    case 'spin': if (!isSpinning() && G.canSpin(id)) { U.renderPanel(); spinWheel(id, r => { U.toast(`🎡 ${r.slot.icon} <b>${r.slot.name}</b>${r.slot.big ? ' — 대박!' : ''}`); if (r.slot.big) U.floatText(innerWidth / 2, innerHeight / 2, r.slot.name + '!', 'perfect'); G.save(); U.renderPanel(); }); } break;
     case 'advTab': UI.advTab = id; U.renderPanel(); break;
     case 'mktTab': UI.mktTab = id; U.renderPanel(); break;
     case 'buyDeal': if (G.buyDeal(+id, n)) { SFX.coin(3); U.renderPanel(); } break;
@@ -383,7 +395,7 @@ function frame(t) {
   // 게임 상태 ↔ 손님 모델 동기화
   for (const c of S.customers) if (!W.customers.has(c.id)) spawnCustomerModel(c);
   U.hud(dt);
-  render();
+  if (!W.mg) render();
   saveAcc += dt; if (saveAcc > 5) { saveAcc = 0; G.save(); }
   W.fps = W.fps ? W.fps * 0.95 + (1 / Math.max(dt, 1e-4)) * 0.05 : 60;
   requestAnimationFrame(frame);

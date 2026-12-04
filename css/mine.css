@@ -74,3 +74,65 @@
 @keyframes lotFlash{0%{box-shadow:0 0 0 6px #ff9a3c,0 4px 0 #e0c49a}100%{box-shadow:0 0 0 2px #ffb648,0 4px 0 #e0c49a}}
 .lotCard .bar{width:100%}
 .mineMg.done .rocks,.mineMg.done .hpop{opacity:.2;transition:opacity .3s;pointer-events:none}
+
+/* ---------- 특별 공정: 접쇠 단련 ---------- */
+.spToggle{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:0;border-radius:16px;padding:10px 12px;margin:6px 0;background:#fff3e6;box-shadow:0 0 0 2px #f0dcc0;cursor:pointer;font:inherit;color:inherit;transition:all .2s}
+.spToggle.on{background:linear-gradient(135deg,#fff0c8,#ffe0f0);box-shadow:0 0 0 2px #ffb648,0 0 18px rgba(255,180,72,.45)}
+.spToggle b{font-family:'Jua';font-size:15px}
+.spToggle small{display:block;font-size:12px;opacity:.8}
+.sw2{flex:none;width:42px;height:24px;border-radius:12px;background:#d8c8b4;position:relative;transition:background .2s}
+.sw2 i{position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 2px 0 rgba(0,0,0,.2);transition:left .25s var(--spring)}
+.spToggle.on .sw2{background:#ff9a3c}.spToggle.on .sw2 i{left:21px}
+.hint.gh{color:#c07a00;font-weight:bold}
+.foldMg{position:fixed;inset:0;z-index:45;background:radial-gradient(ellipse at 50% 40%,#5a3020,#1e100a);display:flex;flex-direction:column;align-items:center;user-select:none;animation:huntIn .4s ease}
+.foldMg.end{animation:fadeOut .4s ease forwards}
+.foldMg.low .mv{color:#ff4a4a;animation:pop .4s var(--spring) infinite alternate}
+.foldMg.shake .fBoard{animation:rockHit .16s ease}
+.fHead{margin-top:18px;background:rgba(255,247,234,.96);border-radius:18px;padding:10px 18px;box-shadow:var(--shadow);text-align:center;width:min(440px,92vw)}
+.fHead b{font-family:'Jua';font-size:20px;display:block}
+.fHead>small{opacity:.7}
+.fStat{display:flex;justify-content:center;gap:14px;font-family:'Jua';font-size:14px;margin-top:4px}
+.fStat em{font-style:normal;color:#e06a2a;font-size:19px}
+.fGoal{display:flex;justify-content:center;gap:4px;margin-top:6px}
+.fGoal i{font-style:normal;font-size:11px;font-family:'Jua';padding:1px 6px;border-radius:8px;background:#eee2d0;color:#a89a88}
+.fGoal i.on{background:#ffb648;color:#fff}
+.fGoal i.nx{box-shadow:0 0 0 2px #ff8a3c;color:#e06a2a;animation:weakPulse .6s ease-in-out infinite alternate}
+.fBoard{--s:min(86px,20vw);--g:10px;position:relative;margin-top:22px;padding:var(--g);width:calc(var(--s)*4 + var(--g)*5);height:calc(var(--s)*4 + var(--g)*5);background:#3a2418;border-radius:18px;box-shadow:inset 0 4px 12px rgba(0,0,0,.5),0 0 0 4px #6a4028}
+.fBg{position:absolute;inset:var(--g);display:grid;grid-template-columns:repeat(4,var(--s));gap:var(--g)}
+.fBg i{background:rgba(255,255,255,.06);border-radius:12px}
+.fTiles{position:absolute;inset:var(--g)}
+.ft{position:absolute;width:var(--s);height:var(--s);left:0;top:0;transform:translate(calc(var(--x)*(var(--s) + var(--g))),calc(var(--y)*(var(--s) + var(--g))));transition:transform .11s ease-out;
+  border-radius:12px;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 70%,#fff),var(--c) 60%,color-mix(in srgb,var(--c) 75%,#000));box-shadow:0 4px 0 color-mix(in srgb,var(--c) 55%,#000),inset 0 0 0 2px rgba(255,255,255,.35);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;color:#4a2a14}
+.ft b{font-family:'Jua';font-size:calc(var(--s)*.38);line-height:1}
+.ft small{font-size:11px;opacity:.75}
+.ft.v64,.ft.v32,.ft.v128,.ft.v256,.ft.v512,.ft.v1024,.ft.v2048{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.ft.v1024 b,.ft.v2048 b,.ft.v512 b{font-size:calc(var(--s)*.3)}
+.ft.hot{box-shadow:0 4px 0 color-mix(in srgb,var(--c) 55%,#000),0 0 22px var(--c),inset 0 0 0 2px rgba(255,255,255,.5)}
+.ft.new{animation:ftNew .18s ease-out}
+.ft.merged{animation:ftMerge .22s var(--spring)}
+.ft.gone{opacity:0;transition:transform .11s,opacity .12s}
+@keyframes ftNew{from{scale:0}to{scale:1}}
+@keyframes ftMerge{0%{scale:1}45%{scale:1.22}100%{scale:1}}
+.fBtns{margin-top:18px}
+.foldMg .hpop{position:absolute;transform:translateX(-50%)}
+
+/* ---------- 모루 룰렛 ---------- */
+.wheelWrap{position:relative;width:min(300px,78vw);aspect-ratio:1;margin:8px auto 10px}
+.wheel{position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 6px #8a5232,0 0 0 10px #ffd166,0 8px 0 10px #c08a4a;will-change:transform}
+.wSlot{position:absolute;left:50%;top:0;width:0;height:50%;transform-origin:50% 100%;display:flex;flex-direction:column;align-items:center}
+.wSlot span{margin-top:10px;font-size:24px;transform:translateX(0)}
+.wSlot small{font-family:'Jua';font-size:11px;white-space:nowrap;color:#4a3020;writing-mode:vertical-rl;margin-top:2px;max-height:72px;overflow:hidden}
+.wSlot.big small{color:#b0301a}
+.wPin{position:absolute;left:50%;top:-14px;transform:translateX(-50%);width:0;height:0;border-left:14px solid transparent;border-right:14px solid transparent;border-top:26px solid #e8453a;z-index:2;filter:drop-shadow(0 3px 0 rgba(0,0,0,.3))}
+.wHub{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3c8,#ffb648);box-shadow:0 0 0 4px #8a5232,0 4px 0 4px #5a3418;display:flex;align-items:center;justify-content:center;font-size:24px;z-index:2}
+.roulInfo{display:flex;justify-content:center;gap:16px;font-family:'Jua'}
+.pity{margin:6px 0}
+.pity .bar i{background:linear-gradient(90deg,#ff9acb,#ffb020)}
+.roulBtns{justify-content:center;flex-wrap:wrap}
+.wSlot span{margin-top:14px;font-size:28px}
+.wLegend{display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;font-size:12px;margin:4px 0 8px}
+.wLegend span{display:flex;align-items:center;gap:4px;background:#fff;border-radius:10px;padding:3px 8px}
+.wLegend i{width:10px;height:10px;border-radius:3px;background:var(--c);flex:none}
+.wLegend em{margin-left:auto;font-style:normal;color:#a89a88}
+.wLegend .big{box-shadow:0 0 0 2px #ffb020;font-weight:bold}

@@ -77,3 +77,32 @@
 .hpop.gain{font-size:18px;color:#ffe8a0}
 @keyframes hpop{0%{transform:translate(-50%,-50%) scale(.4);opacity:0}20%{transform:translate(-50%,-70%) scale(1.15);opacity:1}100%{transform:translate(-50%,-150%) scale(1);opacity:0}}
 .huntMg.slash::after{content:'';position:absolute;left:30%;top:42%;width:40%;height:8px;background:linear-gradient(90deg,transparent,#fff,transparent);border-radius:4px;box-shadow:0 0 20px #fff;transform:rotate(-30deg);animation:slash .3s ease-out forwards;pointer-events:none}
+
+/* ---------- 토벌 행군 (러너) ---------- */
+.marchMg{position:fixed;inset:0;z-index:45;background:#000;user-select:none;touch-action:none;animation:huntIn .5s ease;overflow:hidden}
+.marchMg canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.marchMg.end{animation:fadeOut .4s ease forwards}
+.marchMg .mTop{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(255,247,234,.95);border-radius:18px;padding:8px 16px;box-shadow:var(--shadow);display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:center;width:min(460px,92vw);z-index:2}
+.marchMg .mTop b{font-family:'Jua';font-size:19px}
+.marchMg .pw{font-family:'Jua';font-size:14px}
+.marchMg .pw em{font-style:normal;color:#e06a2a}
+.marchMg .prog{position:relative;flex-basis:100%;height:10px;background:rgba(0,0,0,.15);border-radius:6px}
+.marchMg .prog i{display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#5fb0ff,#ffc93c)}
+.marchMg .prog span{position:absolute;right:-6px;top:-9px;font-size:20px}
+.mCount{position:absolute;left:0;top:0;z-index:2;pointer-events:none}
+.mCount span{display:block;transform:translate(-50%,-100%);background:#3a8ae0;color:#fff;font-family:'Jua';font-size:24px;min-width:44px;text-align:center;padding:2px 12px;border-radius:14px;box-shadow:0 3px 0 #1e5aa0,0 0 0 3px #fff}
+.mCount.neg span{background:#e04a4a;box-shadow:0 3px 0 #a02a2a,0 0 0 3px #fff}
+.mCount.bump span{animation:cntBump .3s var(--spring)}
+@keyframes cntBump{0%{scale:1.45}100%{scale:1}}
+.marchMg .mLoot{position:absolute;right:16px;bottom:56px;display:flex;flex-direction:column;gap:5px;align-items:flex-end;z-index:2}
+.marchMg .mLoot span{background:rgba(255,247,234,.95);border-radius:12px;padding:4px 10px;font-family:'Jua';font-size:13px;box-shadow:0 3px 0 rgba(0,0,0,.2)}
+.mBoss{position:absolute;left:50%;top:96px;transform:translateX(-50%) scale(.6);opacity:0;transition:all .35s var(--spring);text-align:center;z-index:2;pointer-events:none;width:min(360px,86vw)}
+.mBoss.on{opacity:1;transform:translateX(-50%)}
+.mBoss b{font-family:'Jua';font-size:22px;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.5)}
+.mBoss .bb{height:16px;background:rgba(0,0,0,.4);border-radius:9px;overflow:hidden;box-shadow:0 0 0 2px #fff;margin:4px 0}
+.mBoss .bb i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ff5a5a,#ffb648)}
+.mBoss small{color:#fff;font-family:'Jua';text-shadow:0 1px 2px #000;animation:weakPulse .5s ease-in-out infinite alternate;display:inline-block}
+.marchMg .hHint{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:2;white-space:nowrap}
+.marchMg .hpop{position:absolute;z-index:3}
+.marchMg .hChoice{z-index:4}
+.marchMg.done canvas{filter:brightness(.6) blur(2px);transition:filter .4s}

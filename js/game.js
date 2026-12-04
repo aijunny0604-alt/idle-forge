@@ -33,7 +33,7 @@ export function fresh() {
     auction: null, branches: [], scav: null,
     chron: [], firsts: {}, uid: 1, ended: false, tut: 0,
     reviews: [], pendingRev: [], revStat: { n: 0, sum: 0 }, quests: { done: {} }, nextQuestAt: 0,
-    mastery: {}, regs: {}, ledger: [], loot: {}, equip: { w: null, a: null }, huntCD: 0, hunts: {}, mines: {}, shop: null, lot: null, lotNext: 0,
+    mastery: {}, regs: {}, ledger: [], loot: {}, equip: { w: null, a: null }, huntCD: 0, hunts: {}, mines: {}, tix: 1, goldHam: 0, special: false, roul: { free: 0, n: 0, pity: 0 }, fold: { best: 0, runs: 0 }, shop: null, lot: null, lotNext: 0,
     stats: { crafted: 0, sold: 0, earned: 0, best: null, firstSale: null, perfect: 0, start: now() },
     last: now(),
   };
@@ -43,7 +43,7 @@ export function load() {
   const f = fresh();
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (d && d.v === 2) S = { ...f, ...d, mats: { ...f.mats, ...d.mats }, gems: { ...f.gems, ...d.gems }, up: { ...f.up, ...d.up }, stats: { ...f.stats, ...d.stats }, quests: { ...f.quests, ...d.quests }, mastery: { ...d.mastery }, regs: { ...d.regs }, ledger: d.ledger || [], loot: { ...d.loot }, equip: { ...f.equip, ...d.equip }, hunts: { ...d.hunts }, mines: { ...d.mines }, revStat: { ...f.revStat, ...d.revStat }, demand: { ...f.demand, ...d.demand }, matMod: { ...f.matMod, ...d.matMod } };
+    if (d && d.v === 2) S = { ...f, ...d, mats: { ...f.mats, ...d.mats }, gems: { ...f.gems, ...d.gems }, up: { ...f.up, ...d.up }, stats: { ...f.stats, ...d.stats }, quests: { ...f.quests, ...d.quests }, mastery: { ...d.mastery }, regs: { ...d.regs }, ledger: d.ledger || [], loot: { ...d.loot }, equip: { ...f.equip, ...d.equip }, hunts: { ...d.hunts }, mines: { ...d.mines }, roul: { ...f.roul, ...d.roul }, fold: { ...f.fold, ...d.fold }, revStat: { ...f.revStat, ...d.revStat }, demand: { ...f.demand, ...d.demand }, matMod: { ...f.matMod, ...d.matMod } };
     else S = f;
   } catch (e) { S = f; }
   S.customers = []; S.nextCustAt = now() + 4000; // 손님은 접속 때 새로 옴
@@ -186,7 +186,7 @@ export const mastery = sel => S.mastery[mKey(sel)] || { n: 0, best: 0 };
 export const isMastered = sel => mastery(sel).n >= MASTER_N;
 export const quickQ = sel => +(mastery(sel).best * 0.9).toFixed(2);
 export const canQuick = sel => isMastered(sel) && canCraft(sel);
-export function finishForge(job, q, quick = false) {
+export function finishForge(job, q, quick = false, sp = 0) {
   if (!quick && q >= 0.6) {
     const k = mKey(job.sel), m = S.mastery[k] ||= { n: 0, best: 0 };
     m.n++; m.best = Math.max(m.best, q);
@@ -195,8 +195,9 @@ export function finishForge(job, q, quick = false) {
   let n = S.lv >= 25 && Math.random() < 0.1 ? 2 : 1;
   const items = [];
   for (let i = 0; i < n; i++) {
-    const g = rollGrade(q, job.sel.gem, true);
-    const it = makeItem(job.sel, g, q);
+    let g = rollGrade(Math.min(1.4, q + sp), job.sel.gem, true);
+    if (!quick && i === 0 && S.goldHam > 0 && g < 5) { S.goldHam--; g++; emitEv('toast', '🔨✨ 황금 망치! 등급이 한 단계 올랐습니다'); }
+    const it = makeItem(job.sel, g, Math.min(1.25, q + sp));
     it.isNew = recordItem(it, true);
     gainXp(Math.ceil(Math.sqrt(it.base)) * (1 + q) * (quick ? 0.6 : 1));
     it.quick = quick;
@@ -211,6 +212,7 @@ export function finishForge(job, q, quick = false) {
 export function removeItem(id) { S.inv = S.inv.filter(x => x.id !== id); S.show = S.show.filter(x => x.id !== id); }
 function gotMoney(price, it, how) {
   S.gold += price; S.stats.earned += price; S.stats.sold++;
+  if (S.stats.sold % 8 === 0) { S.tix = (S.tix || 0) + 1; emitEv('toast', '🎟️ 판매 8건마다 — 룰렛 티켓 +1'); }
   if (!S.stats.firstSale) { S.stats.firstSale = { name: it.name, price, g: it.g }; chron(`첫 판매. ${josa(it.name, '을', '를')} ${fmt(price)}골드에 팔았다. 오늘은 빵을 먹는다.`); }
   if (!S.stats.best || price > S.stats.best.price) {
     const old = S.stats.best; S.stats.best = { name: it.name, price, g: it.g };
@@ -600,6 +602,7 @@ export function applyHunt(h, res) {
   H.runs++; H.kills += res.kills; if (res.boss) H.boss++;
   gainXp(res.kills * (2 + h.stage * 3));
   S.huntCD = now() + (res.won ? 45000 : 90000) / SPEED;
+  if (res.boss) S.tix = (S.tix || 0) + 1;
   if (res.boss && H.boss === 1) { chron(`${h.name}의 ${res.bossName}을(를) 쓰러뜨렸다${w ? ` — 손에 든 건 직접 벼린 ${w.name}` : ''}.`); emitEv('banner', `🏹 ${h.name} 정복! ${res.bossName} 격파`); }
   if (!S.firsts.hunt) { S.firsts.hunt = 1; chron(`처음으로 사냥에 나섰다. ${h.name}에서 ${res.kills}마리를 잡았다.`); }
 }
@@ -643,6 +646,7 @@ export function applyMine(v, res) {
   gainXp(res.rocks * (1 + v.stage));
   if (!S.firsts.mine) { S.firsts.mine = 1; chron(`처음으로 곡괭이를 들었다. ${v.name}에서 바위 ${res.rocks}개를 깼다.`); }
   else if (newBest && res.depth >= 10 && res.depth % 5 === 0) chron(`${v.name} 깊이 ${res.depth}까지 파 내려갔다.`);
+  if (newBest) S.tix = (S.tix || 0) + 1;
   return newBest;
 }
 
@@ -848,3 +852,48 @@ export function teaser() {
 export { VEINS, HUNTS, LOOT, REGULARS, TRAITS, LEGEND, QUESTS, GRADES, METALS, GEMS, BLUEPRINTS, STAGES, KINDS, BP, MT, GM, UPGRADES, BIZUP, AWAKEN, ROLES };
 /* 테스트용 */
 export const _debugSpawnReg = id => spawnRegular(REG[id]);
+
+/* ---------- 특별 공정: 접쇠 단련 (머지 퍼즐) ---------- */
+/** 최고 겹 수 → 품질 보너스 */
+export const foldBonus = best => best >= 1024 ? 0.6 : best >= 512 ? 0.45 : best >= 256 ? 0.34 : best >= 128 ? 0.25 : best >= 64 ? 0.17 : best >= 32 ? 0.1 : best >= 16 ? 0.05 : 0;
+export function recordFold(best) {
+  const F = S.fold; F.runs++; const rec = best > F.best; if (rec) F.best = best;
+  if (best >= 128 && !S.firsts.fold128) { S.firsts.fold128 = 1; chron(`쇠를 ${best}겹까지 접었다. 결이 물결처럼 살아났다.`); }
+  return rec;
+}
+
+/* ---------- 모루 룰렛 (가챠) ---------- */
+export const ROUL_COST = () => [20, 250, 2500, 25000, 250000][S.stage] || 250000;
+export const roulFree = () => (S.shop?.day || 1) !== S.roul.free;
+const curMetal = () => [...METALS].reverse().find(m => metalOpen(m.id)) || METALS[0];
+const curGem = () => [...GEMS].reverse().find(g => g.id !== 'none' && gemOpen(g.id));
+/** 칸 구성 (무게 = 확률). 10번째 안에 대박이 꼭 나온다(천장) */
+export function roulSlots() {
+  const c = ROUL_COST(), m = curMetal(), g = curGem();
+  return [
+    { id: 'g1', name: `${fmt(Math.round(c * 0.6))} 골드`, icon: '💰', w: 26, col: '#ffe08a', give: { gold: Math.round(c * 0.6) } },
+    { id: 'mat', name: `${m.name} ×${Math.max(3, Math.round(c * 1.5 / m.price))}`, icon: '⛏️', w: 22, col: '#cfe0f0', give: { [m.id]: Math.max(3, Math.round(c * 1.5 / m.price)) } },
+    { id: 'scrap', name: '고철 ×3', icon: '🥫', w: 16, col: '#d8c8b0', give: { scrap: 3 } },
+    { id: 'tix', name: '티켓 ×2', icon: '🎟️', w: 10, col: '#ffc8e0', tix: 2 },
+    { id: 'g2', name: `${fmt(c * 3)} 골드`, icon: '💰', w: 11, col: '#ffcf5a', give: { gold: c * 3 } },
+    g ? { id: 'gem', name: `${g.name} ×1`, icon: '💎', w: 8, col: '#c8b8ff', give: { [g.id]: 1 } } : { id: 'gem', name: `강철 ×2`, icon: '⛏️', w: 8, col: '#c8b8ff', give: { steel: 2 } },
+    { id: 'ham', name: '황금 망치', icon: '🔨', w: 5, col: '#ffb020', ham: 1, big: true },
+    { id: 'jack', name: `대박 ${fmt(c * 20)}`, icon: '👑', w: 2, col: '#ff6b8a', give: { gold: c * 20 }, big: true },
+  ];
+}
+export function canSpin(how) { return how === 'free' ? roulFree() : how === 'tix' ? (S.tix || 0) > 0 : S.gold >= ROUL_COST(); }
+export function spin(how) {
+  if (!canSpin(how)) return null;
+  if (how === 'free') S.roul.free = S.shop?.day || 1; else if (how === 'tix') S.tix--; else S.gold -= ROUL_COST();
+  const slots = roulSlots(); let i;
+  S.roul.n++; S.roul.pity++;
+  if (S.roul.pity >= 10) i = Math.random() < 0.25 ? 7 : 6;
+  else { let r = Math.random() * slots.reduce((a, x) => a + x.w, 0); for (i = 0; i < slots.length - 1; i++) { if (r < slots[i].w) break; r -= slots[i].w; } }
+  const sl = slots[i];
+  if (sl.big) S.roul.pity = 0;
+  if (sl.give) addGot(sl.give);
+  if (sl.tix) S.tix += sl.tix;
+  if (sl.ham) S.goldHam = (S.goldHam || 0) + sl.ham;
+  if (sl.id === 'jack') chron(`모루 룰렛 대박! ${sl.name} 골드가 쏟아졌다.`);
+  return { i, slot: sl, n: slots.length };
+}
