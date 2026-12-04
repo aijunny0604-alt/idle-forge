@@ -125,8 +125,9 @@ async function forge() {
   const hot = workpiece(job.sel, 'hot'); hot.position.set(-1.45, 0.9, -0.72); hot.rotation.set(-Math.PI / 2, 0, Math.PI / 2); hot.scale.multiplyScalar(0.55); W.scene.add(hot);
   const baseScale = hot.scale.x;
   const hits = [];
+  await U.craftHowFirst(job.sel.bp);
   for (let k = 0; k < 3; k++) {
-    const sc = await U.ringGame(diff, v3(-1.5, 0.95, -0.72), k);
+    const sc = await U.strokeGame(job.sel.bp, diff, v3(-1.5, 0.95, -0.72), k);
     await swing(smith);
     hits.push(sc);
     const p = v3(-1.5, 0.95, -0.72);
@@ -273,7 +274,7 @@ async function doRepair(cid) {
   const hot = workpiece(e.it, 'hot'); hot.position.set(-1.45, 0.9, -0.72); hot.rotation.set(-Math.PI / 2, 0, Math.PI / 2); hot.scale.multiplyScalar(0.55); W.scene.add(hot);
   let best = 0;
   for (let k = 0; k < 2; k++) {
-    const sc = await U.ringGame(BP[e.it.bp].diff, at, k + 1);
+    const sc = await U.strokeGame(e.it.bp, BP[e.it.bp].diff, at, k + 1);
     await swing(smith); best = Math.max(best, sc);
     FX.sparks(at, sc >= 0.95 ? 40 : 20); SFX.clank(1); shake(sc >= 0.95 ? 0.1 : 0.04);
     const s = toScreen(v3(-1.5, 1.6, -0.7)); U.judgePop(s.x, s.y, sc);

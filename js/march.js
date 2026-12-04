@@ -24,7 +24,7 @@ function emojiTex(ch) {
 function labelTex(text, bg, fg = '#fff', w = 256, h = 128, size = 64) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
   if (bg) { g.fillStyle = bg; g.beginPath(); g.roundRect(6, 6, w - 12, h - 12, 26); g.fill(); g.lineWidth = 8; g.strokeStyle = 'rgba(255,255,255,.85)'; g.stroke(); }
-  g.font = `bold ${size}px Jua, "Gowun Dodum", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `bold ${size}px GmarketSans, Pretendard, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.lineWidth = 10; g.strokeStyle = 'rgba(0,0,0,.35)'; g.strokeText(text, w / 2, h / 2 + 4);
   g.fillStyle = fg; g.fillText(text, w / 2, h / 2 + 4);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;

@@ -2,8 +2,8 @@
 .meCard{display:flex;align-items:center;gap:10px;background:linear-gradient(135deg,#fff3e6,#fff);border-radius:16px;padding:10px 12px;box-shadow:0 0 0 2px #ffb648,0 3px 0 #f0dcc0;animation:pop .45s var(--spring) both}
 .meCard .mePic{font-size:38px}
 .meCard .grow{flex:1}
-.meCard b{font-family:'Jua';font-size:17px}
-.stat3{display:flex;gap:10px;font-family:'Jua';font-size:15px;margin-top:2px}
+.meCard b{font-family:var(--fd);font-weight:var(--fdw);font-size:18.5px}
+.stat3{display:flex;gap:10px;font-family:var(--fd);font-weight:var(--fdw);font-size:16.5px;margin-top:2px}
 .chip .big{font-size:30px;line-height:56px}
 .chip .ico{width:56px;height:56px}
 .row.hunt{background:linear-gradient(100deg,color-mix(in srgb,var(--b1) 18%,#fff),#fff 60%)}
@@ -19,13 +19,13 @@
 @keyframes huntIn{from{opacity:0;transform:scale(1.06)}to{opacity:1;transform:none}}
 @keyframes hurtShake{0%,100%{transform:none}25%{transform:translate(-10px,4px)}50%{transform:translate(8px,-6px)}75%{transform:translate(-4px,2px)}}
 .hTop{margin-top:20px;background:rgba(255,247,234,.95);border-radius:18px;padding:8px 18px;box-shadow:var(--shadow);display:flex;gap:14px;align-items:center;z-index:2}
-.hTop b{font-family:'Jua';font-size:20px}
+.hTop b{font-family:var(--fd);font-weight:var(--fdw);font-size:20px}
 .waves{display:flex;gap:6px}
-.waves i{font-style:normal;opacity:.3;transition:all .3s var(--spring);font-size:14px}
+.waves i{font-style:normal;opacity:.3;transition:all .3s var(--spring);font-size:15.5px}
 .waves i.on{opacity:1;transform:scale(1.5)}
 .hFoe{position:relative;margin-top:4vh;width:min(520px,92vw);height:52vh;display:flex;flex-direction:column;align-items:center}
-.fName{font-family:'Jua';font-size:22px;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.4)}
-.fName small{color:#ffe8c8;font-family:'Gowun Dodum';font-size:12px}
+.fName{font-family:var(--fd);font-weight:var(--fdw);font-size:22px;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.4)}
+.fName small{color:#ffe8c8;font-family:var(--fb);font-weight:500;font-size:14px}
 .fBar{width:300px;height:14px;background:rgba(0,0,0,.35);border-radius:8px;overflow:hidden;margin:6px 0 4px;box-shadow:0 0 0 2px rgba(255,255,255,.6)}
 .fBar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ff6b6b,#ffb648);transition:width .25s}
 .fIco{width:min(230px,30vh);height:min(230px,30vh);filter:drop-shadow(0 12px 10px rgba(0,0,0,.4));transition:transform .2s}
@@ -48,33 +48,33 @@
 .wind.on{opacity:1}
 .wind .wz{position:absolute;left:80%;width:22%;top:0;bottom:0;background:rgba(95,207,154,.85)}
 .wind i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,rgba(255,120,80,.5),#ff4a4a)}
-.wind span{position:absolute;inset:0;text-align:center;font-family:'Jua';color:#fff;line-height:26px;text-shadow:0 1px 2px #000;font-size:15px}
+.wind span{position:absolute;inset:0;text-align:center;font-family:var(--fd);font-weight:var(--fdw);color:#fff;line-height:26px;text-shadow:0 1px 2px #000;font-size:16.5px}
 .hMe{position:absolute;left:24px;bottom:24px;background:rgba(255,247,234,.96);border-radius:18px;padding:10px 14px;box-shadow:var(--shadow);display:flex;gap:10px;align-items:center;min-width:260px;z-index:2}
 .hMe img{width:56px;height:56px}
 .hMe .fist{font-size:36px}
-.hMe b{font-family:'Jua';font-size:17px}
+.hMe b{font-family:var(--fd);font-weight:var(--fdw);font-size:18.5px}
 .mBar{width:180px;height:12px;background:#f0dcc0;border-radius:7px;overflow:hidden;margin-top:4px}
 .mBar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#5fcf9a,#9be37a);transition:width .3s}
 .huntMg.low .mBar i{background:linear-gradient(90deg,#ff6b6b,#ff9a5c)}
-.hHint{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);color:#fff;font-size:13px;background:rgba(0,0,0,.3);padding:6px 14px;border-radius:14px;white-space:nowrap}
+.hHint{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);color:#fff;font-size:15px;background:rgba(0,0,0,.3);padding:6px 14px;border-radius:14px;white-space:nowrap}
 .hHint kbd{background:#fff;color:#333;border-radius:4px;padding:0 5px}
 .hLoot{position:absolute;right:24px;bottom:24px;display:flex;flex-direction:column;gap:5px;align-items:flex-end;z-index:2}
-.hLoot span{background:rgba(255,247,234,.95);border-radius:12px;padding:4px 10px;font-family:'Jua';font-size:13px;box-shadow:0 3px 0 rgba(0,0,0,.2);animation:pop .4s var(--spring) both}
+.hLoot span{background:rgba(255,247,234,.95);border-radius:12px;padding:4px 10px;font-family:var(--fd);font-weight:var(--fdw);font-size:15px;box-shadow:0 3px 0 rgba(0,0,0,.2);animation:pop .4s var(--spring) both}
 .hChoice{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.35);z-index:5;cursor:default}
 .hChoice.on{display:flex}
 .hCard{width:min(420px,90vw);background:var(--paper);border-radius:22px;padding:18px 20px;box-shadow:0 8px 0 #d9b48a,0 20px 40px rgba(0,0,0,.35);text-align:center;display:flex;flex-direction:column;gap:12px;animation:pop .45s var(--spring) both}
 .hChoice p,.hChoice h3{margin:0}
-.hChoice h3{font-family:'Jua';font-size:24px;font-weight:400}
+.hChoice h3{font-family:var(--fd);font-weight:var(--fdw);font-size:24px}
 .hChoice .btns{display:flex;gap:8px;justify-content:center}
 .lootList{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
-.lootList span{background:#fff;border-radius:10px;padding:4px 9px;box-shadow:0 2px 0 #ecd3b0;font-size:13px}
-.hpop{position:absolute;transform:translate(-50%,-50%);font-family:'Jua';font-size:30px;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.45);pointer-events:none;animation:hpop 1.1s ease-out forwards;white-space:nowrap;z-index:4}
+.lootList span{background:#fff;border-radius:10px;padding:4px 9px;box-shadow:0 2px 0 #ecd3b0;font-size:15px}
+.hpop{position:absolute;transform:translate(-50%,-50%);font-family:var(--fd);font-weight:var(--fdw);font-size:30px;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.45);pointer-events:none;animation:hpop 1.1s ease-out forwards;white-space:nowrap;z-index:4}
 .hpop.crit{font-size:42px;color:#ffd166}
 .hpop.weak{font-size:22px;color:#ddd}
 .hpop.miss{font-size:22px;color:#ccc}
 .hpop.block{color:#9be3c0}
 .hpop.hurt{color:#ff8a8a;font-size:34px}
-.hpop.gain{font-size:18px;color:#ffe8a0}
+.hpop.gain{font-size:19.5px;color:#ffe8a0}
 @keyframes hpop{0%{transform:translate(-50%,-50%) scale(.4);opacity:0}20%{transform:translate(-50%,-70%) scale(1.15);opacity:1}100%{transform:translate(-50%,-150%) scale(1);opacity:0}}
 .huntMg.slash::after{content:'';position:absolute;left:30%;top:42%;width:40%;height:8px;background:linear-gradient(90deg,transparent,#fff,transparent);border-radius:4px;box-shadow:0 0 20px #fff;transform:rotate(-30deg);animation:slash .3s ease-out forwards;pointer-events:none}
 
@@ -83,25 +83,25 @@
 .marchMg canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .marchMg.end{animation:fadeOut .4s ease forwards}
 .marchMg .mTop{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(255,247,234,.95);border-radius:18px;padding:8px 16px;box-shadow:var(--shadow);display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:center;width:min(460px,92vw);z-index:2}
-.marchMg .mTop b{font-family:'Jua';font-size:19px}
-.marchMg .pw{font-family:'Jua';font-size:14px}
+.marchMg .mTop b{font-family:var(--fd);font-weight:var(--fdw);font-size:19px}
+.marchMg .pw{font-family:var(--fd);font-weight:var(--fdw);font-size:15.5px}
 .marchMg .pw em{font-style:normal;color:#e06a2a}
 .marchMg .prog{position:relative;flex-basis:100%;height:10px;background:rgba(0,0,0,.15);border-radius:6px}
 .marchMg .prog i{display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#5fb0ff,#ffc93c)}
 .marchMg .prog span{position:absolute;right:-6px;top:-9px;font-size:20px}
 .mCount{position:absolute;left:0;top:0;z-index:2;pointer-events:none}
-.mCount span{display:block;transform:translate(-50%,-100%);background:#3a8ae0;color:#fff;font-family:'Jua';font-size:24px;min-width:44px;text-align:center;padding:2px 12px;border-radius:14px;box-shadow:0 3px 0 #1e5aa0,0 0 0 3px #fff}
+.mCount span{display:block;transform:translate(-50%,-100%);background:#3a8ae0;color:#fff;font-family:var(--fd);font-weight:var(--fdw);font-size:24px;min-width:44px;text-align:center;padding:2px 12px;border-radius:14px;box-shadow:0 3px 0 #1e5aa0,0 0 0 3px #fff}
 .mCount.neg span{background:#e04a4a;box-shadow:0 3px 0 #a02a2a,0 0 0 3px #fff}
 .mCount.bump span{animation:cntBump .3s var(--spring)}
 @keyframes cntBump{0%{scale:1.45}100%{scale:1}}
 .marchMg .mLoot{position:absolute;right:16px;bottom:56px;display:flex;flex-direction:column;gap:5px;align-items:flex-end;z-index:2}
-.marchMg .mLoot span{background:rgba(255,247,234,.95);border-radius:12px;padding:4px 10px;font-family:'Jua';font-size:13px;box-shadow:0 3px 0 rgba(0,0,0,.2)}
+.marchMg .mLoot span{background:rgba(255,247,234,.95);border-radius:12px;padding:4px 10px;font-family:var(--fd);font-weight:var(--fdw);font-size:15px;box-shadow:0 3px 0 rgba(0,0,0,.2)}
 .mBoss{position:absolute;left:50%;top:96px;transform:translateX(-50%) scale(.6);opacity:0;transition:all .35s var(--spring);text-align:center;z-index:2;pointer-events:none;width:min(360px,86vw)}
 .mBoss.on{opacity:1;transform:translateX(-50%)}
-.mBoss b{font-family:'Jua';font-size:22px;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.5)}
+.mBoss b{font-family:var(--fd);font-weight:var(--fdw);font-size:22px;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.5)}
 .mBoss .bb{height:16px;background:rgba(0,0,0,.4);border-radius:9px;overflow:hidden;box-shadow:0 0 0 2px #fff;margin:4px 0}
 .mBoss .bb i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ff5a5a,#ffb648)}
-.mBoss small{color:#fff;font-family:'Jua';text-shadow:0 1px 2px #000;animation:weakPulse .5s ease-in-out infinite alternate;display:inline-block}
+.mBoss small{color:#fff;font-family:var(--fd);font-weight:var(--fdw);text-shadow:0 1px 2px #000;animation:weakPulse .5s ease-in-out infinite alternate;display:inline-block}
 .marchMg .hHint{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:2;white-space:nowrap}
 .marchMg .hpop{position:absolute;z-index:3}
 .marchMg .hChoice{z-index:4}

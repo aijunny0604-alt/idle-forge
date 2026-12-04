@@ -103,6 +103,15 @@ function sayTick() {
   }
 }
 export function wantText(c) { return `${c.kind === 'any' ? '좋은 물건' : KINDS[c.kind]}${c.minMetal > 0 ? ` (${METALS[c.minMetal].name} 이상)` : ''}${c.minGrade > 0 ? ` (${GRADES[c.minGrade].name} 이상)` : ''}`; }
+/* ---------- 손님 요구 조건 칩 ---------- */
+export function reqChips(c) {
+  if (c.quest) return '<span class="rq kind quest"><em>❗</em>특별 의뢰</span>';
+  const k = `<span class="rq kind"><em>${KIND_ICON[c.kind]}</em>${c.kind === 'any' ? '아무거나' : KINDS[c.kind]}</span>`;
+  const m = c.minMetal > 0 ? `<span class="rq metal"><i class="msw" style="background:linear-gradient(135deg,${METALS[c.minMetal].c[0]},${METALS[c.minMetal].c[1]} 55%,${METALS[c.minMetal].c[2]})"></i>${METALS[c.minMetal].name}↑</span>` : '';
+  const g = c.minGrade > 0 ? `<span class="rq grade" style="--gc:${GRADES[c.minGrade].color}">${GRADES[c.minGrade].name}↑</span>` : '';
+  return k + m + g;
+}
+function reqHtml(c) { return c.quest ? '<div class="rqs"><span class="rq kind quest"><em>❗</em>특별 의뢰</span></div>' : `<div class="rqs">${reqChips(c)}</div>`; }
 /* ---------- 손님 말풍선 ---------- */
 function bubbles() {
   const box = $('#bubbles');
@@ -114,14 +123,16 @@ function bubbles() {
     if (!b) {
       b = document.createElement('div'); b.className = 'bubble'; b.dataset.cid = c.id; b.dataset.act = 'cust'; b.dataset.id = c.id;
       if (c.quest) b.classList.add('quest');
-      if (c.reg) { b.classList.add('reg'); b.insertAdjacentHTML('beforeend', `<i class="rb">${c.repair ? '🔧' : '♥' + G.regOf(c.reg).heart}</i>`); }
-      b.innerHTML = c.quest ? `<span class="want">❗</span><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16"/></svg>` : `<span class="want">${KIND_ICON[c.kind]}</span>${c.minGrade > 0 ? `<i class="dot" style="background:${GRADES[c.minGrade].color}"></i>` : ''}<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16"/></svg>`;
+      if (c.reg) b.classList.add('reg');
+      b.innerHTML = reqHtml(c) + '<div class="pb"><i></i></div><span class="okB">✓ 있음</span>' + (c.reg ? `<i class="rb">${c.repair ? '🔧' : '♥' + G.regOf(c.reg).heart}</i>` : '');
       box.appendChild(b);
     }
     const s = toScreen(p.root.position.clone().setY(p.s * 1.95 + 0.25));
     const arrived = p.anim.mode === 'idle';
-    b.style.transform = `translate(${s.x - 24}px,${s.y - 52}px) scale(${arrived ? 1 : 0.001})`;
-    b.querySelector('circle').style.strokeDashoffset = 100 - c.patience;
+    const pn = document.querySelector("#panel:not(.hidden)"), rx = pn ? pn.getBoundingClientRect().left : innerWidth;
+    const hw = (b.offsetWidth || 80) / 2 + 10, bx = Math.min(rx - hw, Math.max(hw, s.x));
+    b.style.transform = `translate(${bx}px,${Math.max((b.offsetHeight || 50) + 70, s.y - 50)}px) translate(-50%,-100%) scale(${arrived ? 1 : 0.001})`;
+    b.querySelector('.pb i').style.width = Math.max(0, c.patience) + '%';
     b.classList.toggle('hurry', c.patience < 30);
     b.classList.toggle('match', S.inv.some(it => G.custMatches(c, it)));
   }
@@ -178,6 +189,7 @@ function pCraft() {
   h += `<div class="recipe">
     <div class="rv">${icon({ ...sel, g: 0 }, 120)}</div>
     <div class="ri"><b>${MT[sel.metal].name} ${bp.name}</b> <small>${KINDS[bp.kind]}</small>
+      <div class="cstyle">제작법 <b>${craftStyle(sel.bp).icon} ${craftStyle(sel.bp).name}</b> <small>${craftStyle(sel.bp).how}</small></div>
       <div>재료 ${MT[sel.metal].name} ${bp.qty}개${sel.gem !== 'none' ? ` + ${GM[sel.gem].name}` : ''} → <b>${cost.gold ? `💰 ${fmt(cost.gold)} 구매` : '보유 재료로 제작'}</b></div>
       <div>예상가 <b>${fmt(lo)} ~ ${fmt(hi)}</b> <small>(신화면 ${fmt(top)})</small></div>
       <div class="probs">${GRADES.map((g, i) => `<span style="--gc:${g.color}" title="${g.name}">${g.name} ${(pn[i] * 100).toFixed(pn[i] < .01 ? 2 : 1)}%<em>→${(pr[i] * 100).toFixed(pr[i] < .01 ? 2 : 1)}%</em></span>`).join('')}</div>
@@ -468,7 +480,7 @@ export function questOpen(cid) {
   const rw = [R.gold ? `💰 ${fmt(R.gold)}` : '', R.rep ? `⭐ ${fmt(R.rep)}` : '', ...(R.gems ? Object.entries(R.gems).map(([k, n]) => `💎 ${GM[k].name} ×${n}`) : []), R.bp ? `📜 「${BP[R.bp].name}」 도안` : ''].filter(Boolean);
   modal(`<div class="qbadge">⭐ 특별 의뢰</div><div class="cust"><div class="av">${q.icon}</div><div><h2>${esc(q.who)}</h2></div></div>
     <p class="story">${q.story}</p>
-    <div class="qreq"><b>요청</b> ${METALS[q.minMetal].name} 이상 · <b style="color:${GRADES[q.minGrade].color}">${GRADES[q.minGrade].name}</b> 이상 · ${BP[q.bp].name}${S.bps[q.bp] ? '' : ' <small class="down">(도안 필요 — 시장)</small>'}</div>
+    <div class="reqBox"><span class="rl">요청 물건</span><div class="rqs"><span class="rq kind"><img class="rqI" src="${itemIcon({ bp: q.bp, metal: METALS[q.minMetal].id, gem: 'none', g: q.minGrade }, 48)}">${BP[q.bp].name}</span><span class="rq metal"><i class="msw" style="background:linear-gradient(135deg,${METALS[q.minMetal].c[0]},${METALS[q.minMetal].c[1]} 55%,${METALS[q.minMetal].c[2]})"></i>${METALS[q.minMetal].name}↑</span><span class="rq grade" style="--gc:${GRADES[q.minGrade].color}">${GRADES[q.minGrade].name}↑</span></div><span class="cnt ${list.length ? 'ok' : 'no'}">${list.length ? `✓ 맞는 물건 ${list.length}개` : S.bps[q.bp] ? '✗ 아직 없음' : '📜 도안 필요 — 시장'}</span></div>
     <div class="qrew"><b>보상</b> ${rw.map(x => `<span>${x}</span>`).join('')}</div>
     ${list.length ? `<div class="sec">건넬 물건</div><div class="grid">${list.map(it => `<button class="item g${it.g}" style="--gc:${GRADES[it.g].color}" data-act="questGive" data-id="${it.id}">${icon(it, 88)}<span class="nm">${esc(it.name)}</span></button>`).join('')}</div>` : `<p class="hint">조건에 맞는 물건이 아직 없어요. 의뢰인은 한동안 기다려 줍니다.</p>`}
     <div class="acts"><button class="btn ghost" data-act="close">조금만 기다려 주세요</button></div>`, '#ffc93c', 'quest');
@@ -516,7 +528,7 @@ export function haggleOpen(cid) {
   const want = `${c.kind === 'any' ? '아무 물건이나' : KINDS[c.kind]}${c.minMetal > 0 ? ` · ${METALS[c.minMetal].name} 이상` : ''}${c.minGrade > 0 ? ` · ${GRADES[c.minGrade].name} 등급 이상` : ''}`;
   const R = c.reg ? G.REG[c.reg] : null, st = R ? G.regOf(R.id) : null, T = c.trait ? TRAITS[c.trait] : null;
   const rep = c.repair ? S.ledger.find(e => e.id === c.repair) : null;
-  modal(`<div class="cust"><div class="av">${R ? R.icon : ROLE_ICON[c.role]}</div><div><h2>${esc(c.name)} ${R ? hearts(st.heart) : ''}</h2>${R ? `<p class="greet">${esc(R.lines[st.heart])}</p>` : ''}<p>"${G.josa(want, '을', '를')} 찾고 있어요."</p>${T ? `<small class="trait">${T.icon} ${T.name} — ${T.desc}</small><br>` : ''}<small class="dim">${G.hint(c)}</small></div></div>
+  modal(`<div class="cust"><div class="av">${R ? R.icon : ROLE_ICON[c.role]}</div><div><h2>${esc(c.name)} ${R ? hearts(st.heart) : ''}</h2>${R ? `<p class="greet">${esc(R.lines[st.heart])}</p>` : ''}<p>"${G.josa(want, '을', '를')} 찾고 있어요."</p><div class="reqBox"><span class="rl">요구 조건</span><div class="rqs">${reqChips(c)}</div><span class="cnt ${list.length ? 'ok' : 'no'}">${list.length ? `✓ 맞는 물건 ${list.length}개` : '✗ 맞는 물건 없음'}</span></div>${T ? `<small class="trait">${T.icon} ${T.name} — ${T.desc}</small><br>` : ''}<small class="dim">${G.hint(c)}</small></div></div>
     ${rep ? `<div class="repairReq"><img src="${itemIcon(rep.it, 64)}"><div class="grow"><b>🔧 수리 부탁</b><br><small>"예전에 산 ${esc(rep.it.name)}, 공적 ${rep.feats.length}번에 날이 좀 상했어요. 다시 벼려 줄 수 있어요?"</small></div><button class="btn sm primary" data-act="repair">망치 들기</button></div>` : ''}
     ${list.length ? `<div class="sec">보여 줄 물건을 고르세요</div><div class="grid">${list.map(it => `<button class="item g${it.g}" style="--gc:${GRADES[it.g].color}" data-act="offer" data-id="${it.id}">${icon(it, 88)}<span class="nm">${esc(it.name)}</span><span class="pv">제안가 💰 ${fmt(G.offerPrice(c, it))}</span></button>`).join('')}</div>`
       : `<p class="hint">맞는 물건이 창고에 없어요. 🔨 제작에서 ${want} 물건을 만들어 보세요.</p>`}
@@ -542,14 +554,16 @@ function miniLoop(setup) {
     const t0 = performance.now(); let done = false, raf;
     const finish = (score, label) => {
       if (done) return; done = true; cancelAnimationFrame(raf);
-      removeEventListener('keydown', key); box.removeEventListener('pointerdown', ptr);
+      removeEventListener('keydown', key); box.removeEventListener('pointerdown', ptr); removeEventListener('keyup', kup); removeEventListener('pointerup', pup);
       box.classList.add('judged');
       setTimeout(() => { box.classList.add('hidden'); box.classList.remove('judged'); box.innerHTML = ''; res(score); }, setup.hold ?? 260);
     };
-    const press = () => { if (done) return; const t = (performance.now() - t0) / 1000; const r = setup.press(t); if (r) finish(r.score, r.label); };
-    const key = e => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); press(); } };
-    const ptr = e => { e.preventDefault(); press(); };
-    addEventListener('keydown', key); box.addEventListener('pointerdown', ptr);
+    const press = e => { if (done) return; const t = (performance.now() - t0) / 1000; const r = setup.press(t, e); if (r) finish(r.score, r.label); };
+    const rel = () => { if (done || !setup.release) return; const t = (performance.now() - t0) / 1000; const r = setup.release(t); if (r) finish(r.score, r.label); };
+    const kup = e => { if (e.code === 'Space' || e.code === 'Enter') rel(); }, pup = () => rel();
+    const key = e => { if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) { e.preventDefault(); press(null); } };
+    const ptr = e => { e.preventDefault(); press(e); };
+    addEventListener('keydown', key); box.addEventListener('pointerdown', ptr); addEventListener('keyup', kup); addEventListener('pointerup', pup);
     const loop = () => { const t = (performance.now() - t0) / 1000; const r = setup.frame(t, box); if (r) { finish(r.score, r.label); return; } raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
   });
@@ -581,6 +595,93 @@ export function ringGame(diff, anchor, k) {
     html: `<div class="mg ring" style="left:${p.x}px;top:${p.y}px"><div class="tgt" style="width:${target * 360}px;height:${target * 360}px"></div><div class="tol" style="width:${(target + tol) * 360}px;height:${(target + tol) * 360}px"></div><div class="shr"></div><div class="mgH">${k + 1} / 3 번째 망치질</div></div>`,
     frame(t, box) { const r = 1 - t / T; this.r = r; const s = box.querySelector('.shr'); s.style.width = s.style.height = Math.max(0, r) * 360 + 'px'; if (r < 0) return { score: 0.1 }; },
     press() { const d = Math.abs(this.r - target); return { score: d < tol * 0.45 ? 1 : d < tol ? 0.7 : 0.2 }; },
+  });
+}
+/* ---------- 장비별 제작법: 망치질 단계가 물건 종류마다 다르다 ---------- */
+export const CRAFT_STYLE = {
+  ring:  { icon: '🔨', name: '망치질',   how: '흰 원에 주황 원이 겹칠 때 <kbd>Space</kbd> / 클릭', tip: '줄어드는 주황 원이 흰 원과 딱 겹칠 때 두드리세요.' },
+  grind: { icon: '🗡️', name: '날 세우기', how: '<b>꾹 누르고</b> 있다가 초록 칸에서 <b>떼기</b>',     tip: '누르고 있는 동안 날이 서요. 초록 칸에서 손을 떼면 성공! 너무 오래 갈면 날이 망가져요.' },
+  dent:  { icon: '🛡️', name: '판금 펴기', how: '움푹 팬 곳(💢)을 <b>빨리 클릭</b>',                tip: '판에 💢 자국이 생기면 최대한 빨리 그 자리를 클릭하세요. 빠를수록 매끈해져요.' },
+  set:   { icon: '💎', name: '보석 물리기', how: '보석이 홈 위에 올 때 <kbd>Space</kbd> / 클릭',     tip: '흔들리는 보석이 금빛 홈 바로 위에 왔을 때 떨어뜨리세요.' },
+};
+const STYLE_OF = { horseshoe: 'ring', axe: 'ring', dagger: 'grind', sword: 'grind', rapier: 'grind', great: 'grind', spear: 'grind', shield: 'dent', helm: 'dent', armor: 'dent', crown: 'set' };
+export const craftStyle = bp => CRAFT_STYLE[STYLE_OF[bp] || 'ring'];
+export const craftStyleId = bp => STYLE_OF[bp] || 'ring';
+/** 처음 만나는 제작법이면 하는 법 카드를 먼저 보여 준다 */
+export function craftHowFirst(bp) {
+  const id = craftStyleId(bp), st = CRAFT_STYLE[id];
+  if (S.firsts['craft_' + id]) return Promise.resolve();
+  S.firsts['craft_' + id] = 1; G.save();
+  return new Promise(res => {
+    const box = document.createElement('div'); box.className = 'howCard';
+    box.innerHTML = `<div class="hc"><span class="new">새 제작법</span><div class="hi">${st.icon}</div><h3>${st.name}</h3><p>${st.tip}</p><div class="hk">${st.how}</div><button class="btn primary big">알겠어요!</button></div>`;
+    document.body.appendChild(box); SFX.good();
+    const go = () => { removeEventListener('keydown', k); box.remove(); setTimeout(res, 150); };
+    const k = e => { if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') { e.preventDefault(); go(); } };
+    box.querySelector('button').onclick = go; setTimeout(() => addEventListener('keydown', k), 300);
+  });
+}
+/** 망치질 단계 한 번: 물건 종류에 맞는 미니게임 */
+export function strokeGame(bp, diff, anchor, k) {
+  const id = craftStyleId(bp);
+  if (id === 'grind') return grindGame(diff, anchor, k);
+  if (id === 'dent') return dentGame(diff, anchor, k);
+  if (id === 'set') return setGame(diff, anchor, k);
+  return ringGame(diff, anchor, k);
+}
+const head = (id, k) => `<div class="mgT">${CRAFT_STYLE[id].icon} ${CRAFT_STYLE[id].name} <small>${k + 1}/3</small></div>`;
+/** 날 세우기: 누르는 동안 날이 차오르고, 초록 칸에서 떼면 성공 */
+function grindGame(diff, anchor, k) {
+  const c = 0.55 + Math.random() * 0.25, hw = 0.07 * diff * skillW(), sp = 0.42 + k * 0.09;
+  const p = toScreen(anchor);
+  return miniLoop({
+    html: `<div class="mg grind" style="left:${p.x}px;top:${Math.max(70, p.y - 230)}px">${head('grind', k)}
+      <div class="blade"><div class="zone" style="left:${(c - hw) * 100}%;width:${hw * 200}%"></div><div class="fill"></div><div class="stone"></div></div>
+      <div class="mgH">${CRAFT_STYLE.grind.how}</div></div>`,
+    frame(t, box) {
+      if (this.on) { this.x = Math.min(1, (this.x || 0) + (t - this.lt) * sp); }
+      this.lt = t; const x = this.x || 0;
+      box.querySelector('.fill').style.width = x * 100 + '%'; box.querySelector('.stone').style.left = x * 100 + '%';
+      box.querySelector('.blade').classList.toggle('hot', x > c + hw);
+      if (x >= 1) return { score: 0.15 };
+      if (!this.on && !this.x && t > 5) return { score: 0.1 };
+    },
+    press(t) { this.on = true; this.lt = t; return null; },
+    release() { if (!this.on) return null; this.on = false; const d = Math.abs((this.x || 0) - c); return { score: d < hw * 0.45 ? 1 : d < hw ? 0.7 : 0.2 }; },
+  });
+}
+/** 판금 펴기: 판 위 아무 곳에 생긴 💢를 빨리 클릭 */
+function dentGame(diff, anchor, k) {
+  const p = toScreen(anchor), W2 = 300, H2 = 190;
+  const dx = 40 + Math.random() * (W2 - 80), dy = 40 + Math.random() * (H2 - 80), delay = 0.5 + Math.random() * 0.7;
+  const fast = 0.55 * diff * skillW(), ok = 1.15 * diff * skillW();
+  return miniLoop({
+    html: `<div class="mg dent" style="left:${p.x}px;top:${Math.max(70, p.y - 270)}px">${head('dent', k)}
+      <div class="plate" style="width:${W2}px;height:${H2}px"><button class="dentX" style="left:${dx}px;top:${dy}px">💢</button></div>
+      <div class="mgH">${CRAFT_STYLE.dent.how}</div></div>`,
+    frame(t, box) {
+      const d = box.querySelector('.dentX');
+      if (t > delay && !this.shown) { this.shown = t; d.classList.add('on'); }
+      if (this.shown && t - this.shown > 2.2) return { score: 0.15 };
+    },
+    press(t, e) {
+      if (!this.shown) return e ? { score: 0.2 } : null;
+      const rt = t - this.shown, onT = !e || e.target.closest('.dentX');
+      if (!onT) return { score: 0.2 };
+      return { score: rt < fast ? 1 : rt < ok ? 0.7 : 0.3 };
+    },
+  });
+}
+/** 보석 물리기: 좌우로 흔들리는 보석을 홈 위에서 떨어뜨리기 */
+function setGame(diff, anchor, k) {
+  const c = 0.3 + Math.random() * 0.4, hw = 0.06 * diff * skillW(), T = 1.1 / (1 + k * 0.15);
+  const p = toScreen(anchor);
+  return miniLoop({
+    html: `<div class="mg setG" style="left:${p.x}px;top:${Math.max(70, p.y - 240)}px">${head('set', k)}
+      <div class="rail"><div class="gem">💎</div></div><div class="crownBase"><div class="slot" style="left:${(c - hw) * 100}%;width:${hw * 200}%"></div></div>
+      <div class="mgH">${CRAFT_STYLE.set.how}</div></div>`,
+    frame(t, box) { const ph = (t / T) % 2, x = ph < 1 ? ph : 2 - ph; this.x = 0.5 - 0.5 * Math.cos(x * Math.PI); box.querySelector('.gem').style.left = this.x * 100 + '%'; if (t > T * 6) return { score: 0.15 }; },
+    press() { const d = Math.abs(this.x - c); return { score: d < hw * 0.45 ? 1 : d < hw ? 0.7 : 0.2 }; },
   });
 }
 /** 담금질: 가로 게이지 */
