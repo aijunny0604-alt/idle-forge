@@ -11,6 +11,7 @@ import { enhanceOpen } from './enhance.js';
 import { spinWheel, isSpinning } from './roulette.js';
 import { mineGame } from './mine.js';
 import { UI } from './ui.js';
+import * as Q from './story.js';
 
 const params = new URLSearchParams(location.search);
 G.setSpeed(Math.max(1, +(params.get('speed') || 1)));
@@ -326,6 +327,9 @@ document.addEventListener('click', e => {
     case 'workDest': S.work.dest = S.work.dest === 'sell' ? 'inv' : 'sell'; U.renderPanel(); break;
     case 'scav': scavenge(); break;
     case 'advance': G.advance(); break;
+    case 'quests': U.openPanel('quest'); break;
+    case 'acceptSub': if (Q.acceptSub(id)) { SFX.good(); U.closePanel(); } break;
+    case 'dropSub': Q.dropSub(id); U.renderPanel(); break;
     case 'item': { const it = itemOf(+id); if (it) U.itemDetail(it); break; }
     case 'show': if (G.toShowcase(ctx.id)) { U.closeModal(); U.renderPanel(); SFX.pop(); } break;
     case 'unshow': if (G.fromShowcase(ctx.id)) { U.closeModal(); U.renderPanel(); } else U.toast('창고가 가득 찼어요'); break;
@@ -417,4 +421,9 @@ const fresh = !localStorage.getItem(G.SAVE_KEY);
 if (fresh) { G.chron('쓰레기 더미에서 녹슨 망치 한 자루를 주웠다. 리네의 이야기가 시작된다.'); U.intro(); }
 else { const r = G.offline(); if (r) U.offlineCard(r); }
 setTimeout(() => document.body.classList.add('ready'), 50);
-window.__forge = { G, S: () => G.S, W, U, forge, quickForge };
+Q.initStory({
+  toast: m => U.toast(m),
+  onChange: () => { if (UI.panel === 'quest') U.renderPanel(); },
+  canTalk: () => document.body.classList.contains('ready') && !UI.busy && !W.mg && document.getElementById('modal').classList.contains('hidden') && !document.querySelector('.howCard,.vn,.enhMg,.runeMg,.uqPop,.scavMg,.mineMg,#fade'),
+});
+window.__forge = { G, S: () => G.S, W, U, Q, forge, quickForge };

@@ -1,4 +1,5 @@
 import { roulWheelHtml } from './roulette.js';
+import * as Q from './story.js';
 import * as G from './game.js';
 import { S, fmt, fmtR, feel, BP, MT, GM, GRADES, METALS, GEMS, BLUEPRINTS, STAGES, KINDS, UPGRADES, BIZUP, AWAKEN, REGULARS, TRAITS, LEGEND } from './game.js';
 import { itemIcon, toScreen, W } from './world.js';
@@ -59,13 +60,8 @@ export function hud(dt) {
   $('#xpbar').style.width = (S.xp / G.xpNeed(S.lv) * 100) + '%';
   $('#stageName').textContent = STAGES[S.stage].name;
   // 목표
-  const nx = STAGES[S.stage].next, ge = $('#goal');
-  if (nx) {
-    const c = (ok, t) => `<span class="${ok ? 'ok' : ''}">${ok ? '✔' : '○'} ${t}</span>`;
-    const html = `<div class="gl">다음 목표</div><b>${nx.label}</b><div class="req">${c(S.rep >= nx.rep, `명성 ${fmt(S.rep)}/${fmt(nx.rep)}`)}${c(S.gold >= nx.gold, `골드 ${fmt(S.gold)}/${fmt(nx.gold)}`)}${nx.branches ? c(S.branches.length >= nx.branches, `지점 ${S.branches.length}/${nx.branches}`) : ''}</div>
-      <button class="btn primary sm" data-act="advance" ${G.stageReady() ? '' : 'disabled'}>${STAGES[S.stage + 1].name}(으)로 ↗</button>`;
-    if (ge._h !== html) { ge.innerHTML = html; ge._h = html; }
-  } else if (ge._h !== 'end') { ge.innerHTML = `<div class="gl">최종 목표</div><b>심연석 왕관을 전설 등급 이상으로</b>`; ge._h = 'end'; }
+  const ge = $('#goal'), html = goalHtml();
+  if (ge._h !== html) { ge.innerHTML = html; ge._h = html; }
   // 뉴스
   const n = $('#news');
   if (S.news) { n.textContent = `📰 ${S.news.text}`; n.classList.add('on'); n.classList.toggle('down', !S.news.up); } else n.classList.remove('on');
@@ -103,6 +99,42 @@ function sayTick() {
   }
 }
 export function wantText(c) { return `${c.kind === 'any' ? '좋은 물건' : KINDS[c.kind]}${c.minMetal > 0 ? ` (${METALS[c.minMetal].name} 이상)` : ''}${c.minGrade > 0 ? ` (${GRADES[c.minGrade].name} 이상)` : ''}`; }
+/* ---------- 퀘스트 추적 카드(왼쪽 위) ---------- */
+const qBar = (p, n) => `<div class="qBar"><i style="width:${Math.min(100, p / n * 100)}%"></i><span>${fmt(p)} / ${fmt(n)}</span></div>`;
+function goalHtml() {
+  const c = Q.mainCh(), st = Q.mainStep();
+  let h = '';
+  if (c && S.mq.started && st) {
+    const p = Q.progOf(st, S.mq.prog);
+    h += `<div class="qM" data-act="quests"><div class="gl"><span class="qTag main">메인</span>${c.title}</div><b>${st.text}</b>${st.n > 1 ? qBar(p, st.n) : ''}</div>`;
+  } else if (!c) h += `<div class="qM" data-act="quests"><div class="gl"><span class="qTag main">메인</span>에필로그</div><b>신화 등급 왕관에 도전!</b></div>`;
+  const act = Object.entries(S.sq.act);
+  for (const [id, a] of act) { const sb = Q.SUB[id]; if (!sb) continue; const p = Q.progOf(sb.step, a.prog); h += `<div class="qS" data-act="quests"><span class="qTag sub">서브</span><span class="qt">${sb.step.text}</span><em>${fmt(p)}/${fmt(sb.step.n)}</em></div>`; }
+  const open = Q.subsOpen().length;
+  const nx = STAGES[S.stage].next;
+  if (nx) {
+    const ck = (ok, t) => `<span class="${ok ? 'ok' : ''}">${ok ? '✔' : '○'} ${t}</span>`;
+    h += `<div class="qStage"><div class="gl">다음 단계 · ${nx.label}</div><div class="req">${ck(S.rep >= nx.rep, `명성 ${fmt(S.rep)}/${fmt(nx.rep)}`)}${ck(S.gold >= nx.gold, `골드 ${fmt(S.gold)}/${fmt(nx.gold)}`)}${nx.branches ? ck(S.branches.length >= nx.branches, `지점 ${S.branches.length}/${nx.branches}`) : ''}</div>
+      ${G.stageReady() ? `<button class="btn primary sm" data-act="advance">${STAGES[S.stage + 1].name}(으)로 ↗</button>` : ''}</div>`;
+  }
+  h += `<button class="qLog" data-act="quests">📖 퀘스트 목록${open ? ` <i>새 부탁 ${open}</i>` : ''}</button>`;
+  return h;
+}
+function pQuest() {
+  const c = Q.mainCh();
+  let h = '<div class="sec">📖 메인 퀘스트</div>';
+  if (c) {
+    h += `<div class="qCard main"><b class="qcT">${c.title}</b>${!S.mq.started ? '<p class="hint">곧 이야기가 시작돼요.</p>' : ''}<ol class="qSteps">${c.steps.map((st, i) => { const done = S.mq.started && i < S.mq.step, cur = S.mq.started && i === S.mq.step; return `<li class="${done ? 'ok' : cur ? 'cur' : ''}">${done ? '✔' : cur ? '▶' : '○'} ${st.text}${cur && st.n > 1 ? ` <em>${fmt(Q.progOf(st, S.mq.prog))}/${fmt(st.n)}</em>` : ''}</li>`; }).join('')}</ol><div class="qRew">🎁 장 보상 ${Q.rewardText(c.reward)}</div></div>`;
+  } else h += '<p class="hint">모든 장을 마쳤어요. 이제는 자유롭게 — 신화 등급 왕관에 도전해 보세요!</p>';
+  const act = Object.entries(S.sq.act), open = Q.subsOpen();
+  h += `<div class="sec">📗 진행 중인 부탁 <small>${act.length}/3</small></div>`;
+  h += act.length ? act.map(([id, a]) => { const sb = Q.SUB[id], w = Q.CAST[sb.who], p = Q.progOf(sb.step, a.prog); return `<div class="qCard"><div class="qWho" style="--c:${w.col}">${w.icon}</div><div class="grow"><b>${sb.title}</b> <small>${w.title} ${w.name}</small><div>${sb.step.text}</div>${qBar(p, sb.step.n)}<div class="qRew">🎁 ${Q.rewardText(sb.reward)}</div></div><button class="btn ghost sm" data-act="dropSub" data-id="${id}">포기</button></div>`; }).join('') : '<p class="hint">받은 부탁이 없어요. 아래에서 골라 보세요.</p>';
+  h += '<div class="sec">💌 들어온 부탁</div>';
+  h += open.length ? open.map(sb => { const w = Q.CAST[sb.who]; return `<div class="qCard"><div class="qWho" style="--c:${w.col}">${w.icon}</div><div class="grow"><b>${sb.title}</b> <small>${w.title} ${w.name}</small><div>${sb.step.text}</div><div class="qRew">🎁 ${Q.rewardText(sb.reward)}</div></div><button class="btn primary sm" data-act="acceptSub" data-id="${sb.id}" ${act.length >= 3 ? 'disabled' : ''}>수락</button></div>`; }).join('') : '<p class="hint">지금은 새 부탁이 없어요. 대장간이 커지면 더 많은 사람이 찾아와요.</p>';
+  const dn = Object.keys(S.sq.done).length;
+  if (dn) h += `<p class="dim" style="margin-top:10px">완료한 부탁 ${dn}개</p>`;
+  return h;
+}
 /* ---------- 손님 요구 조건 칩 ---------- */
 export function reqChips(c) {
   if (c.quest) return '<span class="rq kind quest"><em>❗</em>특별 의뢰</span>';
@@ -151,7 +183,7 @@ function auctionBox() {
 }
 
 /* ---------- 패널 ---------- */
-const PANELS = { hunt: '🏹 모험', craft: '🔨 제작', inv: '📦 창고', market: '🛒 시장', codex: '📖 도감', grow: '⭐ 성장', biz: '🏪 사업', rev: '💬 모험가 후기', chron: '📜 연대기' };
+const PANELS = { hunt: '🏹 모험', craft: '🔨 제작', inv: '📦 창고', market: '🛒 시장', codex: '📖 도감', grow: '⭐ 성장', biz: '🏪 사업', rev: '💬 모험가 후기', chron: '📜 연대기', quest: '📖 퀘스트' };
 export function openPanel(name) {
   if (UI.busy) return;
   UI.panel = name;
@@ -163,7 +195,7 @@ export function openPanel(name) {
 export function closePanel() { W.onPanel?.(false); UI.panel = null; UI.live = null; $('#panel').classList.add('hidden'); document.querySelectorAll('#dock button').forEach(b => b.classList.remove('on')); }
 export function renderPanel() {
   const b = $('#panelBody'); UI.live = null;
-  const f = { hunt: pHunt, craft: pCraft, inv: pInv, market: pMarket, codex: pCodex, grow: pGrow, biz: pBiz, rev: pRev, chron: pChron }[UI.panel];
+  const f = { hunt: pHunt, craft: pCraft, inv: pInv, market: pMarket, codex: pCodex, grow: pGrow, biz: pBiz, rev: pRev, chron: pChron, quest: pQuest }[UI.panel];
   if (f) { const st = b.scrollTop; b.innerHTML = f(); b.scrollTop = st; }
   refreshDisabled();
 }
@@ -525,13 +557,13 @@ export function haggleOpen(cid) {
   if (c.quest) return questOpen(cid);
   UI.modalCtx = { type: 'haggle', cid };
   const list = S.inv.filter(it => G.custMatches(c, it));
-  const want = `${c.kind === 'any' ? '아무 물건이나' : KINDS[c.kind]}${c.minMetal > 0 ? ` · ${METALS[c.minMetal].name} 이상` : ''}${c.minGrade > 0 ? ` · ${GRADES[c.minGrade].name} 등급 이상` : ''}`;
+  const want = `${c.kind === 'any' ? '쓸 만한 물건' : KINDS[c.kind]}${c.minMetal > 0 ? ` · ${METALS[c.minMetal].name} 이상` : ''}${c.minGrade > 0 ? ` · ${GRADES[c.minGrade].name} 등급 이상` : ''}`;
   const R = c.reg ? G.REG[c.reg] : null, st = R ? G.regOf(R.id) : null, T = c.trait ? TRAITS[c.trait] : null;
   const rep = c.repair ? S.ledger.find(e => e.id === c.repair) : null;
   modal(`<div class="cust"><div class="av">${R ? R.icon : ROLE_ICON[c.role]}</div><div><h2>${esc(c.name)} ${R ? hearts(st.heart) : ''}</h2>${R ? `<p class="greet">${esc(R.lines[st.heart])}</p>` : ''}<p>"${G.josa(want, '을', '를')} 찾고 있어요."</p><div class="reqBox"><span class="rl">요구 조건</span><div class="rqs">${reqChips(c)}</div><span class="cnt ${list.length ? 'ok' : 'no'}">${list.length ? `✓ 맞는 물건 ${list.length}개` : '✗ 맞는 물건 없음'}</span></div>${T ? `<small class="trait">${T.icon} ${T.name} — ${T.desc}</small><br>` : ''}<small class="dim">${G.hint(c)}</small></div></div>
     ${rep ? `<div class="repairReq"><img src="${itemIcon(rep.it, 64)}"><div class="grow"><b>🔧 수리 부탁</b><br><small>"예전에 산 ${esc(rep.it.name)}, 공적 ${rep.feats.length}번에 날이 좀 상했어요. 다시 벼려 줄 수 있어요?"</small></div><button class="btn sm primary" data-act="repair">망치 들기</button></div>` : ''}
     ${list.length ? `<div class="sec">보여 줄 물건을 고르세요</div><div class="grid">${list.map(it => `<button class="item g${it.g}" style="--gc:${GRADES[it.g].color}" data-act="offer" data-id="${it.id}">${icon(it, 88)}<span class="nm">${esc(it.name)}</span><span class="pv">제안가 💰 ${fmt(G.offerPrice(c, it))}</span></button>`).join('')}</div>`
-      : `<p class="hint">맞는 물건이 창고에 없어요. 🔨 제작에서 ${want} 물건을 만들어 보세요.</p>`}
+      : `<p class="hint">맞는 물건이 창고에 없어요. 🔨 제작에서 ${G.josa(want, '을', '를')} 만들어 보세요.</p>`}
     <div class="acts"><button class="btn ghost" data-act="dismiss">돌려보내기</button><button class="btn ghost" data-act="close">잠깐만요</button></div>`, '#c8925a');
 }
 export function haggleOffer(cid, itemId, msg, counter) {

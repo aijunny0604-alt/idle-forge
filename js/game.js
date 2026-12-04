@@ -33,7 +33,7 @@ export function fresh() {
     auction: null, branches: [], scav: null,
     chron: [], firsts: {}, uid: 1, ended: false, tut: 0,
     reviews: [], pendingRev: [], revStat: { n: 0, sum: 0 }, quests: { done: {} }, nextQuestAt: 0,
-    mastery: {}, regs: {}, ledger: [], loot: {}, equip: { w: null, a: null }, huntCD: 0, hunts: {}, mines: {}, tix: 1, goldHam: 0, guard: 1, enhFail: 0, uniq: {}, bounty: null, special: false, roul: { free: 0, n: 0, pity: 0 }, fold: { best: 0, runs: 0 }, shop: null, lot: null, lotNext: 0,
+    mastery: {}, regs: {}, ledger: [], loot: {}, equip: { w: null, a: null }, huntCD: 0, hunts: {}, mines: {}, tix: 1, goldHam: 0, guard: 1, enhFail: 0, uniq: {}, bounty: null, special: false, mq: { ch: 0, step: 0, prog: 0, started: false }, sq: { act: {}, done: {}, track: null }, roul: { free: 0, n: 0, pity: 0 }, fold: { best: 0, runs: 0 }, shop: null, lot: null, lotNext: 0,
     stats: { crafted: 0, sold: 0, earned: 0, best: null, firstSale: null, perfect: 0, start: now() },
     last: now(),
   };
@@ -43,7 +43,7 @@ export function load() {
   const f = fresh();
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (d && d.v === 2) S = { ...f, ...d, mats: { ...f.mats, ...d.mats }, gems: { ...f.gems, ...d.gems }, up: { ...f.up, ...d.up }, stats: { ...f.stats, ...d.stats }, quests: { ...f.quests, ...d.quests }, mastery: { ...d.mastery }, regs: { ...d.regs }, ledger: d.ledger || [], loot: { ...d.loot }, equip: { ...f.equip, ...d.equip }, hunts: { ...d.hunts }, mines: { ...d.mines }, roul: { ...f.roul, ...d.roul }, uniq: { ...d.uniq }, fold: { ...f.fold, ...d.fold }, revStat: { ...f.revStat, ...d.revStat }, demand: { ...f.demand, ...d.demand }, matMod: { ...f.matMod, ...d.matMod } };
+    if (d && d.v === 2) S = { ...f, ...d, mats: { ...f.mats, ...d.mats }, gems: { ...f.gems, ...d.gems }, up: { ...f.up, ...d.up }, stats: { ...f.stats, ...d.stats }, quests: { ...f.quests, ...d.quests }, mastery: { ...d.mastery }, regs: { ...d.regs }, ledger: d.ledger || [], loot: { ...d.loot }, equip: { ...f.equip, ...d.equip }, hunts: { ...d.hunts }, mines: { ...d.mines }, roul: { ...f.roul, ...d.roul }, uniq: { ...d.uniq }, fold: { ...f.fold, ...d.fold }, mq: { ...f.mq, ...d.mq }, sq: { ...f.sq, ...d.sq }, revStat: { ...f.revStat, ...d.revStat }, demand: { ...f.demand, ...d.demand }, matMod: { ...f.matMod, ...d.matMod } };
     else S = f;
   } catch (e) { S = f; }
   S.customers = []; S.nextCustAt = now() + 4000; // 손님은 접속 때 새로 옴
@@ -209,7 +209,7 @@ export function finishForge(job, q, quick = false, sp = 0) {
     gainXp(Math.ceil(Math.sqrt(it.base)) * (1 + q) * (quick ? 0.6 : 1));
     it.quick = quick;
     S.inv.push(it); items.push(it);
-    bountyProg('craft', it.g);
+    bountyProg('craft', it.g); qProg('make', 1, it);
     if (uq) chron(`${uq.icon} ${uq.name}을(를) 녹여 넣었다 — 「${it.name}」.`);
   }
   if (q >= 0.95 && !quick) S.stats.perfect++;
@@ -221,7 +221,7 @@ export function finishForge(job, q, quick = false, sp = 0) {
 export function removeItem(id) { S.inv = S.inv.filter(x => x.id !== id); S.show = S.show.filter(x => x.id !== id); }
 function gotMoney(price, it, how) {
   S.gold += price; S.stats.earned += price; S.stats.sold++;
-  bountyProg('sell', 1);
+  bountyProg('sell', 1); qProg('sale', price, it);
   if (S.stats.sold % 8 === 0) { S.tix = (S.tix || 0) + 1; emitEv('toast', '🎟️ 판매 8건마다 — 룰렛 티켓 +1'); }
   if (!S.stats.firstSale) { S.stats.firstSale = { name: it.name, price, g: it.g }; chron(`첫 판매. ${josa(it.name, '을', '를')} ${fmt(price)}골드에 팔았다. 오늘은 빵을 먹는다.`); }
   if (!S.stats.best || price > S.stats.best.price) {
@@ -608,6 +608,7 @@ export function rollDrops(foe) {
 export const lootName = k => k === 'gold' ? '골드' : LOOT[k]?.name || MT[k]?.name || GM[k]?.name || k;
 export const lootIcon = k => k === 'gold' ? '💰' : LOOT[k]?.icon || (GM[k] ? '💎' : '⛏️');
 export function applyHunt(h, res) {
+  qProg('hunt', 1, h);
   const got = res.loot;
   for (const [k, n] of Object.entries(got)) {
     if (k === 'gold') { S.gold += n; S.stats.earned += n; }
@@ -657,6 +658,7 @@ export function rollOre(v, depth) {
   return { k: o.k, n: Math.round(rnd(o.n[0], o.n[1])) + (o.gem ? 0 : Math.floor(depth / 10)), c: o.c, gem: !!o.gem };
 }
 export function applyMine(v, res) {
+  qProg('mine', 1, v);
   addGot(res.got);
   S.mineCD = now() + 45000 / SPEED;
   const M = S.mines[v.id] ||= { runs: 0, best: 0, rocks: 0 };
@@ -944,7 +946,11 @@ export function newBounty() {
   }) };
 }
 export function tickBounty() { if (!S.bounty || S.bounty.day !== bDay() || S.bounty.list.some(b => b.t === 'fold' && b.n > 5)) newBounty(); }
+/* 퀘스트 진행 훅: story.js가 등록 */
+export const qHooks = [];
+export function qProg(t, v, x) { for (const h of qHooks) try { h(t, v, x); } catch (e) { console.error(e); } }
 export function bountyProg(t, v) {
+  qProg(t, v);
   if (!S.bounty) return;
   for (const b of S.bounty.list) {
     if (b.t !== t || b.done) continue;
@@ -994,7 +1000,7 @@ export function enhance(id, useGuard) {
   if (Math.random() < rate) {
     it.en = en + 1; S.enhFail = 0; res = 'up';
     if (it.atk) it.atk = Math.round(it.atk * 1.08) + 1; if (it.def) it.def = Math.round(it.def * 1.08) + 1;
-    bountyProg('enh', 1);
+    bountyProg('enh', 1); qProg('enhLv', it.en, it);
     if (it.en === 7 || it.en === 10 || it.en >= 12) chron(`<b>+${it.en} 강화 성공</b> — ${it.name.replace(/^\+\d+ /, '')}. 쇠가 버텨 주었다.`);
     if (it.en >= 10) emitEv('banner', `⚒️ +${it.en} 강화 성공!`);
   } else {
