@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as G from './game.js';
-import { S, BP, GRADES } from './game.js';
+import { S, BP, MT, GRADES } from './game.js';
 import { W, initWorld, updateWorld, render, camTo, shake, walkTo, swing, cheer, wait, SPOT, spawnCustomerModel, customerLeave, layoutQueue, syncApprentices, apprPop, syncShowcase, showReveal, hideReveal, workpiece, toScreen, pickCustomer } from './world.js';
 import { FX } from './fx.js';
 import { SFX, unlockAudio, setBgm, setSfx, AUDIO } from './audio.js';
@@ -21,7 +21,18 @@ W.apprentices.forEach(p => p.working = S.work.on);
 G.on('toast', t => U.toast(t));
 G.on('banner', t => { U.banner(t); SFX.fanfare(); });
 G.on('levelup', lv => { U.toast(`🔨 숙련도 <b>Lv.${lv}</b>! 판정이 조금 더 너그러워졌어요`); const s = toScreen(W.smith.root.position.clone().setY(2)); U.floatText(s.x, s.y, `Lv.${lv}!`, 'lvup'); });
-G.on('custIn', c => { spawnCustomerModel(c); SFX.bell(); });
+const GREET = ['안녕하세요~', '실례합니다!', '여기 대장간 맞죠?', '구경 좀 할게요!', '소문 듣고 왔어요!'];
+G.on('custIn', c => {
+  spawnCustomerModel(c); SFX.bell();
+  const R = c.reg ? G.REG[c.reg] : null;
+  const has = S.inv.some(it => G.custMatches(c, it));
+  setTimeout(() => {
+    if (!S.customers.includes(c)) return;
+    SFX.pop();
+    U.say(c.id, c.quest ? '부탁드릴 게 있어서 왔어요…!' : c.repair ? '이거 수리 좀 해 줄 수 있어요?' : R ? R.lines[G.regOf(R.id).heart].replace(/"/g, '').slice(0, 28) : `${G.pick(GREET)} ${U.wantText(c)} 있어요?`, 4200);
+    if (!c.quest) U.toast(`🔔 <b>${c.name}</b> 손님이 왔어요 — ${G.josa(U.wantText(c), '을', '를')} 찾아요<br><small>${has ? '✅ 창고에 맞는 물건이 있어요! 말풍선을 눌러 흥정하세요' : '📦 맞는 물건이 없어요. 🔨 제작에서 만들면 기다려 줘요'}</small>`);
+  }, 2600);
+});
 G.on('questIn', q => { U.banner(`⭐ 특별 손님 — ${q.who}`); SFX.fanfare(); });
 G.on('review', r => {
   const s = '★'.repeat(r.stars);
@@ -29,7 +40,7 @@ G.on('review', r => {
   if (r.stars <= 2) SFX.sad();
   if (UI.panel === 'rev') U.renderPanel();
 });
-G.on('custLeave', ({ c }) => { customerLeave(c.id, false); U.toast(`😞 ${c.name}이(가) 기다리다 떠났어요`); });
+G.on('custLeave', ({ c }) => { U.say(c.id, '오늘은 그냥 갈게요…', 2000); setTimeout(() => customerLeave(c.id, false), 900); U.toast(`😞 ${c.name}이(가) 원하던 ${G.josa(U.wantText(c), '을', '를')} 못 찾고 떠났어요`); });
 G.on('apprMade', it => { apprPop(it); if (it.g >= 2) U.toast(`🧑‍🏭 도제가 ${tagName(it)}을(를) 만들었어요!`); });
 G.on('apprSold', ({ it, p }) => { apprPop(it); });
 G.on('codex', it => { const s = toScreen(v3(-1.5, 2.2, -0.7)); });
@@ -54,6 +65,13 @@ G.on('stage', st => { applyStageDeco(); U.banner(`🏆 ${G.STAGES[st].name} — 
 G.on('ending', () => setTimeout(() => U.modal(`<div class="introArt">👑</div><h2>대륙의 대장장이</h2><p>쓰레기 더미에서 주운 망치 한 자루로 시작해<br>대륙의 쇠가 모두 리네의 손을 거치게 되었습니다.</p><p class="fl">이야기는 끝났지만 화로는 꺼지지 않습니다. 신화 등급 왕관에 도전해 보세요.</p><div class="acts"><button class="btn primary" data-act="close">계속 두드린다</button></div>`, '#ffb020'), 2500));
 G.on('upgrade', k => { if (k === 'appr') { syncApprentices(S.up.appr); W.apprentices.forEach(p => p.working = S.work.on); } });
 G.on('showcase', () => syncShowcase(S.show));
+G.on('heart', ev => {
+  U.heartCard(ev); SFX.fanfare();
+  for (const c of S.customers) if (c.reg === ev.R.id) { const p = W.customers.get(c.id); if (p) FX.hearts(p.root.position.clone().add(v3(0, 1.8, 0)), 10); }
+  if (UI.panel) U.renderPanel();
+});
+G.on('legend', x => { U.legendCard(x); SFX.fanfare(); if (UI.panel === 'rev') U.renderPanel(); });
+G.on('mastered', sel => { U.banner(`⚡ 숙련 완료 — ${MT[sel.metal].name} ${BP[sel.bp].name}! 이제 미니게임 없이 만들 수 있어요`); SFX.fanfare(); });
 const tagName = it => `<b style="color:${GRADES[it.g].color}">[${GRADES[it.g].name}] ${it.name}</b>`;
 W.onPanel = open => { if (!UI.busy) camTo(open && innerWidth > 760 ? 'homeP' : 'home'); };
 function applyStageDeco() { for (const d of W.room.deco) d.obj.visible = S.stage >= d.stage; }
@@ -123,6 +141,62 @@ async function forge() {
   U.openPanel('craft');
 }
 
+/* ---------- 숙련 제작 (미니게임 생략) ---------- */
+async function quickForge(count) {
+  if (UI.busy || !G.canQuick(S.sel)) return;
+  UI.busy = true; U.closePanel(); document.body.classList.add('busy');
+  const smith = W.smith, at = v3(-1.5, 0.95, -0.72);
+  camTo('anvil'); await walkTo(smith, SPOT.anvil.p, SPOT.anvil.r);
+  const got = [];
+  for (let i = 0; i < count; i++) {
+    const job = G.startForge(S.sel); if (!job) break;
+    const hot = workpiece(job.sel, 'hot'); hot.position.set(-1.45, 0.9, -0.72); hot.rotation.set(-Math.PI / 2, 0, Math.PI / 2); hot.scale.multiplyScalar(0.55); W.scene.add(hot);
+    for (let k = 0; k < 2; k++) { await swing(smith); FX.sparks(at, 22); SFX.clank(1); shake(0.04); hot.scale.multiplyScalar(1.12); }
+    W.scene.remove(hot); FX.steam(at); SFX.hiss();
+    for (const it of G.finishForge(job, G.quickQ(job.sel), true)) {
+      got.push(it);
+      const s = toScreen(v3(-1.5, 1.7, -0.7)); U.floatText(s.x, s.y, `[${GRADES[it.g].name}]`, it.g >= 2 ? 'perfect' : 'good'); SFX.reveal(Math.min(it.g, 2));
+      if (it.g >= 3) {
+        camTo('reveal'); W.revealG.visible = false; await wait(0.4); shake(0.1);
+        showReveal(it); SFX.reveal(it.g); cheer(smith, 1.2);
+        const r = await U.revealCard(it, 0, 1);
+        if (r === 'show') G.toShowcase(it.id); else if (r === 'sell') G.wholesale(it);
+        hideReveal(); U.closeModal(); camTo('anvil');
+      }
+    }
+    await wait(0.12);
+  }
+  if (got.length) {
+    const best = got.reduce((a, b) => b.g > a.g ? b : a);
+    U.toast(`⚡ 숙련 제작 ${got.length}점 완료 · 최고 ${tagName(best)}`);
+  }
+  camTo('home'); smith.anim.faceR = SPOT.home.r;
+  UI.busy = false; document.body.classList.remove('busy'); G.save();
+  U.openPanel('craft');
+}
+/* ---------- 수리 의뢰 ---------- */
+async function doRepair(cid) {
+  const c = S.customers.find(x => x.id === cid), e = c && S.ledger.find(x => x.id === c.repair);
+  if (!e || UI.busy) return;
+  U.closeModal(); UI.busy = true; U.closePanel(); document.body.classList.add('busy');
+  const smith = W.smith, at = v3(-1.5, 0.95, -0.72);
+  camTo('anvil'); await walkTo(smith, SPOT.anvil.p, SPOT.anvil.r);
+  const hot = workpiece(e.it, 'hot'); hot.position.set(-1.45, 0.9, -0.72); hot.rotation.set(-Math.PI / 2, 0, Math.PI / 2); hot.scale.multiplyScalar(0.55); W.scene.add(hot);
+  let best = 0;
+  for (let k = 0; k < 2; k++) {
+    const sc = await U.ringGame(BP[e.it.bp].diff, at, k + 1);
+    await swing(smith); best = Math.max(best, sc);
+    FX.sparks(at, sc >= 0.95 ? 40 : 20); SFX.clank(1); shake(sc >= 0.95 ? 0.1 : 0.04);
+    const s = toScreen(v3(-1.5, 1.6, -0.7)); U.judgePop(s.x, s.y, sc);
+  }
+  W.scene.remove(hot);
+  const r = G.repair(cid, best);
+  if (r) { U.toast(`🔧 수리 완료 — ${r.e.it.name} · 💰 +${G.fmt(r.pay)}`); const p = W.customers.get(cid); if (p) { p.setMood('wow'); FX.hearts(p.root.position.clone().add(v3(0, 1.8, 0)), 6); } }
+  camTo('home'); smith.anim.faceR = SPOT.home.r;
+  UI.busy = false; document.body.classList.remove('busy'); G.save();
+  if (S.customers.some(x => x.id === cid)) U.haggleOpen(cid);
+}
+
 /* ---------- 입력 ---------- */
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
@@ -138,6 +212,9 @@ document.addEventListener('click', e => {
     case 'selMetal': S.sel.metal = id; U.renderPanel(); break;
     case 'selGem': S.sel.gem = id; U.renderPanel(); break;
     case 'forge': forge(); break;
+    case 'quick': quickForge(n || 1); break;
+    case 'repair': doRepair(ctx.cid); break;
+    case 'revTab': UI.revTab = id; U.renderPanel(); break;
     case 'workSet': Object.assign(S.work, { bp: S.sel.bp, metal: S.sel.metal, gem: S.sel.gem }); U.toast('🧑‍🏭 도제들에게 새 작업을 지시했어요'); U.renderPanel(); break;
     case 'workToggle': S.work.on = !S.work.on; W.apprentices.forEach(p => p.working = S.work.on); U.renderPanel(); break;
     case 'workDest': S.work.dest = S.work.dest === 'sell' ? 'inv' : 'sell'; U.renderPanel(); break;
@@ -168,7 +245,7 @@ document.addEventListener('click', e => {
         U.closeModal(); SFX.sad(); customerLeave(r.c.id, false); U.toast(`😤 ${r.c.name}: "너무 비싸요! 다른 데 갈래요."`);
       } else {
         SFX.sad(); const p = W.customers.get(r.c.id); if (p) { p.setMood('sad'); setTimeout(() => p.setMood('smile'), 1500); }
-        U.haggleOffer(ctx.cid, ctx.itemId, '"음… 그 값엔 좀 어려운데요."');
+        U.haggleOffer(ctx.cid, ctx.itemId, r.counter ? `"그 값은 안 돼. 대신 이 정도면 어때?"` : '"음… 그 값엔 좀 어려운데요."', r.counter);
         document.getElementById('card').classList.add('shake'); setTimeout(() => document.getElementById('card').classList.remove('shake'), 400);
       }
       break;
@@ -215,6 +292,7 @@ function frame(t) {
   const dt = Math.min(0.1, (t - last) / 1000); last = t;
   simAcc += dt * SPEED;
   while (simAcc > 0.05) { G.step(0.05); simAcc -= 0.05; }
+  G.setHold(UI.busy || (!!UI.modalCtx && UI.modalCtx.type !== 'item'));
   updateWorld(dt);
   // 게임 상태 ↔ 손님 모델 동기화
   for (const c of S.customers) if (!W.customers.has(c.id)) spawnCustomerModel(c);
@@ -233,4 +311,4 @@ const fresh = !localStorage.getItem(G.SAVE_KEY);
 if (fresh) { G.chron('쓰레기 더미에서 녹슨 망치 한 자루를 주웠다. 리네의 이야기가 시작된다.'); U.intro(); }
 else { const r = G.offline(); if (r) U.offlineCard(r); }
 setTimeout(() => document.body.classList.add('ready'), 50);
-window.__forge = { G, S: () => G.S, W, U, forge };
+window.__forge = { G, S: () => G.S, W, U, forge, quickForge };

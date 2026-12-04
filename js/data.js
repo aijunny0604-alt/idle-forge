@@ -159,3 +159,43 @@ export const GEM_FX = {
   amethyst: '어둠 속에서 날이 보랏빛으로 빛나 길을 밝혀 줬다',
   dragon: '박힌 용의 눈이 번뜩이자 놈이 겁을 먹고 뒷걸음질 쳤다',
 };
+
+/* ---------- 단골 손님 (성격별 흥정 규칙 + 호감도 이야기) ---------- */
+export const TRAITS = {
+  generous: { name: '호탕', icon: '😆', desc: '마음에 들면 값을 후하게 쳐 줍니다' },
+  stingy:   { name: '깐깐', icon: '🧐', desc: '값을 잘 안 올려 주지만, 팔면 호감이 크게 오릅니다' },
+  showoff:  { name: '허세', icon: '😎', desc: '영웅 등급 이상이면 배짱 값도 냅니다' },
+  shy:      { name: '수줍음', icon: '😳', desc: '흥정에 세 번까지 참아 줍니다' },
+  picky:    { name: '완벽주의', icon: '🔍', desc: '품질 85% 이상이면 더 냅니다. 대충 만든 건 싫어해요' },
+  haggler:  { name: '흥정꾼', icon: '🤝', desc: '거절하면 중간값을 되불러 옵니다' },
+};
+export const REGULARS = [
+  { id: 'r_bram', name: '용병 브람', role: 'merc', icon: '🪓', trait: 'generous', stage: 0, kind: 'weapon',
+    look: { female: false, hair: '#3a2a1a', hairStyle: 'short', eye: '#8a5a3a', skin: 2 },
+    lines: ['"새로 생긴 대장간이라고? 어디 솜씨 좀 볼까."', '"지난번 거 괜찮더라. 또 왔어."', '"동료들한테 여기 얘기 했다. 질투하더군, 하하!"', '"이거 받아. 광산 털다 나온 건데 너한테 더 쓸모 있을 거다."', '"너 아니었으면 지난 겨울에 죽었을 거야. 진심이다."', '"평생 네 검만 쓸 거다. 약속하지."'],
+    gift: { gems: { ruby: 2 } } },
+  { id: 'r_mia', name: '경비병 미아', role: 'guard', icon: '💂‍♀️', trait: 'picky', stage: 1, kind: 'armor',
+    look: { female: true, hair: '#2a3a5a', hairStyle: 'ponytail', eye: '#5a8fd8', skin: 0 },
+    lines: ['"…이음새부터 볼게요."', '"저번 방패, 이음새가 꼼꼼했어요. 인정."', '"대장님이 제 장비만 녹이 안 슨다고 놀라셨어요."', '"이건… 고마워서요. 경비대 창고에서 남는 거 챙겨 왔어요."', '"솔직히 말하면, 여기 오는 날이 제일 좋아요."', '"리네 씨 물건이면 눈 감고도 믿어요."'],
+    gift: { mats: { iron: 20 } } },
+  { id: 'r_luka', name: '모험가 루카', role: 'adventurer', icon: '🎒', trait: 'showoff', stage: 1, kind: 'weapon',
+    look: { female: false, hair: '#d8b040', hairStyle: 'short', eye: '#4a9a5a', skin: 1 },
+    lines: ['"내가 누군지 알아? 곧 전설이 될 모험가 루카님이시다!"', '"지난번 검 덕분에 길드 랭킹이 세 칸 올랐어. 뭐, 내 실력이지만."', '"다들 내 검만 쳐다보더라. 기분 최고!"', '"던전 보물상자에서 나온 건데… 너 가져. 반짝이는 건 너한테 어울려."', '"사실 무서울 때 많아. 그래도 네 검 쥐면 괜찮아져."', '"내가 전설이 되면, 그 전설의 절반은 네 거야."'],
+    gift: { gems: { sapphire: 2, emerald: 1 } } },
+  { id: 'r_dan', name: '신병 단', role: 'soldier', icon: '🪖', trait: 'shy', stage: 1, kind: 'weapon',
+    look: { female: false, hair: '#5a3a2a', hairStyle: 'short', eye: '#8a5a3a', skin: 0 },
+    lines: ['"저, 저기… 제일 싼 검 있을까요…?"', '"지난번 검으로 첫 훈련을 통과했어요…!"', '"부대에서 처음으로 칭찬받았어요. 검이 좋대요."', '"월급 받아서… 이거 사 왔어요. 화로 앞에서 드세요."', '"이제 후배가 생겼어요. 여기 소개해 줬어요."', '"언젠가 기사가 되면, 제 첫 갑옷은 꼭 여기서 맞출게요."'],
+    gift: { mats: { steel: 6 } } },
+  { id: 'r_gwen', name: '흥정꾼 그웬', role: 'adventurer', icon: '🏹', trait: 'haggler', stage: 1, kind: 'any',
+    look: { female: true, hair: '#8a2a2a', hairStyle: 'long', eye: '#7a5ad8', skin: 1 },
+    lines: ['"값은 깎는 맛이지. 안 그래?"', '"지난번엔 내가 졌어. 이번엔 안 질 거야."', '"솔직히 네 물건은 깎기 아깝더라."', '"사냥 나갔다가 주운 거야. 흥정 없이 그냥 줄게."', '"너랑 흥정하는 게 세상에서 제일 재밌어."', '"오늘은 부르는 대로 줄게. …농담이야. 반만."'],
+    gift: { gems: { amethyst: 1, ruby: 1 } } },
+  { id: 'r_hilda', name: '기사 힐다', role: 'knight', icon: '🛡️', trait: 'stingy', stage: 2, kind: 'armor',
+    look: { female: true, hair: '#e8e0c8', hairStyle: 'long', eye: '#5a8fd8', skin: 0 },
+    lines: ['"기사단 예산은 백성의 세금입니다. 정직한 값만 내겠습니다."', '"지난 갑옷, 값어치를 했습니다. 인정하죠."', '"전우 셋이 그 갑옷 덕에 살았습니다."', '"기사단장님이 보내신 겁니다. 감사의 표시라고."', '"당신의 망치질은 기사의 검술만큼 정직하군요."', '"기사단의 이름으로, 이 대장간을 왕실 지정 공방으로 추천했습니다."'],
+    gift: { mats: { silver: 10 } } },
+];
+export const REG_CHANCE = 0.38;   // 손님이 올 때 단골일 확률
+export const LEGEND = [            // 무기의 여정 단계 (공적 수)
+  { n: 0, name: '갓 태어난' }, { n: 2, name: '이름이 알려진' }, { n: 4, name: '노래가 된' }, { n: 7, name: '전설의' },
+];

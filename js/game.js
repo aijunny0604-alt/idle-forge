@@ -1,12 +1,14 @@
 /* 게임 규칙·경제 (화면과 분리된 순수 로직) */
-import { GRADES, METALS, GEMS, BLUEPRINTS, STAGES, ROLES, GIVEN, BIDDERS, BRANCH_TOWNS, PREFIX, EPITHET, OPTS, FLAVOR, NEWS, AWAKEN, FEEL, UPGRADES, BIZUP, KINDS, BP, MT, GM, QUESTS, FOES, PLACES, GEM_FX } from './data.js';
+import { GRADES, METALS, GEMS, BLUEPRINTS, STAGES, ROLES, GIVEN, BIDDERS, BRANCH_TOWNS, PREFIX, EPITHET, OPTS, FLAVOR, NEWS, AWAKEN, FEEL, UPGRADES, BIZUP, KINDS, BP, MT, GM, QUESTS, FOES, PLACES, GEM_FX, REGULARS, TRAITS, REG_CHANCE, LEGEND } from './data.js';
 
 export const SAVE_KEY = 'hammer-hearth-v2';
 export const now = () => Date.now();
 export const rnd = (a, b) => a + Math.random() * (b - a);
 export const pick = a => a[Math.floor(Math.random() * a.length)];
-let SPEED = 1;
+let SPEED = 1, HOLD = false;
 export function setSpeed(s) { SPEED = s; }
+/** 단조·흥정 중에는 손님이 참고 기다려 줌 */
+export function setHold(v) { HOLD = v; }
 
 /* ---------- 이벤트 버스 ---------- */
 const listeners = {};
@@ -30,6 +32,7 @@ export function fresh() {
     auction: null, branches: [], scav: null,
     chron: [], firsts: {}, uid: 1, ended: false, tut: 0,
     reviews: [], pendingRev: [], revStat: { n: 0, sum: 0 }, quests: { done: {} }, nextQuestAt: 0,
+    mastery: {}, regs: {}, ledger: [],
     stats: { crafted: 0, sold: 0, earned: 0, best: null, firstSale: null, perfect: 0, start: now() },
     last: now(),
   };
@@ -39,7 +42,7 @@ export function load() {
   const f = fresh();
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (d && d.v === 2) S = { ...f, ...d, mats: { ...f.mats, ...d.mats }, gems: { ...f.gems, ...d.gems }, up: { ...f.up, ...d.up }, stats: { ...f.stats, ...d.stats }, quests: { ...f.quests, ...d.quests }, revStat: { ...f.revStat, ...d.revStat }, demand: { ...f.demand, ...d.demand }, matMod: { ...f.matMod, ...d.matMod } };
+    if (d && d.v === 2) S = { ...f, ...d, mats: { ...f.mats, ...d.mats }, gems: { ...f.gems, ...d.gems }, up: { ...f.up, ...d.up }, stats: { ...f.stats, ...d.stats }, quests: { ...f.quests, ...d.quests }, mastery: { ...d.mastery }, regs: { ...d.regs }, ledger: d.ledger || [], revStat: { ...f.revStat, ...d.revStat }, demand: { ...f.demand, ...d.demand }, matMod: { ...f.matMod, ...d.matMod } };
     else S = f;
   } catch (e) { S = f; }
   S.customers = []; S.nextCustAt = now() + 4000; // 손님은 접속 때 새로 옴
@@ -173,17 +176,30 @@ export function startForge(sel) {
   payCraft(sel);
   return { sel: { ...sel } };
 }
-export function finishForge(job, q) {
+/* ---------- 숙련 (반복 해소) ---------- */
+export const MASTER_N = 3;
+export const mKey = sel => sel.bp + '_' + sel.metal;
+export const mastery = sel => S.mastery[mKey(sel)] || { n: 0, best: 0 };
+export const isMastered = sel => mastery(sel).n >= MASTER_N;
+export const quickQ = sel => +(mastery(sel).best * 0.9).toFixed(2);
+export const canQuick = sel => isMastered(sel) && canCraft(sel);
+export function finishForge(job, q, quick = false) {
+  if (!quick && q >= 0.6) {
+    const k = mKey(job.sel), m = S.mastery[k] ||= { n: 0, best: 0 };
+    m.n++; m.best = Math.max(m.best, q);
+    if (m.n === MASTER_N) { chron(`${MT[job.sel.metal].name} ${BP[job.sel.bp].name}, 이제 손이 기억한다. 숙련 제작이 열렸다.`); emitEv('mastered', job.sel); }
+  }
   let n = S.lv >= 25 && Math.random() < 0.1 ? 2 : 1;
   const items = [];
   for (let i = 0; i < n; i++) {
     const g = rollGrade(q, job.sel.gem, true);
     const it = makeItem(job.sel, g, q);
     it.isNew = recordItem(it, true);
-    gainXp(Math.ceil(Math.sqrt(it.base)) * (1 + q));
+    gainXp(Math.ceil(Math.sqrt(it.base)) * (1 + q) * (quick ? 0.6 : 1));
+    it.quick = quick;
     S.inv.push(it); items.push(it);
   }
-  if (q >= 0.95) S.stats.perfect++;
+  if (q >= 0.95 && !quick) S.stats.perfect++;
   if (n === 2) emitEv('toast', '🌅 새벽 단조! 한 번에 두 점이 나왔습니다');
   return items;
 }
@@ -211,7 +227,41 @@ export function custMatches(c, it) {
   if (c.quest) { const q = QUESTS.find(q => q.id === c.quest); return it.bp === q.bp && MT[it.metal].tier >= q.minMetal && it.g >= q.minGrade; }
   return (c.kind === 'any' || BP[it.bp].kind === c.kind) && it.g >= c.minGrade && MT[it.metal].tier >= c.minMetal;
 }
+export const regOf = id => S.regs[id] ||= { heart: 0, xp: 0, visits: 0, gifted: false };
+export const REG = Object.fromEntries(REGULARS.map(r => [r.id, r]));
+export const heartNeed = h => 2 + h;
+function spawnRegular(R) {
+  const role = ROLES.find(x => x.id === R.role), st = regOf(R.id);
+  const maxMetal = Math.max(...METALS.filter(m => metalOpen(m.id)).map(m => m.tier));
+  let kind = R.kind;
+  if (kind !== 'any' && !BLUEPRINTS.some(b => b.kind === kind && S.bps[b.id])) kind = 'any';
+  const t = R.trait;
+  let will = rnd(1.05, 1.5);
+  if (t === 'generous') will += 0.15; if (t === 'stingy') will = Math.max(1, will - 0.22);
+  const c = {
+    id: S.uid++, role: R.role, name: R.name, kind, reg: R.id, trait: t,
+    minGrade: Math.max(0, role.minGrade - 1), minMetal: Math.min(Math.max(0, role.minMetal - 1), maxMetal),
+    budget: rnd(...role.budget) * (1 + S.show.filter(x => x.g >= 2).length * 0.04 + fameBoost() + st.heart * 0.06),
+    will, fails: 0, patience: 100, born: now(), life: 220000,
+  };
+  st.visits++;
+  // 예전에 사 간 무기 소식 + 수리 의뢰
+  const own = S.ledger.filter(e => e.reg === R.id);
+  if (own.length) {
+    const e = own[own.length - 1];
+    S.pendingRev.push({ at: now() + 6000 / SPEED, it: e.it, who: R.name, role: R.role, ledger: e.id, back: true });
+    const worn = own.filter(e => e.feats.length >= 2 && now() - (e.fixed || 0) > 300000 / SPEED);
+    if (worn.length && Math.random() < 0.55) c.repair = worn[Math.floor(Math.random() * worn.length)].id;
+  }
+  S.customers.push(c);
+  emitEv('custIn', c);
+}
 function spawnCustomer() {
+  if (Math.random() < REG_CHANCE) {
+    const here = new Set(S.customers.map(c => c.reg));
+    const cand = REGULARS.filter(r => r.stage <= S.stage && !here.has(r.id));
+    if (cand.length) return spawnRegular(pick(cand));
+  }
   const roles = ROLES.filter(r => r.stage <= S.stage);
   const w = roles.map((r, i) => 1 + i * 0.6);
   let x = Math.random() * w.reduce((a, b) => a + b, 0), role = roles[0];
@@ -224,37 +274,106 @@ function spawnCustomer() {
     id: S.uid++, role: role.id, name: `${role.name} ${pick(GIVEN)}`, kind,
     minGrade: role.minGrade, minMetal: Math.min(role.minMetal, maxMetal),
     budget: rnd(...role.budget) * (1 + showBoost), will: rnd(1.0, 1.6), fails: 0,
-    patience: 100, born: now(), life: 110000,
+    patience: 100, born: now(), life: 170000,
   };
   S.customers.push(c);
   emitEv('custIn', c);
 }
 export function offerPrice(c, it) { return Math.round(marketValue(it) * c.budget); }
-export function hint(c) { return c.will > 1.42 ? '눈이 반짝인다' : c.will > 1.2 ? '관심이 있어 보인다' : '지갑을 만지작거린다'; }
+export function willFor(c, it) {
+  let w = c.will;
+  if (c.trait === 'showoff' && it && it.g >= 3) w += 0.35;
+  if (c.trait === 'picky' && it) w += it.q >= 0.85 ? 0.25 : -0.12;
+  return Math.max(0.95, w);
+}
+export const maxFails = c => c.trait === 'shy' ? 3 : 2;
+function heartGain(id, x) {
+  const st = regOf(id), R = REG[id]; if (!R || st.heart >= 5) return;
+  st.xp += x;
+  while (st.heart < 5 && st.xp >= heartNeed(st.heart)) {
+    st.xp -= heartNeed(st.heart); st.heart++;
+    const ev = { R, heart: st.heart, line: R.lines[st.heart] };
+    if (st.heart >= 3 && !st.gifted) {
+      st.gifted = true; const g = R.gift;
+      if (g.gems) for (const [k, n] of Object.entries(g.gems)) S.gems[k] += n;
+      if (g.mats) for (const [k, n] of Object.entries(g.mats)) S.mats[k] += n;
+      ev.gift = g;
+    }
+    if (st.heart === 5) chron(`<b>${R.name}</b>이(가) 평생 단골이 되었다. "${R.lines[5].replace(/"/g, '')}"`);
+    else if (st.heart === 3) chron(`${R.name}이(가) 선물을 들고 왔다.`);
+    emitEv('heart', ev);
+  }
+}
+export function hint(c, it) {
+  const w = it ? willFor(c, it) : c.will;
+  if (c.trait === 'picky' && it && it.q < 0.85) return '품질을 꼼꼼히 살피더니 고개를 갸웃한다';
+  if (c.trait === 'showoff' && it && it.g >= 3) return '눈이 휘둥그레졌다! 자랑하고 싶어 안달이다';
+  return w > 1.42 ? '눈이 반짝인다' : w > 1.2 ? '관심이 있어 보인다' : '지갑을 만지작거린다';
+}
 /** ask: 1 / 1.15 / 1.3 / 1.5 → {ok, price, left} */
 export function haggle(cid, itemId, ask) {
   const c = S.customers.find(x => x.id === cid), it = S.inv.find(x => x.id === itemId) || S.show.find(x => x.id === itemId);
   if (!c || !it) return null;
-  if (ask <= c.will) {
+  const w = willFor(c, it);
+  if (ask <= w + 1e-6) {
     const price = Math.round(offerPrice(c, it) * ask);
     removeItem(it.id); S.customers = S.customers.filter(x => x !== c);
     S.rep += repGain(it) * (ask > 1 ? 1.2 : 1);
     gotMoney(price, it, 'customer');
-    scheduleReview(it, c);
+    const lid = addLedger(it, c, price);
+    scheduleReview(it, c, null, lid);
+    if (c.reg) heartGain(c.reg, (c.trait === 'stingy' ? 2 : 1) + (it.g >= 3 ? 0.5 : 0));
     if (!S.firsts.haggle && ask >= 1.3) { S.firsts.haggle = 1; chron(`배짱 흥정 성공! ${c.name}에게 ${fmt(price)}골드를 받아냈다.`); }
     return { ok: true, price, c, it };
   }
   c.fails++; c.will = Math.max(1, c.will - 0.05);
-  if (c.fails >= 2) { S.customers = S.customers.filter(x => x !== c); return { ok: false, left: true, c }; }
-  return { ok: false, left: false, c };
+  if (c.fails >= maxFails(c)) { S.customers = S.customers.filter(x => x !== c); if (c.reg) { const st = regOf(c.reg); st.xp = Math.max(0, st.xp - 1); } return { ok: false, left: true, c }; }
+  let counter = null;
+  if (c.trait === 'haggler' && ask > 1) counter = Math.max(1, Math.floor(Math.min(ask - 0.02, willFor(c, it)) * 100) / 100);
+  return { ok: false, left: false, c, counter };
 }
 
 /* ---------- 전투 후기 ---------- */
 export const fameAvg = () => S.revStat.n ? S.revStat.sum / S.revStat.n : 0;
 function fameBoost() { return S.revStat.n >= 3 ? (fameAvg() - 3) * 0.05 : 0; }
-function scheduleReview(it, c, quest) {
+const itSnap = it => ({ name: it.name, g: it.g, q: it.q, bp: it.bp, metal: it.metal, gem: it.gem, atk: it.atk, def: it.def });
+function scheduleReview(it, c, quest, lid) {
   if (c.role === 'collector') return;
-  S.pendingRev.push({ at: now() + rnd(40000, 110000) / SPEED, it: { name: it.name, g: it.g, q: it.q, bp: it.bp, metal: it.metal, gem: it.gem, atk: it.atk, def: it.def }, who: c.name, role: c.role, quest: quest || null });
+  S.pendingRev.push({ at: now() + rnd(40000, 110000) / SPEED, it: itSnap(it), who: c.name, role: c.role, quest: quest || null, ledger: lid || null });
+}
+/* ---------- 무기의 여정 ---------- */
+function addLedger(it, c, price) {
+  const e = { id: it.id, it: itSnap(it), owner: c.name, reg: c.reg || null, role: c.role, price, t: now(), feats: [], kills: 0, lv: 0 };
+  S.ledger.push(e);
+  if (S.ledger.length > 80) { const i = S.ledger.reduce((bi, x, i, a) => x.feats.length < a[bi].feats.length ? i : bi, 0); S.ledger.splice(i, 1); }
+  return e.id;
+}
+export const legendOf = e => { let L = LEGEND[0]; for (const x of LEGEND) if (e.feats.length >= x.n) L = x; return L; };
+function addFeat(lid, r) {
+  const e = S.ledger.find(x => x.id === lid); if (!e) return;
+  if (r.stars < 3) { e.feats.push({ t: now(), text: r.text, stars: r.stars, bad: true }); return; }
+  const k = Math.round(rnd(1, 4) * (r.stars - 2) * (1 + e.it.g * 0.5));
+  e.kills += k;
+  e.feats.push({ t: now(), text: r.text, stars: r.stars, foe: r.foe, dmg: r.dmg, kills: k });
+  const good = e.feats.filter(f => !f.bad).length;
+  const lv = LEGEND.reduce((a, x, i) => good >= x.n ? i : a, 0);
+  if (lv > e.lv) {
+    e.lv = lv; const L = LEGEND[lv];
+    S.rep += GRADES[e.it.g].rep * 4 * lv;
+    chron(`⚔️ ${e.owner}의 ${josa(e.it.name, '이', '가')} <b>${L.name} 무기</b>가 되었다. (적 ${e.kills}을 쓰러뜨림)`);
+    emitEv('legend', { e, L, lv });
+  }
+}
+export function repair(cid, score) {
+  const c = S.customers.find(x => x.id === cid); if (!c || !c.repair) return null;
+  const e = S.ledger.find(x => x.id === c.repair); c.repair = null; if (!e) return null;
+  e.fixed = now();
+  const pay = Math.max(5, Math.round(e.price * (0.15 + 0.25 * score)));
+  S.gold += pay; S.stats.earned += pay;
+  e.feats.push({ t: now(), text: score >= 0.95 ? '리네가 손본 뒤 처음 샀을 때보다 더 날카로워졌다.' : score >= 0.65 ? '리네의 대장간에서 이가 빠진 곳을 다시 벼렸다.' : '급하게 손봤다. 그래도 아직 쓸 만하다.', stars: 0, fix: true });
+  if (c.reg) heartGain(c.reg, score >= 0.65 ? 1 : 0.5);
+  emitEv('money', { price: pay, how: 'customer' });
+  return { e, pay };
 }
 const FEATS = ['첫 일격에 놈의 방패째로 갈라 버렸다.', '한 번 휘두르자 셋이 한꺼번에 나가떨어졌다.', '갑옷 틈을 정확히 파고들었다. 손맛이 소름 돋을 정도였다.', '밤새 싸웠는데 날이 하나도 상하지 않았다.', '동료가 "그 칼 어디서 샀냐"고 세 번이나 물었다.'];
 function genReview(p) {
@@ -277,7 +396,11 @@ function genReview(p) {
   else if (kind === 'tool') text = stars >= 4 ? '말발굽 소리가 경쾌해졌다! 장날까지 한 번도 안 빠졌다.' : stars === 3 ? '쓸 만하다. 말이 싫어하진 않는다.' : '사흘 만에 빠져 버렸다. 말이 절뚝거린다…';
   else text = stars >= 4 ? '연회장에 들어서자 모든 시선이 머리 위로 쏠렸다. 다들 어느 대장간 솜씨냐고 묻더라.' : '예쁘긴 한데 좀 무겁다.';
   if (it.gem !== 'none' && stars >= 3 && GEM_FX[it.gem] && kind !== 'tool') text += ` 게다가 ${GEM_FX[it.gem]}.`;
-  const r = { id: S.uid++, t: now(), who: p.who, role: p.role, stars, text, it, foe: foe.n, dmg: kind === 'weapon' && stars >= 4 ? dmg : 0, quest: p.quest };
+  if (p.back) text = `(다시 찾아와서) ` + text;
+  const r = { id: S.uid++, t: now(), who: p.who, role: p.role, stars, text, it, foe: foe.n, dmg: kind === 'weapon' && stars >= 4 ? dmg : 0, quest: p.quest, back: !!p.back };
+  if (p.ledger) addFeat(p.ledger, r);
+  const regId = REGULARS.find(x => x.name === p.who)?.id;
+  if (regId && stars >= 4 && !p.back) heartGain(regId, 1);
   S.revStat.n++; S.revStat.sum += stars;
   const d = (stars - 3) * GRADES[it.g].rep * 2 * (1 + MT[it.metal].tier * 0.3);
   S.rep = Math.max(0, S.rep + d); r.rep = Math.round(d);
@@ -315,7 +438,7 @@ export function fulfillQuest(cid, itemId) {
   S.quests.done[q.id] = true;
   chron(`<b>특별 의뢰 완료</b> — ${q.who}에게 ${it.name}을(를) 건넸다.`);
   if (R.gold) gotMoney(R.gold, it, 'customer');
-  scheduleReview(it, c, q.id);
+  scheduleReview(it, c, q.id, addLedger(it, c, R.gold || 0));
   return { q, it, c };
 }
 
@@ -477,6 +600,7 @@ export function step(dt) {
   if (!S.nextCustAt) S.nextCustAt = t + 3000;
   if (t >= S.nextCustAt) { if (S.customers.length < 3) spawnCustomer(); S.nextCustAt = t + rnd(0.7, 1.3) * interval; }
   for (const c of [...S.customers]) {
+    if (HOLD) c.born += dt * 1000 / SPEED;
     c.patience = Math.max(0, 100 - (t - c.born) / (c.life / SPEED) * 100);
     if (c.patience <= 0) { S.customers = S.customers.filter(x => x !== c); if (c.quest) S.nextQuestAt = t + 120000 / SPEED; emitEv('custLeave', { c, angry: true }); }
   }
@@ -510,4 +634,6 @@ export function teaser() {
   if (nb) return `떠도는 소문 — "${STAGES[nb.stage].name}만 손댈 수 있다는 「${nb.name}」 도안이 있다더군."`;
   return '떠도는 소문 — "심연석 왕관을 전설 등급으로 벼린 자는 아직 없다."';
 }
-export { QUESTS, GRADES, METALS, GEMS, BLUEPRINTS, STAGES, KINDS, BP, MT, GM, UPGRADES, BIZUP, AWAKEN, ROLES };
+export { REGULARS, TRAITS, LEGEND, QUESTS, GRADES, METALS, GEMS, BLUEPRINTS, STAGES, KINDS, BP, MT, GM, UPGRADES, BIZUP, AWAKEN, ROLES };
+/* 테스트용 */
+export const _debugSpawnReg = id => spawnRegular(REG[id]);

@@ -6,7 +6,7 @@ import { OutputPass } from '../vendor/three/jsm/postprocessing/OutputPass.js';
 import { buildTextures, buildSprites, SPR, toon } from './toon.js';
 import { buildRoom, buildPerson, buildHammer, buildItem, buildCat } from './models.js';
 import { initFx, updateFx, FX, emit } from './fx.js';
-import { GRADES, ROLES, MT } from './data.js';
+import { GRADES, ROLES, MT, REGULARS } from './data.js';
 
 export const W = {}; // 공유 월드 상태
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -184,11 +184,12 @@ const QUEUE = [v3(4.55, 0, 1.35), v3(4.55, 0, 0.45), v3(4.55, 0, -0.45)];
 const DOOR = v3(9.5, 0, 3.4);
 export function spawnCustomerModel(c) {
   const role = ROLES.find(r => r.id === c.role);
-  const female = Math.random() < 0.5;
+  const L = c.reg ? REGULARS.find(r => r.id === c.reg)?.look : null;
+  const female = L ? L.female : Math.random() < 0.5;
   const p = buildPerson({
-    female, height: R(1.45, 1.72), skin: SKINS[Math.floor(Math.random() * SKINS.length)],
-    hair: HAIRS[Math.floor(Math.random() * HAIRS.length)], hairStyle: female ? (Math.random() < .5 ? 'long' : 'ponytail') : 'short',
-    eye: ['#5a8fd8', '#4a9a5a', '#8a5a3a', '#7a5ad8'][Math.floor(Math.random() * 4)],
+    female, height: L ? (female ? 1.6 : 1.7) : R(1.45, 1.72), skin: SKINS[L ? L.skin : Math.floor(Math.random() * SKINS.length)],
+    hair: L ? L.hair : HAIRS[Math.floor(Math.random() * HAIRS.length)], hairStyle: L ? L.hairStyle : female ? (Math.random() < .5 ? 'long' : 'ponytail') : 'short',
+    eye: L ? L.eye : ['#5a8fd8', '#4a9a5a', '#8a5a3a', '#7a5ad8'][Math.floor(Math.random() * 4)],
     top: role.cloth, bottom: '#4a3a30', boots: '#4a3020', hat: role.hat, hatColor: role.cloth,
   });
   setupAnimator(p);

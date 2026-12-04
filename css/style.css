@@ -317,3 +317,60 @@ kbd{font-family:'Jua';background:#fff;border-radius:6px;padding:0 5px;box-shadow
 .battle p{margin:3px 0;font-size:12.5px;line-height:1.5;color:#f3e2cc}
 .battle b{font-family:'Jua';font-size:15px}
 .dmg.big{font-size:28px;color:#ffd166;text-shadow:0 2px 0 #a03a10;animation:pop .5s var(--spring) .5s both}
+
+/* ---------- 숙련 · 단골 · 무기의 여정 ---------- */
+.hearts{display:inline-flex;gap:1px;font-size:13px;vertical-align:middle}
+.hearts i{font-style:normal;color:#ead3c0}
+.hearts i.on{color:#ff6f91;animation:pop .4s var(--spring) both}
+.bubble.reg{box-shadow:0 0 0 3px var(--pink),0 4px 0 #d9b48a}
+.bubble.reg.match{box-shadow:0 0 0 3px var(--pink),0 4px 0 #d9b48a,0 0 18px var(--accent2)}
+.bubble .rb{position:absolute;bottom:-6px;right:-10px;background:var(--pink);color:#fff;font-style:normal;font-family:'Jua';font-size:11px;border-radius:10px;padding:1px 6px;box-shadow:0 2px 0 #d06a88}
+.mastery{margin-top:10px;background:#fff;border-radius:14px;padding:9px 12px;box-shadow:0 3px 0 #f0dcc0;font-size:12.5px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.mastery b{font-family:'Jua';font-size:14px}
+.mastery.done{background:linear-gradient(135deg,#fff8d8,#fff);box-shadow:0 0 0 2px #ffd166,0 3px 0 #f0dcc0;animation:pop .45s var(--spring) both}
+.mastery.done>div:first-child{flex:1 1 100%}
+.pips{display:inline-flex;gap:4px}
+.pips i{width:14px;height:14px;border-radius:50%;background:#f0dcc0;display:block}
+.pips i.on{background:radial-gradient(circle at 35% 35%,#fff3b0,#ffb020);box-shadow:0 0 6px #ffc93c;animation:pop .4s var(--spring) both}
+.btn.quick{background:linear-gradient(180deg,#fff2a8,#ffc93c);box-shadow:0 4px 0 #d9a020,0 6px 14px rgba(200,140,0,.25)}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tab{flex:1;border:0;border-radius:14px;padding:8px 6px;background:#fbefdc;color:var(--dim);font-family:'Jua';font-size:14px;cursor:pointer;transition:transform .25s var(--spring),background .2s}
+.tab.on{background:#fff;color:var(--ink);box-shadow:0 3px 0 #ecd3b0;transform:translateY(-2px)}
+.tab:hover{transform:translateY(-2px)}
+.jour,.reg{background:#fff;border-radius:16px;padding:10px 12px;margin-bottom:9px;box-shadow:0 3px 0 #f0dcc0;animation:slideIn .4s var(--spring) both}
+.jour .rh{display:flex;gap:10px;align-items:center}
+.jour .rh img{width:56px;height:56px}
+.jour .grow{flex:1;font-size:12.5px;line-height:1.45}
+.jour .lgn{font-family:'Jua';color:#b08a5a}
+.jour.lv1{box-shadow:0 0 0 2px #9fd8b8,0 3px 0 #f0dcc0}
+.jour.lv2{box-shadow:0 0 0 2px #7fb8ff,0 3px 0 #f0dcc0}
+.jour.lv3{background:radial-gradient(circle at 20% 20%,#fff4c8,#fff 70%);box-shadow:0 0 0 3px #ffc93c,0 0 18px rgba(255,190,60,.5),0 3px 0 #f0dcc0}
+.jour.lv3 .lgn{color:#d98a00}
+.feats{margin:8px 0 0;padding-left:0;list-style:none;font-size:12px;line-height:1.5;border-left:3px solid #f0dcc0}
+.feats li{padding:2px 0 2px 9px}
+.feats li.bad{color:#b06a6a}.feats li.fix{color:#5a8a6a}
+.reg{display:flex;gap:10px;align-items:flex-start}
+.reg .av{font-size:30px;width:44px;text-align:center}
+.reg .grow{flex:1;font-size:12.5px;line-height:1.45}
+.reg .grow b{font-family:'Jua';font-size:15px}
+.reg p{margin:5px 0;color:var(--ink)}
+.reg .bar{width:100%}
+.reg.lock{opacity:.55}
+.trait{display:inline-block;background:#fff0f4;color:#c0507a;border-radius:10px;padding:2px 8px;font-size:11.5px;margin-top:3px}
+.greet{font-style:italic;color:#8a5a3a}
+.repairReq{display:flex;align-items:center;gap:10px;background:#eefaf2;border-radius:14px;padding:9px 12px;margin:10px 0;box-shadow:0 0 0 2px #9fd8b8;animation:pop .45s var(--spring) both}
+.repairReq img{width:52px;height:52px}
+.repairReq .grow{flex:1;font-size:12.5px}
+.btn.ask.counter{width:100%;margin:8px 0;background:linear-gradient(180deg,#fff0f4,#ffd0de);box-shadow:0 4px 0 #e08aa8;animation:pop .45s var(--spring) both}
+.battle.heart{background:linear-gradient(135deg,#5a2a3a,#8a3a5a);box-shadow:0 8px 0 #3a1a28,0 14px 30px rgba(0,0,0,.3)}
+.battle.heart .bt{color:#ffb0c8}
+.battle.legend{background:linear-gradient(135deg,#4a3410,#7a5418);box-shadow:0 8px 0 #2a1a08,0 0 30px rgba(255,200,80,.45)}
+.battle.legend .bt{color:#ffe08a}
+.battle .hearts i{color:#7a4a5a}.battle .hearts i.on{color:#ff8fb1}
+.battle .bi.big{font-size:54px;display:flex;align-items:center;justify-content:center}
+.battle .gift{margin-top:6px;font-family:'Jua';color:#c0507a;font-size:13px}
+.say{position:fixed;left:0;top:0;background:#fff;color:var(--ink);font-family:'Jua';font-size:14px;padding:7px 13px;border-radius:16px;box-shadow:0 4px 0 #d9b48a,0 8px 18px rgba(0,0,0,.15);white-space:nowrap;max-width:300px;overflow:hidden;text-overflow:ellipsis;pointer-events:none;opacity:0}
+.say::after{content:'';position:absolute;bottom:-7px;left:50%;margin-left:-7px;border:7px solid transparent;border-top-color:#fff;border-bottom:0}
+.say.on{animation:sayIn .45s var(--spring) forwards}
+.say.out{animation:toastOut .3s ease-in forwards}
+@keyframes sayIn{0%{opacity:0;margin-top:14px;scale:.6}100%{opacity:1;margin-top:0;scale:1}}

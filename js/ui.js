@@ -1,11 +1,12 @@
 import * as G from './game.js';
-import { S, fmt, fmtR, feel, BP, MT, GM, GRADES, METALS, GEMS, BLUEPRINTS, STAGES, KINDS, UPGRADES, BIZUP, AWAKEN } from './game.js';
+import { S, fmt, fmtR, feel, BP, MT, GM, GRADES, METALS, GEMS, BLUEPRINTS, STAGES, KINDS, UPGRADES, BIZUP, AWAKEN, REGULARS, TRAITS, LEGEND } from './game.js';
 import { itemIcon, toScreen, W } from './world.js';
 import { SFX, AUDIO, setBgm, setSfx } from './audio.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-export const UI = { panel: null, busy: false, dispGold: 0 };
+export const UI = { panel: null, busy: false, dispGold: 0, revTab: 'rev' };
+export const hearts = (h, xp = 0) => '<span class="hearts">' + [0, 1, 2, 3, 4].map(i => `<i class="${i < h ? 'on' : ''}">♥</i>`).join('') + '</span>';
 const KIND_ICON = { tool: '🐴', weapon: '⚔️', armor: '🛡️', acc: '💍', any: '✨' };
 const ROLE_ICON = { farmer: '👨‍🌾', wanderer: '🧭', guard: '💂', soldier: '🪖', adventurer: '🎒', merc: '🪓', knight: '🛡️', noble: '🎩', collector: '🧐', prince: '👑' };
 const gTag = g => `<b class="gt" style="--gc:${GRADES[g].color}">${GRADES[g].name}</b>`;
@@ -78,11 +79,29 @@ export function hud(dt) {
     const k = S.work.on ? S.workT / G.workInterval() : 0;
     ab.innerHTML = `<img src="${itemIcon({ bp: S.work.bp, metal: S.work.metal, gem: S.work.gem }, 64)}"><div><b>도제 ${S.up.appr}명</b> ${S.work.on ? '작업 중' : '쉬는 중'}<div class="bar"><i style="width:${k * 100}%"></i></div></div>`;
   } else ab.classList.add('hidden');
-  bubbles();
+  bubbles(); sayTick();
   auctionBox();
   if (UI.panel && UI.live) UI.live();
 }
 
+/* ---------- 손님 대사 (머리 위 말풍선) ---------- */
+const SAYS = new Map();
+export function say(cid, text, ms = 3200) {
+  let e = SAYS.get(cid)?.el;
+  if (!e) { e = document.createElement('div'); e.className = 'say'; $('#bubbles').appendChild(e); }
+  e.textContent = text; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on');
+  const rec = { el: e, until: performance.now() + ms }; SAYS.set(cid, rec);
+}
+function sayTick() {
+  const t = performance.now();
+  for (const [cid, r] of SAYS) {
+    const p = W.customers.get(cid);
+    if (!p || t > r.until) { r.el.classList.add('out'); setTimeout(() => r.el.remove(), 300); SAYS.delete(cid); continue; }
+    const s = toScreen(p.root.position.clone().setY(p.s * 1.95 + 0.25));
+    const w = r.el.offsetWidth / 2 + 12; r.el.style.transform = `translate(${Math.min(innerWidth - w, Math.max(w, s.x))}px,${s.y - 70}px) translateX(-50%)`;
+  }
+}
+export function wantText(c) { return `${c.kind === 'any' ? '좋은 물건' : KINDS[c.kind]}${c.minMetal > 0 ? ` (${METALS[c.minMetal].name} 이상)` : ''}${c.minGrade > 0 ? ` (${GRADES[c.minGrade].name} 이상)` : ''}`; }
 /* ---------- 손님 말풍선 ---------- */
 function bubbles() {
   const box = $('#bubbles');
@@ -94,6 +113,7 @@ function bubbles() {
     if (!b) {
       b = document.createElement('div'); b.className = 'bubble'; b.dataset.cid = c.id; b.dataset.act = 'cust'; b.dataset.id = c.id;
       if (c.quest) b.classList.add('quest');
+      if (c.reg) { b.classList.add('reg'); b.insertAdjacentHTML('beforeend', `<i class="rb">${c.repair ? '🔧' : '♥' + G.regOf(c.reg).heart}</i>`); }
       b.innerHTML = c.quest ? `<span class="want">❗</span><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16"/></svg>` : `<span class="want">${KIND_ICON[c.kind]}</span>${c.minGrade > 0 ? `<i class="dot" style="background:${GRADES[c.minGrade].color}"></i>` : ''}<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16"/></svg>`;
       box.appendChild(b);
     }
@@ -159,15 +179,19 @@ function pCraft() {
       <div>예상가 <b>${fmt(lo)} ~ ${fmt(hi)}</b> <small>(신화면 ${fmt(top)})</small></div>
       <div class="probs">${GRADES.map((g, i) => `<span style="--gc:${g.color}" title="${g.name}">${g.name} ${(pn[i] * 100).toFixed(pn[i] < .01 ? 2 : 1)}%<em>→${(pr[i] * 100).toFixed(pr[i] < .01 ? 2 : 1)}%</em></span>`).join('')}</div>
       <small class="dim">보통 솜씨 → 완벽한 단조일 때 확률</small>
-    </div></div>
-    <button class="btn primary wide" data-act="forge" ${G.canCraft(sel) ? '' : 'disabled'}>🔥 직접 단조하기</button>`;
+    </div></div>`;
+  const ms = G.mastery(sel);
+  if (G.isMastered(sel)) h += `<div class="mastery done"><div><b>⚡ 숙련 완료</b> <small>손이 기억하는 조합 · 미니게임 없이 품질 ${Math.round(G.quickQ(sel) * 100)}%로 제작</small></div>
+    <div class="btns"><button class="btn sm quick" data-act="quick" data-n="1" ${G.canCraft(sel) ? '' : 'disabled'}>⚡ 숙련 제작</button><button class="btn sm quick" data-act="quick" data-n="5" ${G.canCraft(sel) ? '' : 'disabled'}>⚡ ×5 연속</button></div></div>`;
+  else h += `<div class="mastery"><b>숙련</b> <span class="pips">${[0, 1, 2].map(i => `<i class="${i < ms.n ? 'on' : ''}"></i>`).join('')}</span> <small>'좋아!' 이상으로 ${G.MASTER_N}번 벼리면 미니게임 없이 바로 만들 수 있어요</small></div>`;
+  h += `<button class="btn primary wide" data-act="forge" ${G.canCraft(sel) ? '' : 'disabled'}>🔥 직접 단조하기</button>`;
   if (S.up.appr > 0) {
     const w = S.work;
     h += `<div class="appr"><div class="sec">도제 공방 <small>도제 ${S.up.appr}명 · ${G.workInterval().toFixed(1)}초마다 1점</small></div>
       <div class="row"><img src="${itemIcon({ bp: w.bp, metal: w.metal, gem: w.gem }, 64)}"><div class="grow">지금 지시: <b>${MT[w.metal].name} ${BP[w.bp].name}${w.gem !== 'none' ? ' + ' + GM[w.gem].name : ''}</b><br><small>도제 솜씨는 보통이라 높은 등급은 드뭅니다</small></div></div>
       <div class="btns"><button class="btn sm" data-act="workSet">이 조합으로 지시</button><button class="btn sm ${w.on ? 'primary' : ''}" data-act="workToggle">${w.on ? '작업 중 ⏸' : '쉬는 중 ▶'}</button><button class="btn sm" data-act="workDest">${w.dest === 'sell' ? '일반·고급은 바로 도매' : '모두 창고로'}</button></div></div>`;
   }
-  UI.live = () => { const b = document.querySelector('#panel [data-act=forge]'); if (b) b.disabled = !G.canCraft(S.sel) || UI.busy; };
+  UI.live = () => { document.querySelectorAll('#panel [data-act=forge], #panel [data-act=quick]').forEach(b => b.disabled = !G.canCraft(S.sel) || UI.busy); };
   return h;
 }
 
@@ -247,13 +271,50 @@ function pBiz() {
 }
 export const stars = n => '<span class="stars">' + '★'.repeat(n) + '<i>' + '★'.repeat(5 - n) + '</i></span>';
 function pRev() {
+  const tabs = `<div class="tabs">${[['rev', '💬 후기'], ['legend', '⚔️ 무기의 여정'], ['regs', '♥ 단골']].map(([k, n]) => `<button class="tab ${UI.revTab === k ? 'on' : ''}" data-act="revTab" data-id="${k}">${n}</button>`).join('')}</div>`;
+  if (UI.revTab === 'legend') return tabs + pLegend();
+  if (UI.revTab === 'regs') return tabs + pRegs();
   const avg = G.fameAvg();
-  let h = `<div class="codexHead"><b>${S.revStat.n ? avg.toFixed(1) : '-'}</b> ${S.revStat.n ? stars(Math.round(avg)) : ''} <small>후기 ${S.revStat.n}개 · 평점이 높을수록 손님들이 더 비싸게 삽니다</small></div>`;
+  let h = tabs + `<div class="codexHead"><b>${S.revStat.n ? avg.toFixed(1) : '-'}</b> ${S.revStat.n ? stars(Math.round(avg)) : ''} <small>후기 ${S.revStat.n}개 · 평점이 높을수록 손님들이 더 비싸게 삽니다</small></div>`;
   if (S.pendingRev.length) h += `<p class="hint">⏳ ${S.pendingRev.length}명이 내 물건을 들고 모험 중이에요. 곧 후기가 도착합니다.</p>`;
   if (!S.reviews.length) h += `<p class="hint">손님에게 물건을 팔면, 그 손님이 실전에서 써 보고 후기를 남깁니다.</p>`;
   h += S.reviews.map(r => `<div class="rev ${r.quest ? 'q' : ''} s${r.stars}"><div class="rh"><span class="av">${ROLE_ICON[r.role] || '🙂'}</span><div class="grow"><b>${esc(r.who)}</b> ${stars(r.stars)}<br><small>${esc(r.it.name)}${r.quest ? ' · ⭐특별 의뢰' : ''}</small></div><img src="${itemIcon(r.it, 56)}"></div>
     <p>${esc(r.text)}</p>${r.dmg ? `<div class="dmg">💥 ${r.dmg.toLocaleString()} 피해 · vs ${esc(r.foe)}</div>` : ''}${r.rep ? `<small class="${r.rep > 0 ? 'up' : 'down'}">명성 ${r.rep > 0 ? '+' : ''}${r.rep}</small>` : ''}</div>`).join('');
   return h;
+}
+function pLegend() {
+  const L = [...S.ledger].sort((a, b) => b.lv - a.lv || b.feats.length - a.feats.length || b.t - a.t);
+  let h = `<p class="hint">내가 판 물건은 주인과 함께 모험을 떠납니다. 공적이 쌓이면 <b>이름이 알려진 → 노래가 된 → 전설의</b> 무기가 되고, 대장간 명성도 오릅니다.</p>`;
+  if (!L.length) return h + `<p class="hint">아직 세상에 나간 작품이 없어요.</p>`;
+  for (const e of L) {
+    const lg = LEGEND[e.lv];
+    h += `<div class="jour lv${e.lv}"><div class="rh"><img src="${itemIcon(e.it, 64)}"><div class="grow"><small class="lgn">${lg.name} 무기</small><br><b style="color:${GRADES[e.it.g].color}">${esc(e.it.name)}</b><br><small>주인 ${ROLE_ICON[e.role] || ''} ${esc(e.owner)} · ⚔️ 적 ${e.kills} · 공적 ${e.feats.filter(f => !f.bad && !f.fix).length}</small></div></div>
+      ${e.feats.length ? `<ol class="feats">${e.feats.slice(-4).map(f => `<li class="${f.bad ? 'bad' : f.fix ? 'fix' : ''}">${f.fix ? '🔧 ' : f.bad ? '💢 ' : '⚔️ '}${esc(f.text.length > 70 ? f.text.slice(0, 70) + '…' : f.text)}</li>`).join('')}</ol>` : '<small class="dim">주인과 함께 첫 모험을 떠났다…</small>'}</div>`;
+  }
+  return h;
+}
+function pRegs() {
+  let h = `<p class="hint">단골은 성격마다 흥정 방식이 달라요. 물건을 팔수록 호감(♥)이 오르고, 이야기와 선물이 열립니다. 호감 1당 손님 예산 +6%.</p>`;
+  for (const R of REGULARS) {
+    const st = S.regs[R.id], T = TRAITS[R.trait], met = st && st.visits;
+    if (R.stage > S.stage && !met) { h += `<div class="reg lock"><span class="av">❔</span><div class="grow"><b>???</b><br><small>${STAGES[R.stage].name}부터 찾아옵니다</small></div></div>`; continue; }
+    h += `<div class="reg"><span class="av">${R.icon}</span><div class="grow"><b>${met ? esc(R.name) : '아직 만나지 못한 손님'}</b> ${met ? hearts(st.heart) : ''}<br>
+      <small class="trait">${T.icon} ${T.name} — ${T.desc}</small>${met ? `<p>${esc(R.lines[st.heart])}</p>${st.heart < 5 ? `<div class="bar"><i style="width:${st.xp / G.heartNeed(st.heart) * 100}%"></i></div>` : '<small class="up">평생 단골</small>'}` : ''}</div></div>`;
+  }
+  return h;
+}
+export function heartCard(ev) {
+  const box = document.createElement('div'); box.className = 'battle heart'; box.dataset.act = 'dock'; box.dataset.id = 'rev';
+  const g = ev.gift ? [...Object.entries(ev.gift.gems || {}).map(([k, n]) => `💎 ${GM[k].name} ×${n}`), ...Object.entries(ev.gift.mats || {}).map(([k, n]) => `⛏️ ${MT[k].name} ×${n}`)].join(' · ') : '';
+  box.innerHTML = `<div class="bt">♥ 호감 상승</div><div class="bb"><div class="bi big">${ev.R.icon}</div><div class="bx"><b>${esc(ev.R.name)}</b> ${hearts(ev.heart)}<p>${esc(ev.line)}</p>${g ? `<div class="gift">🎁 선물: ${g}</div>` : ''}</div></div>`;
+  $('#battleBox').appendChild(box);
+  setTimeout(() => { box.classList.add('out'); setTimeout(() => box.remove(), 500); }, 6500);
+}
+export function legendCard({ e, L }) {
+  const box = document.createElement('div'); box.className = 'battle legend'; box.dataset.act = 'dock'; box.dataset.id = 'rev';
+  box.innerHTML = `<div class="bt">🎵 ${L.name} 무기 탄생</div><div class="bb"><div class="bi"><img src="${itemIcon(e.it, 96)}"></div><div class="bx"><b style="color:${GRADES[e.it.g].color}">${esc(e.it.name)}</b><p>${esc(e.owner)}의 손에서 적 ${e.kills}을 쓰러뜨렸다. 사람들이 이 무기를 만든 대장간을 묻기 시작했다.</p></div></div>`;
+  $('#battleBox').appendChild(box);
+  setTimeout(() => { box.classList.add('out'); setTimeout(() => box.remove(), 500); }, 7000);
 }
 /** 전투 소식 카드 (별 4개 이상) */
 export function battleNews(r) {
@@ -317,19 +378,23 @@ export function haggleOpen(cid) {
   UI.modalCtx = { type: 'haggle', cid };
   const list = S.inv.filter(it => G.custMatches(c, it));
   const want = `${c.kind === 'any' ? '아무 물건이나' : KINDS[c.kind]}${c.minMetal > 0 ? ` · ${METALS[c.minMetal].name} 이상` : ''}${c.minGrade > 0 ? ` · ${GRADES[c.minGrade].name} 등급 이상` : ''}`;
-  modal(`<div class="cust"><div class="av">${ROLE_ICON[c.role]}</div><div><h2>${esc(c.name)}</h2><p>"${want}을(를) 찾고 있어요."</p><small class="dim">${G.hint(c)}</small></div></div>
+  const R = c.reg ? G.REG[c.reg] : null, st = R ? G.regOf(R.id) : null, T = c.trait ? TRAITS[c.trait] : null;
+  const rep = c.repair ? S.ledger.find(e => e.id === c.repair) : null;
+  modal(`<div class="cust"><div class="av">${R ? R.icon : ROLE_ICON[c.role]}</div><div><h2>${esc(c.name)} ${R ? hearts(st.heart) : ''}</h2>${R ? `<p class="greet">${esc(R.lines[st.heart])}</p>` : ''}<p>"${G.josa(want, '을', '를')} 찾고 있어요."</p>${T ? `<small class="trait">${T.icon} ${T.name} — ${T.desc}</small><br>` : ''}<small class="dim">${G.hint(c)}</small></div></div>
+    ${rep ? `<div class="repairReq"><img src="${itemIcon(rep.it, 64)}"><div class="grow"><b>🔧 수리 부탁</b><br><small>"예전에 산 ${esc(rep.it.name)}, 공적 ${rep.feats.length}번에 날이 좀 상했어요. 다시 벼려 줄 수 있어요?"</small></div><button class="btn sm primary" data-act="repair">망치 들기</button></div>` : ''}
     ${list.length ? `<div class="sec">보여 줄 물건을 고르세요</div><div class="grid">${list.map(it => `<button class="item g${it.g}" style="--gc:${GRADES[it.g].color}" data-act="offer" data-id="${it.id}">${icon(it, 88)}<span class="nm">${esc(it.name)}</span><span class="pv">제안가 💰 ${fmt(G.offerPrice(c, it))}</span></button>`).join('')}</div>`
       : `<p class="hint">맞는 물건이 창고에 없어요. 🔨 제작에서 ${want} 물건을 만들어 보세요.</p>`}
     <div class="acts"><button class="btn ghost" data-act="dismiss">돌려보내기</button><button class="btn ghost" data-act="close">잠깐만요</button></div>`, '#c8925a');
 }
-export function haggleOffer(cid, itemId, msg) {
+export function haggleOffer(cid, itemId, msg, counter) {
   const c = S.customers.find(x => x.id === cid), it = S.inv.find(x => x.id === itemId);
   if (!c || !it) return closeModal();
   UI.modalCtx = { type: 'offer', cid, itemId };
   const p = G.offerPrice(c, it);
   const opt = (ask, label, risk, cls) => `<button class="btn ask ${cls}" data-act="ask" data-n="${ask}"><b>${label}</b><span>💰 ${fmt(p * ask)}</span><small>${risk}</small></button>`;
-  modal(`<div class="cust"><div class="av">${ROLE_ICON[c.role]}</div><div><h2>${esc(c.name)}</h2><p>${msg || `"${esc(it.name)}… 이거 ${fmt(p)}골드에 주실래요?"`}</p><small class="dim">${G.hint(c)}${c.fails ? ` · 남은 인내 ${2 - c.fails}번` : ''}</small></div></div>
+  modal(`<div class="cust"><div class="av">${ROLE_ICON[c.role]}</div><div><h2>${esc(c.name)}</h2><p>${msg || `"${esc(it.name)}… 이거 ${fmt(p)}골드에 주실래요?"`}</p><small class="dim">${G.hint(c, it)}${c.fails ? ` · 남은 인내 ${G.maxFails(c) - c.fails}번` : ''}</small></div></div>
     <div class="offerItem">${icon(it, 110)}<div><b style="color:${GRADES[it.g].color}">${esc(it.name)}</b><div class="price">💰 ${fmt(p)}</div><div class="feel">${feel(p)}</div></div></div>
+    ${counter ? `<button class="btn ask counter" data-act="ask" data-n="${counter}"><b>🤝 역제안 받기</b><span>💰 ${fmt(p * counter)}</span><small>${esc(c.name)}의 마지막 제안</small></button>` : ''}
     <div class="asks">${opt(1, '좋아요, 팔게요', '확실', 'safe')}${opt(1.15, '조금만 더…', '거의 성공', '')}${opt(1.3, '더 받아야죠', '반반', 'risk')}${opt(1.5, '배짱 장사', '도박', 'gamble')}</div>
     <div class="acts"><button class="btn ghost" data-act="cust" data-id="${cid}">다른 물건 보여주기</button></div>`, '#c8925a');
 }
@@ -417,6 +482,7 @@ export function intro() {
     <ul class="howto"><li>🔨 <b>도안·금속·보석</b>을 골라 직접 단조 — 타이밍이 좋을수록 높은 등급</li>
     <li>🤝 손님과 <b>흥정</b>해서 비싸게 팔고, 시세가 오를 때를 노리세요</li>
     <li>📖 <b>도감</b>을 채우고 <b>진열장</b>에 명품을 걸어 두세요</li>
+    <li>♥ <b>단골</b>을 만들고, 내 무기가 <b>전설</b>이 되는 걸 지켜보세요</li>
     <li>🏪 골목 대장간 → 왕국의 명장 → 체인점 → 대륙 상단</li></ul>
     <div class="acts"><button class="btn primary" data-act="close">화로에 불 붙이기</button></div>`, '#e8553a');
 }
