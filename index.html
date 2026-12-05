@@ -5,16 +5,19 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>망치 하나로 — Hammer & Hearth</title>
 <link rel="icon" type="image/webp" href="assets/ui/i_fire.webp">
-<link rel="preload" href="vendor/fonts/GmarketSansBold.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="vendor/fonts/Jua-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/scav.css">
 <link rel="stylesheet" href="css/hunt.css">
 <link rel="stylesheet" href="css/mine.css">
-<link rel="stylesheet" href="css/ui2.css">
-<link rel="stylesheet" href="css/ui3.css">
 <link rel="stylesheet" href="css/emoji.css">
 <link rel="stylesheet" href="css/fx.css">
-<script type="importmap">{ "imports": { "three": "./vendor/three/build/three.module.min.js" } }</script>
+<link rel="stylesheet" href="css/cozy.css">
+<link rel="stylesheet" href="css/equip.css">
+<link rel="stylesheet" href="css/dungeon.css">
+<link rel="stylesheet" href="css/town.css">
+<link rel="stylesheet" href="css/intro.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/jsm/", "quarks.core": "./vendor/three.quarks/quarks.core.module.js", "@recast-navigation/core": "./vendor/recast-navigation/core.mjs", "@recast-navigation/wasm": "./vendor/recast-navigation/wasm-compat.js" } }</script>
 </head>
 <body>
 <div id="gl"></div>
@@ -23,7 +26,7 @@
     <div class="hcard brand"><div class="logo"><img src="assets/ui/i_craft.webp" alt="🔨" onerror="this.replaceWith(this.alt)"></div><div><h1>망치 하나로</h1><span id="stageName" class="chipS"></span></div></div>
     <div class="hcard" id="goldBox" data-tip="보유 골드"><span id="goldIcon" class="coinI"></span><div><b id="gold">0</b><small id="gps"></small></div></div>
     <div class="hcard" data-tip="명성 · 단계 승급에 필요"><span class="ic"><img src="assets/ui/i_rep.webp" alt="⭐" onerror="this.replaceWith(this.alt)"></span><div><b id="rep">0</b><small id="rps">명성</small></div></div>
-    <div class="hcard" data-tip="대장장이 레벨 · 경험치"><span class="ic"><img src="assets/ui/i_fire.webp" alt="🔥" onerror="this.replaceWith(this.alt)"></span><div><b id="lv">Lv.1</b><div class="bar"><i id="xpbar"></i></div></div></div>
+    <div class="hcard" id="lvBox" data-act="charSheet" data-tip="리네 · 레벨 · 경험치 (C: 캐릭터 정보)"><span class="ic pt"><img src="assets/portraits/rine.webp" alt="👩‍🔧" onerror="this.replaceWith(this.alt)"></span><div><b id="lv">Lv.1</b> <small>리네</small><div class="bar"><i id="xpbar"></i></div></div></div>
   </div>
   <div id="news"></div>
   <div id="goal" class="hcard"></div>
@@ -33,6 +36,7 @@
   <div id="battleBox"></div>
   <button id="scavBtn" class="btn round" data-act="scav"><em>🧺</em><span>고물 뒤지기</span></button>
   <nav id="dock">
+    <button data-act="town" data-tip="마을 · 들판 채집" id="townBtn"><em>🏘️</em><span>마을</span></button>
     <button data-act="dock" data-id="craft" data-tip="제작"><em><img src="assets/ui/i_craft.webp" alt="🔨" onerror="this.replaceWith(this.alt)"></em><span>제작</span></button>
     <button data-act="dock" data-id="inv" data-tip="창고 · 진열장"><em><img src="assets/ui/i_inv.webp" alt="📦" onerror="this.replaceWith(this.alt)"></em><span>창고</span></button>
     <button data-act="dock" data-id="hunt" data-tip="모험 · 사냥 · 광산"><em><img src="assets/ui/i_adv.webp" alt="🏹" onerror="this.replaceWith(this.alt)"></em><span>모험</span></button>

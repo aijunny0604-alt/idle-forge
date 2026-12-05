@@ -1,5 +1,9 @@
 /* 게임 규칙·경제 (화면과 분리된 순수 로직) */
 import { GRADES, METALS, GEMS, BLUEPRINTS, STAGES, ROLES, GIVEN, BIDDERS, BRANCH_TOWNS, PREFIX, EPITHET, OPTS, FLAVOR, NEWS, AWAKEN, FEEL, UPGRADES, BIZUP, KINDS, BP, MT, GM, QUESTS, FOES, PLACES, GEM_FX, REGULARS, TRAITS, REG_CHANCE, LEGEND, HUNTS, LOOT, VEINS, UNIQUES, UQ, BOSS_UNIQ, BOUNTY_T } from './data.js';
+import { freshWardrobe, migrateWardrobe, hammerOf } from './equip/data.js';
+import { EQ_SLOTS, SLOT_OF, slotOfBp } from './data.js';
+import { setBonuses } from './equip/sets.js';
+export { setBonuses };   // 장비 세트 효과 (js/equip/sets.js)
 
 export const SAVE_KEY = 'hammer-hearth-v2';
 export const now = () => Date.now();
@@ -33,7 +37,7 @@ export function fresh() {
     auction: null, branches: [], scav: null,
     chron: [], firsts: {}, uid: 1, ended: false, tut: 0,
     reviews: [], pendingRev: [], revStat: { n: 0, sum: 0 }, quests: { done: {} }, nextQuestAt: 0,
-    mastery: {}, regs: {}, ledger: [], loot: {}, equip: { w: null, a: null }, huntCD: 0, hunts: {}, mines: {}, tix: 1, goldHam: 0, guard: 1, enhFail: 0, uniq: {}, bounty: null, special: false, mq: { ch: 0, step: 0, prog: 0, started: false }, sq: { act: {}, done: {}, track: null }, roul: { free: 0, n: 0, pity: 0 }, fold: { best: 0, runs: 0 }, shop: null, lot: null, lotNext: 0,
+    mastery: {}, regs: {}, ledger: [], loot: {}, equip: Object.fromEntries(EQ_SLOTS.map(k => [k, null])), huntCD: 0, hunts: {}, mines: {}, tix: 1, goldHam: 0, guard: 1, enhFail: 0, uniq: {}, bounty: null, special: false, mq: { ch: 0, step: 0, prog: 0, started: false }, sq: { act: {}, done: {}, track: null }, roul: { free: 0, n: 0, pity: 0 }, fold: { best: 0, runs: 0 }, shop: null, lot: null, lotNext: 0, wardrobe: freshWardrobe(),
     stats: { crafted: 0, sold: 0, earned: 0, best: null, firstSale: null, perfect: 0, start: now() },
     last: now(),
   };
@@ -46,6 +50,8 @@ export function load() {
     if (d && d.v === 2) S = { ...f, ...d, mats: { ...f.mats, ...d.mats }, gems: { ...f.gems, ...d.gems }, up: { ...f.up, ...d.up }, stats: { ...f.stats, ...d.stats }, quests: { ...f.quests, ...d.quests }, mastery: { ...d.mastery }, regs: { ...d.regs }, ledger: d.ledger || [], loot: { ...d.loot }, equip: { ...f.equip, ...d.equip }, hunts: { ...d.hunts }, mines: { ...d.mines }, roul: { ...f.roul, ...d.roul }, uniq: { ...d.uniq }, fold: { ...f.fold, ...d.fold }, mq: { ...f.mq, ...d.mq }, sq: { ...f.sq, ...d.sq }, revStat: { ...f.revStat, ...d.revStat }, demand: { ...f.demand, ...d.demand }, matMod: { ...f.matMod, ...d.matMod } };
     else S = f;
   } catch (e) { S = f; }
+  S.wardrobe = migrateWardrobe(S.wardrobe); // 옷장·망치 (js/equip)
+  migrateEquip(S);
   S.customers = []; S.nextCustAt = now() + 4000; // 손님은 접속 때 새로 옴
   return S;
 }
@@ -103,7 +109,7 @@ export function baseValue(sel, g = 0, q = 0.5) {
   return bp.qty * m.price * bp.mult * gm.mult * GRADES[g].mult * (0.75 + 0.5 * q);
 }
 export function gradeProbs(q, gem = 'none', manual = true) {
-  const b = 0.025 * (S.lv - 1) + 0.05 * S.up.anvil + (manual ? 1.3 * q * q : 0.1) + GM[gem].b;
+  const b = 0.025 * (S.lv - 1) + 0.05 * S.up.anvil + (manual ? 1.3 * q * q : 0.1) + GM[gem].b + (manual ? hammerOf(S).luck + setBonuses().mods.luck : 0);
   const w = GRADES.map((G, i) => G.w * Math.pow(1 + b, i));
   const s = w.reduce((a, x) => a + x, 0);
   return w.map(x => x / s);
@@ -130,7 +136,7 @@ export function valueMult(it) {
 export const itemValue = it => Math.round(it.base * valueMult(it) * enhMult(it.en || 0));
 export const marketValue = it => Math.round(itemValue(it) * S.demand[BP[it.bp].kind]);
 
-function makeItem(sel, g, q) {
+export function makeItem(sel, g, q) {
   const bp = BP[sel.bp], m = MT[sel.metal], gm = GM[sel.gem];
   let name = `${m.name} ${bp.name}`;
   const pre = pick(PREFIX[g]); if (pre) name = pre + ' ' + name;
@@ -148,7 +154,10 @@ function makeItem(sel, g, q) {
     base: Math.round(baseValue(sel, g, q) * (u ? u.mult : 1)), flavor: u ? u.desc : pick(FLAVOR[g]), made: now(), ench: null, uniq: u ? u.id : undefined,
   };
 }
-function gainXp(x) {
+/** 착용 필요 레벨: 금속 단계 × 4 + 등급 × 2 (고철 일반 = Lv.1, 심연석 신화 = Lv.29) */
+export const reqLv = it => !it ? 1 : Math.max(1, (MT[it.metal]?.tier || 0) * 4 + (it.g || 0) * 2 - 1);
+export const canWear = it => !it || reqLv(it) <= S.lv;
+export function gainXp(x) {
   S.xp += x;
   while (S.xp >= xpNeed(S.lv)) {
     S.xp -= xpNeed(S.lv); S.lv++;
@@ -220,6 +229,7 @@ export function finishForge(job, q, quick = false, sp = 0) {
 /* ---------- 판매 ---------- */
 export function removeItem(id) { S.inv = S.inv.filter(x => x.id !== id); S.show = S.show.filter(x => x.id !== id); }
 function gotMoney(price, it, how) {
+  if (how === 'customer') price = Math.round(price * (1 + setBonuses().mods.price));   // 세트 효과: 손님 지불
   S.gold += price; S.stats.earned += price; S.stats.sold++;
   bountyProg('sell', 1); qProg('sale', price, it);
   if (S.stats.sold % 8 === 0) { S.tix = (S.tix || 0) + 1; emitEv('toast', '🎟️ 판매 8건마다 — 룰렛 티켓 +1'); }
@@ -458,7 +468,7 @@ export function fulfillQuest(cid, itemId) {
   if (R.gems) for (const [k, n] of Object.entries(R.gems)) S.gems[k] += n;
   if (R.uniq) giveUniq(R.uniq, `${q.who}의 의뢰`);
   if (R.bp && !S.bps[R.bp]) { S.bps[R.bp] = true; chron(`${q.who}에게서 「${BP[R.bp].name}」 도안을 선물받았다.`); }
-  S.quests.done[q.id] = true;
+  S.quests.done[q.id] = true; emitEv('equipQuest', { id: q.id, who: q.who });
   chron(`<b>특별 의뢰 완료</b> — ${q.who}에게 ${it.name}을(를) 건넸다.`);
   if (R.gold) gotMoney(R.gold, it, 'customer');
   scheduleReview(it, c, q.id, addLedger(it, c, R.gold || 0));
@@ -561,7 +571,7 @@ export function scavRoll(kind) {
   return {};
 }
 export function applyScav(loot) {
-  bountyProg('scav', 1);
+  bountyProg('scav', 1); gainXp(1 + loot.length * 0.5);   // 고물 뒤지기도 경험치
   const got = {};
   for (const l of loot) for (const [k, n] of Object.entries(l)) got[k] = (got[k] || 0) + n;
   for (const [k, n] of Object.entries(got)) {
@@ -569,6 +579,7 @@ export function applyScav(loot) {
     else if (k in S.mats) S.mats[k] += n;
     else if (k in S.gems) S.gems[k] += n;
   }
+  if (Math.random() < 0.45) { S.loot.linen = (S.loot.linen || 0) + 1; got.linen = 1; }   // 재봉 재료 (js/equip)
   S.scavCD = now() + 20000 / SPEED;
   S.stats.scav = (S.stats.scav || 0) + 1;
   if (S.stats.scav === 1) chron('고물 더미를 뒤져 쓸 만한 쇠붙이를 찾았다. 아직 손은 녹슬지 않았다.');
@@ -579,22 +590,39 @@ export function applyScav(loot) {
 export const huntOpen = h => h.stage <= S.stage;
 export const huntCDLeft = () => Math.max(0, (S.huntCD || 0) - now());
 const itemById = id => id == null ? null : S.inv.find(x => x.id === id) || S.show.find(x => x.id === id);
-export function equipOf() {
-  let w = itemById(S.equip.w), a = itemById(S.equip.a);
-  if (w && !w.atk) w = null; if (a && !a.def) a = null;
-  return { w, a };
+/** 옛 저장: equip.a(방어구 한 칸) → 그 부위 칸으로. 칸 키 보장 */
+function migrateEquip(S) {
+  const e = S.equip ||= {};
+  if (e.a != null) { const it = itemById(e.a); const sl = it && SLOT_OF[it.bp]; if (sl && e[sl] == null) e[sl] = e.a; delete e.a; }
+  else delete e.a;
+  for (const k of EQ_SLOTS) if (!(k in e)) e[k] = null;
 }
+const gearVal = (it, sl) => sl === 'w' ? it.atk : it.def + it.atk;
+/** 장착 장비. 칸별 아이템 + a = 던전·사냥 호환용 '대표 방어구' 보기(방어 = 모든 방어구 합) */
+export function equipOf() {
+  const out = {}; let def = 0, xatk = 0, prim = null;
+  for (const k of EQ_SLOTS) {
+    let it = itemById(S.equip[k]); if (it && slotOfBp(it.bp) !== k) it = null;
+    if (k === 'w' && it && !it.atk) it = null;
+    out[k] = it || null; if (!it || k === 'w') continue;
+    def += it.def || 0; xatk += it.atk || 0;
+    if (!prim || (k === 'off' && prim.bp !== 'shield') || (prim.bp !== 'shield' && k === 'chest')) prim = it;
+  }
+  out.a = prim ? { ...prim, def } : null;     // 읽기 전용 사본 (수정하지 말 것)
+  out.xatk = xatk; out.def = def;
+  return out;
+}
+/** 칸마다 가장 센 것 */
 export function bestGear() {
-  const all = [...S.inv];
-  const w = all.filter(x => x.atk > 0).sort((a, b) => b.atk - a.atk)[0];
-  const a = all.filter(x => x.def > 0).sort((a, b) => b.def - a.def)[0];
-  return { w: w?.id ?? null, a: a?.id ?? null };
+  const r = {};
+  for (const k of EQ_SLOTS) { const b = S.inv.filter(x => slotOfBp(x.bp) === k && gearVal(x, k) > 0 && canWear(x)).sort((a, b) => gearVal(b, k) - gearVal(a, k))[0]; r[k] = b?.id ?? null; }
+  return r;
 }
 /** 리네의 전투 능력치 */
 export function huntStats() {
-  const { w, a } = equipOf();
-  const atk = (w ? w.atk : 4) * (1 + S.lv * 0.03) + 3;     // 맨손이면 망치
-  const def = a ? a.def : 0;
+  const E = equipOf(), { w, a } = E;
+  const atk = (w ? w.atk : 4) * (1 + S.lv * 0.03) + 3 + E.xatk;     // 맨손이면 망치 · 장갑·장신구 공격 더함
+  const def = E.def;
   const hp = Math.round(60 + S.lv * 6 + def * 4);
   return { atk, def, hp, w, a };
 }
@@ -623,6 +651,7 @@ export function applyHunt(h, res) {
   gainXp(res.kills * (2 + h.stage * 3));
   S.huntCD = now() + (res.won ? 45000 : 90000) / SPEED;
   if (res.boss) { S.tix = (S.tix || 0) + 1; bountyProg('boss', 1); const bu = BOSS_UNIQ[h.id]; if (bu && Math.random() < bu[1]) { giveUniq(bu[0], res.bossName); res.uniq = bu[0]; } }
+  if (!res.equipRolled) emitEv('equipHunt', { h, res });   // 의상·망치·천 드롭 (js/equip/state.js)
   if (res.boss && H.boss === 1) { chron(`${h.name}의 ${res.bossName}을(를) 쓰러뜨렸다${w ? ` — 손에 든 건 직접 벼린 ${w.name}` : ''}.`); emitEv('banner', `🏹 ${h.name} 정복! ${res.bossName} 격파`); }
   if (!S.firsts.hunt) { S.firsts.hunt = 1; chron(`처음으로 사냥에 나섰다. ${h.name}에서 ${res.kills}마리를 잡았다.`); }
 }

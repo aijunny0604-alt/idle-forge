@@ -6,10 +6,9 @@
 | `quarks_toon1.webp` (10×10 플립북) | three.quarks 예제 텍스처 `packages/quarks.examples/public/textures/texture1.png` (https://github.com/Alchemist0823/three.quarks) | **MIT** © 2019 Forrest Sun (Alchemist0823) | 회색 톤만 감마 0.6으로 밝힘(색 곱했을 때 탁해지지 않게), webp 변환 |
 | `quarks_toon2.webp` (10×10 플립북) | 같은 저장소 `texture2.png` | **MIT** © 2019 Forrest Sun | 위와 같음 |
 
-엔진: `vendor/three.quarks/three.quarks.module.js` — **three.quarks v0.11.2** (MIT, 라이선스 전문 `vendor/three.quarks/LICENSE`).
-three r160 호환을 위해 `BufferAttribute.updateRange` → `addUpdateRange()` 로 바꾼 것 외에는 원본 그대로(파일 머리에 표기).
+엔진: `vendor/three.quarks/three.quarks.module.js` + `vendor/three.quarks/quarks.core.module.js` — **three.quarks v0.18.0 / quarks.core v0.18.0** (MIT, 라이선스 전문 `vendor/three.quarks/LICENSE`). npm 배포본 `dist/*.esm.js` 그대로(수정 없음), `quarks.core`는 index.html 임포트 맵으로 연결.
 
-후처리: three.js 공식 패스(UnrealBloomPass, ShaderPass + VignetteShader / ColorCorrectionShader / FXAAShader, OutputPass) — MIT.
+후처리: three.js r187 공식 패스(UnrealBloomPass, ShaderPass + VignetteShader / ColorCorrectionShader / FXAAShader, OutputPass) — MIT (`vendor/three/LICENSE`). 블룸 세기는 r160 기준값을 js/post.js 의 Bloom160 에서 환산, FXAA는 D3D 컴파일 경고만 피하게 셰이더 문자열을 런타임에 손봄(원본 파일 수정 없음).
 
 다시 만들기: `python tools/build_fx_atlas.py <Kenney PNG 폴더> <three.quarks textures 폴더>`
 (three.quarks 예제의 `cfxr *.png` 텍스처는 Unity 에셋스토어 Cartoon FX 출처라 라이선스가 불분명해 **쓰지 않았다**.)
@@ -19,3 +18,4 @@ three r160 호환을 위해 `BufferAttribute.updateRange` → `addUpdateRange()`
 ## 상업 판매(Steam) 확인
 - AI 생성 텍스처·플립북은 **하나도 쓰지 않았다** (Juggernaut XL 등 상업 제한 모델 미사용). 위 에셋은 전부 CC0 / MIT 라서 상업 판매 가능.
 - 나중에 생성 에셋을 추가한다면: 이미지 = stabilityai/stable-diffusion-xl-base-1.0 (CreativeML Open RAIL++-M) 또는 Animagine XL 4.0, 영상 = 상업 허용 라이선스(예: Wan 2.x Apache-2.0)만 쓰고 이 표에 모델·라이선스·프롬프트를 적는다.
+- kenney_splat07.webp: Kenney Splat Pack (splat07), CC0 — https://kenney.nl/assets/splat-pack — used as the ground scorch decal in dungeon skill impacts.

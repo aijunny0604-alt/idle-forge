@@ -41,7 +41,20 @@ export const BLUEPRINTS = [
   { id: 'armor',     name: '흉갑',     kind: 'armor',  qty: 14, mult: 2.8, stage: 3, cost: 80000,   diff: 0.85, atk: 0,  def: 30 },
   { id: 'great',     name: '대검',     kind: 'weapon', qty: 16, mult: 3.0, stage: 3, cost: 150000,  diff: 0.78, atk: 34, def: 0 },
   { id: 'crown',     name: '왕관',     kind: 'acc',    qty: 10, mult: 4.0, stage: 4, cost: 1500000, diff: 0.7,  atk: 10, def: 10 },
+  // 확장 부위 (끝에 붙여서 기존 tier 번호 유지) — 슬롯은 SLOT_OF
+  { id: 'gloves',    name: '건틀릿',   kind: 'armor',  qty: 5,  mult: 2.3, stage: 1, cost: 400,     diff: 1.0,  atk: 2,  def: 6 },
+  { id: 'boots',     name: '철갑 장화', kind: 'armor',  qty: 6,  mult: 2.3, stage: 1, cost: 450,     diff: 1.0,  atk: 0,  def: 8 },
+  { id: 'ring',      name: '반지',     kind: 'acc',    qty: 2,  mult: 3.2, stage: 1, cost: 800,     diff: 0.85, atk: 4,  def: 2 },
+  { id: 'cloak',     name: '망토',     kind: 'armor',  qty: 6,  mult: 2.6, stage: 2, cost: 4000,    diff: 0.92, atk: 0,  def: 9 },
+  { id: 'neck',      name: '목걸이',   kind: 'acc',    qty: 3,  mult: 3.4, stage: 2, cost: 5000,    diff: 0.8,  atk: 3,  def: 6 },
+  { id: 'earring',   name: '귀걸이',   kind: 'acc',    qty: 2,  mult: 3.6, stage: 2, cost: 9000,    diff: 0.78, atk: 6,  def: 2 },
 ];
+/* 장비 칸: w 무기 · off 방패 · head 투구/왕관 · chest 흉갑 · hands 장갑 · feet 장화 · back 망토 · ring · neck · ear */
+export const EQ_SLOTS = ['w', 'off', 'head', 'chest', 'hands', 'feet', 'back', 'ring', 'neck', 'ear'];
+export const SLOT_NAME = { w: '무기', off: '방패', head: '머리', chest: '몸통', hands: '손', feet: '발', back: '등', ring: '반지', neck: '목', ear: '귀' };
+export const SLOT_ICON = { w: '⚔️', off: '🛡️', head: '⛑️', chest: '🥋', hands: '🧤', feet: '🥾', back: '🧣', ring: '💍', neck: '📿', ear: '✨' };
+export const SLOT_OF = { shield: 'off', helm: 'head', crown: 'head', armor: 'chest', gloves: 'hands', boots: 'feet', cloak: 'back', ring: 'ring', neck: 'neck', earring: 'ear' };
+export const slotOfBp = bp => SLOT_OF[bp] || (BP[bp]?.kind === 'weapon' ? 'w' : null);
 
 export const STAGES = [
   { name: '떠돌이',      desc: '가진 건 쓰레기 더미에서 주운 망치 한 자루.',   next: { label: '골목 대장간 임대',   rep: 10,    gold: 150 } },
@@ -238,6 +251,12 @@ export const LOOT = {
   core:  { name: '마석',      icon: '🔮', price: 260 },
   scale: { name: '비룡 비늘', icon: '🐉', price: 1500 },
   shard: { name: '심연 파편', icon: '🌑', price: 6000 },
+  // 재봉 재료 (js/equip/data.js CLOTH)
+  linen: { name: '삼베 천', icon: '🧵', price: 8 },
+  wool: { name: '양털 뭉치', icon: '🧶', price: 30 },
+  silk: { name: '비단 실', icon: '🪡', price: 220 },
+  lace: { name: '레이스 리본', icon: '🎀', price: 900 },
+  starsilk: { name: '별빛 실', icon: '💫', price: 5000 },
 };
 // foe: hp·atk·wind(공격 준비 초)·drops [{k(재료/보석/금속/gold), n:[a,b], p:확률}]
 export const HUNTS = [

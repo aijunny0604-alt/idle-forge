@@ -572,41 +572,10 @@ kbd{font-family:var(--fd);font-weight:var(--fdw);background:#fff;border-radius:6
 .brand .logo img{width:44px;height:44px;display:block;object-fit:contain;filter:drop-shadow(0 3px 2px rgba(80,40,10,.35))}
 @media (max-width:700px){#dock button em img{width:32px;height:32px}.hcard .ic img{width:26px;height:26px}.brand .logo img{width:34px;height:34px}}
 
-/* =========================================================
-   테마: 공방 — 양피지 + 호두나무 + 황동 테두리
-   (기존 둥근 젤리 감성은 유지하고 재질감만 입힌다)
-   ========================================================= */
-:root{
-  --paper:#fdf3df; --paper2:#f5e4c3; --wood:#6b4428; --wood2:#3f2615; --brass:#d9a441; --brass2:#f6d98a;
-  --shadow:0 0 0 2px #8a5a32,0 0 0 4px #f0cf86,0 0 0 5.5px #6b4428,0 7px 0 5px #3f2615,0 16px 30px rgba(40,20,5,.35);
-}
-.hcard{background:radial-gradient(120% 140% at 50% 0%,#fffaf0 0%,#fbeccd 70%,#f3ddb2 100%)}
-.hcard b{color:#4a2a14}
-.brand h1{background:linear-gradient(#ff8a3d,#d8471c);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 1px 0 #fff)}
-.chipS{background:linear-gradient(#6b4428,#4a2c17);color:#ffe2a6;box-shadow:inset 0 0 0 1px #c9934a}
-/* 독: 나무 선반 */
-#dock{background:linear-gradient(#7a4e2e,#55341d 55%,#43281a);box-shadow:0 0 0 2px #2f1b0e,0 0 0 4px #e0b763,0 0 0 6px #4a2c17,0 9px 0 5px #2a170b,0 18px 34px rgba(30,15,5,.45)}
-#dock button span{color:#ffe7bd;text-shadow:0 1px 0 #2a170b}
-#dock button.on{background:radial-gradient(circle at 50% 40%,rgba(255,214,120,.35),rgba(255,214,120,.08))}
-#dock button:hover{background:rgba(255,220,160,.1)}
-/* 패널·카드: 양피지 + 나무 머리띠 */
-#panel{background:linear-gradient(180deg,#fff8ea,#f8e8c8);box-shadow:0 0 0 2px #8a5a32,0 0 0 5px #f0cf86,0 0 0 7px #5b3a22,0 11px 0 6px #3f2615,0 26px 50px rgba(40,20,5,.4)}
-#panel header{background:linear-gradient(#7a4e2e,#55341d);padding:12px 16px;border-bottom:3px solid #e0b763}
-#panel h2{color:#ffe7b8;text-shadow:0 2px 0 #2a170b}
-#panel header .btn.ghost{color:#ffe7b8}
-#card{background:linear-gradient(180deg,#fff9ec,#f8e9cb);box-shadow:0 0 0 2px #8a5a32,0 0 0 5px #f0cf86,0 0 0 7px #5b3a22,0 11px 0 6px #3f2615,0 0 0 11px color-mix(in srgb,var(--gc) 55%,transparent),0 30px 60px rgba(40,20,5,.45)}
-.sec{color:#5b3418;border-bottom:2px dashed #e3c48f;padding-bottom:5px}
-/* 대화창: 양피지 두루마리 + 황동 */
-.vnBox{background:linear-gradient(180deg,rgba(255,250,238,.98),rgba(248,233,204,.98));border:0;box-shadow:0 0 0 2px #8a5a32,0 0 0 5px #f0cf86,0 0 0 7px #5b3a22,0 10px 0 6px #3f2615,0 22px 44px rgba(0,0,0,.45)}
-.vnName{box-shadow:0 0 0 2px #fff6e0,0 0 0 4px color-mix(in srgb,var(--c) 70%,#000),0 5px 0 3px rgba(0,0,0,.25)}
-.vnHead{background:linear-gradient(#6b4428,#3f2615);box-shadow:0 0 0 2px #e0b763,0 8px 20px rgba(0,0,0,.4)}
-.vnHead b{color:#ffe7b8}
-/* 시작 화면 키 아트 */
-.introKey{margin:-22px -22px 10px;border-radius:26px 26px 0 0;overflow:hidden;position:relative;aspect-ratio:1344/768;background:#3f2615}
+/* 시작 화면 키 아트 (색·테두리 테마는 css/cozy.css) */
+.introKey{position:relative;overflow:hidden}
 .introKey img{width:100%;height:100%;object-fit:cover;display:block;animation:kenburns 14s ease-in-out infinite alternate}
-.introKey::after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 55%,#fff9ec 100%)}
+.introKey::after{content:'';position:absolute;inset:0;pointer-events:none}
 @keyframes kenburns{from{transform:scale(1.02)}to{transform:scale(1.1) translate(-1.5%,-1%)}}
-.introTitle{text-align:center;font-size:34px;margin:-34px 0 0;position:relative;z-index:1;background:linear-gradient(#ff8a3d,#c63d16);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #fff) drop-shadow(0 3px 6px rgba(90,40,10,.35))}
-#goldIcon.coinI{width:36px;height:36px;border-radius:0;background:url(../assets/ui/i_coin.webp) center/contain no-repeat;box-shadow:none;filter:drop-shadow(0 2px 2px rgba(80,40,10,.3))}
-@media (max-width:700px){#goldIcon.coinI{width:28px;height:28px}}
+.introTitle{text-align:center;position:relative;z-index:1}
 .introTitle+.sub{text-align:center}

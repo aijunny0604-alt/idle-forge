@@ -10,9 +10,49 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/three/jsm/loaders/GLTFLoader.js';
 import { clone as skClone } from '../vendor/three/jsm/utils/SkeletonUtils.js';
+import { VRMLoaderPlugin, VRMUtils } from '../vendor/three-vrm/three-vrm.module.min.js';
 
 const BASE = 'assets/chars/';
-export const CH = { models: {}, src: null, clips: {}, meta: {}, ready: false, calib: {} };
+export const CH = { models: {}, src: null, clips: {}, meta: {}, ready: false, calib: {}, vrmBuf: {}, vrmPool: {}, lookTarget: null };
+
+/* VRM(애니 아바타, three-vrm) 정규화 휴머노이드 본 ← UAL2.  본 이름은 로드 때 'N_<humanBone>'으로 바꿔 둔다 */
+const MAP_VRM = [
+  ['N_hips', 'pelvis', null, null],
+  ['N_spine', 'spine_01', 'spine_02', 'N_chest'],
+  ['N_chest', 'spine_02', 'spine_03', 'N_upperChest'],
+  ['N_upperChest', 'spine_03', 'neck_01', 'N_neck'],
+  ['N_neck', 'neck_01', 'Head', 'N_head'],
+  ['N_head', 'Head', null, null],
+];
+for (const [s, u] of [['left', 'l'], ['right', 'r']]) {
+  MAP_VRM.push(
+    [`N_${s}Shoulder`, `clavicle_${u}`, `upperarm_${u}`, `N_${s}UpperArm`],
+    [`N_${s}UpperArm`, `upperarm_${u}`, `lowerarm_${u}`, `N_${s}LowerArm`],
+    [`N_${s}LowerArm`, `lowerarm_${u}`, `hand_${u}`, `N_${s}Hand`],
+    [`N_${s}Hand`, `hand_${u}`, `middle_01_${u}`, `N_${s}MiddleProximal`],
+    [`N_${s}ThumbMetacarpal`, `thumb_01_${u}`, `thumb_02_${u}`, `N_${s}ThumbProximal`],
+    [`N_${s}ThumbProximal`, `thumb_02_${u}`, `thumb_03_${u}`, `N_${s}ThumbDistal`],
+    [`N_${s}ThumbDistal`, `thumb_03_${u}`, `thumb_04_leaf_${u}`, null],
+  );
+  for (const [F, f] of [['Index', 'index'], ['Middle', 'middle'], ['Ring', 'ring'], ['Little', 'pinky']]) MAP_VRM.push(
+    [`N_${s}${F}Proximal`, `${f}_01_${u}`, `${f}_02_${u}`, `N_${s}${F}Intermediate`],
+    [`N_${s}${F}Intermediate`, `${f}_02_${u}`, `${f}_03_${u}`, `N_${s}${F}Distal`],
+    [`N_${s}${F}Distal`, `${f}_03_${u}`, null, null],
+  );
+  MAP_VRM.push(
+    [`N_${s}UpperLeg`, `thigh_${u}`, `calf_${u}`, `N_${s}LowerLeg`],
+    [`N_${s}LowerLeg`, `calf_${u}`, `foot_${u}`, `N_${s}Foot`],
+    [`N_${s}Foot`, `foot_${u}`, `ball_${u}`, `N_${s}Toes`],
+    [`N_${s}Toes`, `ball_${u}`, null, null],
+  );
+}
+/* 리그 종류별 일반 키 → 타깃 본 이름 */
+const KEYS_GLB = (k) => k;
+const KEYS_VRM = (k) => {
+  const m = /^(upperArm|lowerArm|hand)_([LR])$/.exec(k);
+  if (m) return 'N_' + (m[2] === 'L' ? 'left' : 'right') + m[1][0].toUpperCase() + m[1].slice(1);
+  return k === 'chest' ? 'N_upperChest' : 'N_' + k;
+};
 
 /* 캐릭터 리그(우리 Blender 리그) ← UAL2 본.  [타깃, 소스, 소스자식, 타깃자식] (자식 = 방향 정렬용) */
 const MAP_CHAR = [
@@ -50,6 +90,30 @@ for (const [u, A] of [['l', 'L'], ['r', 'R']]) MAP_AB.push(
   [`ball_${u}`, `DEF-toe${A}`, null, null],
 );
 
+/* UAL2 ← KayKit Character Animations 1.1 (Rig_Medium, CC0; 로더가 'upperarm.l' → 'upperarml'로 정리) — 던전 무기별 연계·구르기·피격 클립용 */
+const MAP_KK = [
+  ['pelvis', 'hips', 'spine', 'spine_01'],
+  ['spine_01', 'spine', 'chest', 'spine_03'],
+  ['spine_03', 'chest', 'head', 'Head'],
+  ['Head', 'head', null, null],
+];
+for (const u of ['l', 'r']) MAP_KK.push(
+  [`upperarm_${u}`, `upperarm${u}`, `lowerarm${u}`, `lowerarm_${u}`],
+  [`lowerarm_${u}`, `lowerarm${u}`, `wrist${u}`, `hand_${u}`],
+  [`hand_${u}`, `hand${u}`, `handslot${u}`, null],
+  [`thigh_${u}`, `upperleg${u}`, `lowerleg${u}`, `calf_${u}`],
+  [`calf_${u}`, `lowerleg${u}`, `foot${u}`, `foot_${u}`],
+  [`foot_${u}`, `foot${u}`, `toes${u}`, `ball_${u}`],
+  [`ball_${u}`, `toes${u}`, null, null],
+);
+/** 외부 클립을 UAL2 소스 스켈레톤 클립으로 변환해 CH.clips[prefix+이름]에 넣는다 (그 뒤 VRM·GLB로는 기존 경로)
+    kind: 'kk' = KayKit Rig_Medium, 'ual1' = Quaternius UAL1(Rigify), 'ual2' = 변환 없이 그대로 */
+export function addRetargetClips(scene, clips, kind = 'kk', prefix = 'KKV_') {
+  for (const c of clips) {
+    if (kind === 'ual2') { c.tracks = c.tracks.filter(t => !/^root\./.test(t.name)); CH.clips[c.name] = c; continue; }
+    const k = kind === 'ual1' ? convertClip(c, scene, CH.src) : convertClip(c, scene, CH.src, MAP_KK, 'hips'); k.name = kind === 'kk' ? prefix + c.name.replace(/^KK_/, '') : c.name; k.tracks = k.tracks.filter(t => !/^root\./.test(t.name)); CH.clips[k.name] = k; }
+}
+
 /* 게임 상태 → 클립 */
 export const CLIP = {
   idle: 'Idle_Loop', walk: 'Walk_Loop', walkCarry: 'Walk_Carry_Loop', talk: 'Idle_Talking_Loop',
@@ -58,6 +122,24 @@ export const CLIP = {
 };
 
 const loader = new GLTFLoader();
+const vrmLoader = new GLTFLoader(); vrmLoader.register(p => new VRMLoaderPlugin(p));
+/* VRM 한 벌 파싱 (인스턴스마다 따로: 스프링본·표정이 장면 그래프에 묶여 있어 clone 불가) */
+async function parseVRM(name) {
+  const g = await vrmLoader.parseAsync(CH.vrmBuf[name], BASE);
+  const vrm = g.userData.vrm;
+  VRMUtils.rotateVRM0(vrm);                 // VRM0 → +Z 정면
+  // removeUnnecessaryVertices/combineSkeletons는 정점 속성을 공유하는 머리카락 프리미티브의 본 인덱스를 중복 재매핑해 머리카락이 팔·다리로 늘어나는 버그가 있어 사용하지 않음
+  for (const [hb, node] of Object.entries(vrm.humanoid.normalizedHumanBones || {})) if (node?.node) node.node.name = 'N_' + hb;
+  vrm.scene.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; o.receiveShadow = false; o.raycast = () => {}; } });
+  vrm.scene.updateMatrixWorld(true);
+  return vrm;
+}
+function vrmHeight(vrm) {
+  const h = vrm.humanoid.getNormalizedBoneNode('head'); const p = new THREE.Vector3();
+  vrm.scene.updateMatrixWorld(true); h.getWorldPosition(p);
+  const box = new THREE.Box3().setFromObject(vrm.scene);
+  return Math.max(p.y + 0.12, Math.min(box.max.y, p.y + 0.3));
+}
 const load = (url) => new Promise((res, rej) => loader.load(url, res, undefined, rej));
 
 /* 툰 그라디언트(toon.js와 같은 단계) */
@@ -78,6 +160,7 @@ function outlineMaterial(thick, color = '#2b1d16') {
 }
 const OUTLINE = outlineMaterial(0.008);
 
+const lazyVRM = [];
 async function preload() {
   let idx;
   try { idx = await (await fetch(BASE + 'index.json', { cache: 'no-store' })).json(); }
@@ -87,10 +170,35 @@ async function preload() {
     load(BASE + 'anims_b.glb').then(g => { CH.src = g.scene; for (const c of g.animations) CH.clips[c.name] = c; }),
     load(BASE + 'anims_a.glb').then(g => { A = g; }).catch(e => console.warn('[chars] anims_a failed', e)),
   ];
+  CH.vrmNames = new Set(Object.entries(idx.models || {}).filter(([, m]) => m.vrm).map(([n]) => n));
+  CH.vrmFailed = CH.vrmFailed || new Set();
   for (const [name, meta] of Object.entries(idx.models || {})) {
+    if (meta.vrm) {
+      // eager(주인공)만 시작 전에 파싱, 나머지는 준비 후 백그라운드에서 하나씩 (그 전엔 절차 모델로 대체)
+      const job = () => fetch(BASE + name + '.vrm').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+        .then(async buf => {
+          CH.vrmBuf[name] = buf;
+          const n = Math.max(1, meta.pool || 1), vs = [];
+          for (let i = 0; i < n; i++) vs.push(await parseVRM(name));
+          CH.vrmPool[name] = vs; CH.meta[name] = { ...meta, h: meta.h || vrmHeight(vs[0]), vrm: true }; CH.models[name] = 'vrm';
+        }).catch(e => { CH.vrmFailed.add(name); console.warn('[chars] vrm failed', name, e); });
+      if (meta.eager) jobs.push(job()); else lazyVRM.push(job);
+      continue;
+    }
     jobs.push(load(BASE + name + '.glb').then(g => { prepModel(g.scene); CH.models[name] = g.scene; CH.meta[name] = meta; })
       .catch(e => console.warn('[chars] model failed', name, e)));
   }
+  // 손님 VRM은 타이틀 화면 동안 바로 백그라운드로 불러온다(진행 표시). 준비 전 손님은 world.js가 등장을 미룬다(나무인형 폴백 금지)
+  const bgLoad = (async () => {
+    const total = lazyVRM.length; let done = 0;
+    const bar = document.createElement('div');
+    bar.style.cssText = 'position:fixed;left:10px;bottom:10px;z-index:9999;padding:4px 10px;border-radius:10px;background:rgba(40,28,20,.72);color:#ffe9c8;font:12px sans-serif;pointer-events:none';
+    const show = () => { bar.textContent = `캐릭터 불러오는 중 ${done}/${total}`; };
+    if (total) { show(); document.body.appendChild(bar); }
+    const q = lazyVRM.slice(); await Promise.all([0, 1, 2].map(async () => { while (q.length) { await q.shift()(); done++; show(); } }));
+    bar.remove(); console.log('[chars] background VRMs', Object.keys(CH.vrmPool).length);
+  })();
+  CH.bgLoad = bgLoad;
   try { await Promise.all(jobs); } catch (e) { console.warn('[chars] anims failed', e); return; }
   if (A) for (const c of A.animations) CH.clips[c.name] = convertClip(c, A.scene, CH.src);
   for (const c of Object.values(CH.clips)) c.tracks = c.tracks.filter(t => !/^root\./.test(t.name));
@@ -124,7 +232,7 @@ function calibrate(rig, src, tgt, map, hipsT, hipsS) {
   rig.updateMatrixWorld(true);
   const S = n => src.getObjectByName(n), T = n => tgt.getObjectByName(n);
   // 방향 맞추기: 소스 왼팔이 타깃 왼팔 쪽(+X)에 있어야 함
-  const sl = map.find(m => /upper_?arm.*[lL]$|upperArm_L|upperarm_l/.test(m[0]));
+  const sl = map.find(m => /upper_?arm.*[lL]$|upperArm_L|upperarm_l|leftUpperArm/.test(m[0]));
   const la = relPos(S(sl[1]), rig, new THREE.Vector3()), lt = relPos(T(sl[0]), rig, new THREE.Vector3());
   if (Math.sign(la.x) !== Math.sign(lt.x)) { src.rotation.y += Math.PI; rig.updateMatrixWorld(true); }
   // 크기: 골반 높이 비율
@@ -182,10 +290,10 @@ function boneMaps(C, src, tgt) {
 }
 
 /* UAL1 클립 → UAL2 스켈레톤 클립 (30fps 샘플링) */
-function convertClip(clip, aScene, bScene) {
+function convertClip(clip, aScene, bScene, map = MAP_AB, rootS = 'DEF-hips') {
   const rig = new THREE.Group(), a = skClone(aScene), b = skClone(bScene);
   rig.add(a, b);
-  const C = calibrate(rig, a, b, MAP_AB, 'pelvis', 'DEF-hips');
+  const C = calibrate(rig, a, b, map, 'pelvis', rootS);
   const { tb, sb } = boneMaps(C, a, b), rq = {};
   const mix = new THREE.AnimationMixer(a); mix.clipAction(clip).play();
   const fps = 30, n = Math.max(2, Math.round(clip.duration * fps) + 1);
@@ -272,27 +380,50 @@ function measureSwing() {
 }
 
 /* ---------- 인스턴스 ---------- */
-export function hasChar(name) { return CH.ready && !!CH.models[name]; }
+const refilling = {};
+function refillVRM(name) {
+  if (refilling[name] || (CH.vrmPool[name] || []).length >= Math.max(1, CH.meta[name]?.pool || 1)) return;
+  refilling[name] = true;
+  parseVRM(name).then(v => { CH.vrmPool[name].push(v); }).catch(e => console.warn('[chars] vrm parse', name, e)).finally(() => { refilling[name] = false; refillVRM(name); });
+}
+/** VRM 캐릭터인데 아직 풀에 인스턴스가 없음(로딩·재충전 중) → 등장을 미뤄야 함 */
+export function charPending(name) {
+  return !!CH.vrmNames?.has(name) && !CH.vrmFailed?.has(name) && !(CH.ready && CH.vrmPool[name]?.length > 0);
+}
+/** 해당 캐릭터가 준비되면 resolve (실패·시간초과면 폴백 허용으로 표시) */
+export function whenChar(name, ms = 45000) {
+  const t0 = performance.now();
+  return new Promise(res => { const tick = () => { if (!charPending(name)) return res(true); if (performance.now() - t0 > ms) { CH.vrmFailed.add(name); return res(false); } setTimeout(tick, 150); }; tick(); });
+}
+export function hasChar(name) { return CH.ready && !!CH.models[name] && (CH.models[name] !== 'vrm' || CH.vrmPool[name].length > 0); }
 
 /**
  * 반환: buildPerson과 같은 모양 { root, P, s, setMood } + rig(애니메이션 제어)
  * P.arms[i].hand = 손 본에 붙은 부착점 (0 = 오른손, 1 = 왼손; 절차 모델과 같은 순서)
  */
 export function buildCharPerson(name, opts = {}) {
-  const proto = CH.models[name];
+  const proto = CH.models[name], isVRM = proto === 'vrm';
+  let vrm = null;
+  if (isVRM) {
+    vrm = CH.vrmPool[name].shift();
+    if (!vrm) { refillVRM(name); throw new Error('vrm pool empty: ' + name); }
+    refillVRM(name);
+  }
+  const K = isVRM ? KEYS_VRM : KEYS_GLB;
   const root = new THREE.Group(), rig = new THREE.Group(); root.add(rig);
-  const tgt = skClone(proto); rig.add(tgt);
-  if (opts.height && CH.meta[name]?.h) rig.scale.setScalar(opts.height / CH.meta[name].h);
+  const tgt = isVRM ? vrm.scene : skClone(proto); rig.add(tgt);
+  if (opts.height && CH.meta[name]?.h) rig.scale.setScalar((CH.meta[name].height || opts.height) / CH.meta[name].h); // meta.height = 캐릭터 고정 키(호출부 1.62보다 우선)
   const src = skClone(CH.src); rig.add(src);
   const meshes = [];
   tgt.traverse(o => {
+    if (isVRM) { if (o.isSkinnedMesh) meshes.push(o); return; }
     if (o.isSkinnedMesh) {
       o.frustumCulled = false; meshes.push(o); o.raycast = () => {};
       const ol = new THREE.SkinnedMesh(o.geometry, OUTLINE); ol.bind(o.skeleton, o.bindMatrix);
       ol.frustumCulled = false; ol.raycast = () => {}; ol.userData.isOutline = true; ol.castShadow = false; o.parent.add(ol);
     }
   });
-  const C = CH.calib[name] || (CH.calib[name] = calibrate(rig, src, tgt, MAP_CHAR, 'hips', 'pelvis'));
+  const C = CH.calib[name] || (CH.calib[name] = isVRM ? calibrate(rig, src, tgt, MAP_VRM, 'N_hips', 'pelvis') : calibrate(rig, src, tgt, MAP_CHAR, 'hips', 'pelvis'));
   src.rotation.y = C.srcRot; src.scale.setScalar(C.srcScale);
   const { tb, sb } = boneMaps(C, src, tgt), rq = {};
 
@@ -300,7 +431,7 @@ export function buildCharPerson(name, opts = {}) {
   const P = { eyes: [], mouth: new THREE.Object3D(), tail: null, arms: [] };
   rig.updateMatrixWorld(true);
   for (const s of ['R', 'L']) {
-    const hand = tb['hand_' + s], lo = tb['lowerArm_' + s];
+    const hand = tb[K('hand_' + s)], lo = tb[K('lowerArm_' + s)];
     const wp = relPos(hand, rig, new THREE.Vector3()), ep = relPos(lo, rig, new THREE.Vector3());
     const dir = wp.clone().sub(ep).normalize();
     const want = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
@@ -329,7 +460,7 @@ export function buildCharPerson(name, opts = {}) {
   };
   const restDir = {};
   for (const sd of ['L', 'R']) {
-    const pu = relPos(tb['upperArm_' + sd], rig, new THREE.Vector3()), pl = relPos(tb['lowerArm_' + sd], rig, new THREE.Vector3()), ph = relPos(tb['hand_' + sd], rig, new THREE.Vector3());
+    const pu = relPos(tb[K('upperArm_' + sd)], rig, new THREE.Vector3()), pl = relPos(tb[K('lowerArm_' + sd)], rig, new THREE.Vector3()), ph = relPos(tb[K('hand_' + sd)], rig, new THREE.Vector3());
     restDir[sd] = [pl.clone().sub(pu).normalize(), ph.clone().sub(pl).normalize()];
   }
   const qtOf = {}; for (const c of C.cal) qtOf[c.t] = c.qt;
@@ -379,27 +510,68 @@ export function buildCharPerson(name, opts = {}) {
         const f = R.onDone; R.onDone = null; R.stopOneShot(0.3); f && f();
       }
       applyRetarget(C, rig, src, sb, tb, rq);
+      if (vrm) updateVRM(dt);
     },
     /** 팔 방향 덮어쓰기(들고 가기 등). 방향 = 몸 기준 (+Z 앞, +Y 위, +X 캐릭터 왼쪽) */
     armPose(sd, upDir, loDir, w) {
-      const ua = 'upperArm_' + sd, la = 'lowerArm_' + sd;
-      if (!rq[ua] || !rq[la] || !rq.chest) return;
+      const ua = K('upperArm_' + sd), la = K('lowerArm_' + sd), pa = tb[ua]?.parent?.name;
+      if (!rq[ua] || !rq[la] || !rq[pa]) return;
       const wu = new THREE.Quaternion().setFromUnitVectors(restDir[sd][0], _v.set(...upDir).normalize()).multiply(qtOf[ua]);
       const nu = rq[ua].clone().slerp(wu, w);
       const wl = new THREE.Quaternion().setFromUnitVectors(restDir[sd][1], _v.set(...loDir).normalize()).multiply(qtOf[la]);
       const nl = rq[la].clone().slerp(wl, w);
-      tb[ua].quaternion.copy(_q.copy(rq.chest).invert().multiply(nu));
+      tb[ua].quaternion.copy(_q.copy(rq[pa]).invert().multiply(nu));
       tb[la].quaternion.copy(_q.copy(nu).invert().multiply(nl));
       rq[ua].copy(nu); rq[la].copy(nl);
     },
   };
+  // ---- VRM: 표정(자동 깜빡임·기분), 시선, 스프링본 ----
+  const EX = { blink: 0, happy: 0, sad: 0, angry: 0, surprised: 0, relaxed: 0 };
+  let blinkT = 1 + Math.random() * 3, blinkPh = -1, moodKey = null, moodT = 0;
+  const MOOD = { happy: 'happy', joy: 'happy', cheer: 'happy', sad: 'sad', angry: 'angry', mad: 'angry', surprised: 'surprised', wow: 'surprised', calm: 'relaxed' };
+  function updateVRM(dt) {
+    const em = vrm.expressionManager;
+    if (em) {
+      blinkT -= dt;
+      if (blinkT <= 0 && blinkPh < 0) { blinkPh = 0; blinkT = 2 + Math.random() * 4; }
+      let bl = 0;
+      if (blinkPh >= 0) { blinkPh += dt / 0.16; bl = blinkPh < 0.5 ? blinkPh * 2 : 2 - blinkPh * 2; if (blinkPh >= 1) { blinkPh = -1; bl = 0; } }
+      if (moodT > 0) moodT -= dt;
+      const want = moodT > 0 || moodKey === 'sad' ? moodKey : null;
+      for (const k of ['happy', 'sad', 'angry', 'surprised', 'relaxed']) {
+        const tgtW = want === k ? (k === 'happy' ? 0.85 : 0.7) : 0;
+        EX[k] += (tgtW - EX[k]) * Math.min(1, dt * 6);
+        em.setValue(k, EX[k]);
+      }
+      // 웃는 눈(happy)일 때는 깜빡임 생략
+      em.setValue('blink', EX.happy > 0.4 ? 0 : bl);
+    }
+    if (vrm.lookAt) {
+      if (CH.lookTarget && vrm.lookAt.target !== CH.lookTarget) { vrm.lookAt.target = CH.lookTarget; vrm.lookAt.autoUpdate = true; }
+    }
+    vrm.update(dt);
+  }
   R.setBase('idle', 0);
   if (R.base) R.base.time = Math.random() * R.base.getClip().duration;
   R.update(0);
+  if (vrm) {
+    // 스프링본(머리카락·치마)을 현재 포즈에서 시작
+    try { vrm.springBoneManager?.reset(); } catch (e) {}
+    // 장면에서 빠지면 VRM을 풀로 돌려보냄(텍스처 재사용, 메모리 누수 방지)
+    root.addEventListener('removed', () => {
+      setTimeout(() => {
+        if (root.parent) return;
+        rig.remove(tgt);
+        const pool = CH.vrmPool[name];
+        if (pool.length < Math.max(1, CH.meta[name]?.pool || 1)) pool.push(vrm);
+        else { try { VRMUtils.deepDispose(tgt); } catch (e) {} }
+      }, 0);
+    });
+  }
 
   const person = {
-    root, P, s: 1, rig: R, glb: name, meshes,
-    setMood(m) { person.mood = m; person.moodT = 0; },
+    root, P, s: 1, rig: R, glb: name, meshes, vrm,
+    setMood(m) { person.mood = m; person.moodT = 0; moodKey = MOOD[m] || null; moodT = moodKey ? 2.5 : 0; },
   };
   return person;
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import * as G from './game.js';
 import { S, BP, MT, GRADES } from './game.js';
-import { W, initWorld, updateWorld, render, camTo, setStageLook, shake, walkTo, swing, cheer, wait, SPOT, spawnCustomerModel, customerLeave, layoutQueue, syncApprentices, apprPop, syncShowcase, showReveal, hideReveal, workpiece, toScreen, pickCustomer } from './world.js';
+import { W, initWorld, updateWorld, render, camTo, punch, startle, setStageLook, shake, walkTo, swing, cheer, wait, SPOT, spawnCustomerModel, customerLeave, layoutQueue, syncApprentices, apprPop, syncShowcase, showReveal, hideReveal, workpiece, toScreen, pickCustomer } from './world.js';
 import { FX, FXUI } from './fx.js';
 import { initFxWorld, fxTick, revealFx, hideRevealFx } from './fxworld.js';
 import { SFX, unlockAudio, setBgm, setSfx, AUDIO, setScene } from './audio.js';
@@ -13,7 +13,11 @@ import { spinWheel, isSpinning } from './roulette.js';
 import { mineGame } from './mine.js';
 import { UI } from './ui.js';
 import * as Q from './story.js';
+import { introForCustomer } from './intro.js';
 import { installEmojiObserver } from './emoji.js';
+import { reviewIn } from './reviewlane.js';
+import * as EQ from './equip/state.js';
+import './equip/wardrobe.js';
 import { preloadEnv } from './env.js';
 installEmojiObserver(); // 이모지 → 일러스트 아이콘
 
@@ -34,10 +38,10 @@ G.on('toast', t => U.toast(t));
 G.on('banner', t => { U.banner(t); SFX.fanfare(); });
 G.on('uniq', ({ u, first }) => { SFX.reveal(4); U.uniqCard(u, first); });
 G.on('bounty', () => { if (UI.panel === 'hunt' && UI.advTab === 'bounty') U.renderPanel(); });
-G.on('levelup', lv => { U.toast(`🔨 숙련도 <b>Lv.${lv}</b>! 판정이 조금 더 너그러워졌어요`); const s = toScreen(W.smith.root.position.clone().setY(2)); U.floatText(s.x, s.y, `Lv.${lv}!`, 'lvup'); });
+G.on('levelup', lv => { const s = toScreen(W.smith.root.position.clone().setY(2)); U.floatText(s.x, s.y, `Lv.${lv}!`, 'lvup'); });
 const GREET = ['안녕하세요~', '실례합니다!', '여기 대장간 맞죠?', '구경 좀 할게요!', '소문 듣고 왔어요!'];
 G.on('custIn', c => {
-  spawnCustomerModel(c); SFX.bell();
+  spawnCustomerModel(c); SFX.bell(); introForCustomer(c); // 단골·특별 손님 첫 방문 컷인
   const R = c.reg ? G.REG[c.reg] : null;
   const has = S.inv.some(it => G.custMatches(c, it));
   setTimeout(() => {
@@ -49,8 +53,7 @@ G.on('custIn', c => {
 });
 G.on('questIn', q => { U.banner(`⭐ 특별 손님 — ${q.who}`); SFX.fanfare(); });
 G.on('review', r => {
-  const s = '★'.repeat(r.stars);
-  if (r.stars >= 4) { U.battleNews(r); SFX.fanfare(); } else U.toast(`💬 ${r.who}의 후기 <b style="color:#e0a000">${s}</b><br><small>${r.text.slice(0, 48)}…</small>`);
+  reviewIn(r);   // 후기 레인 (js/reviewlane.js): 가장자리 한 줄 · 콤보 · 요약 — 화면 가운데를 가리지 않는다
   if (r.stars <= 2) SFX.sad();
   if (UI.panel === 'rev') U.renderPanel();
 });
@@ -117,7 +120,7 @@ async function forge() {
   if (UI.busy) return;
   const job = G.startForge(S.sel); if (!job) return;
   UI.busy = true; U.closePanel(); document.body.classList.add('busy');
-  const bp = BP[job.sel.bp], diff = bp.diff, smith = W.smith;
+  const bp = BP[job.sel.bp], ham = EQ.hammerBonus(), diff = bp.diff * ham.win, smith = W.smith;   // 장착 망치: 판정 구간·품질 (js/equip)
   // 1. 가열
   camTo('furnace'); SFX.whoosh();
   await walkTo(smith, SPOT.furnace.p, SPOT.furnace.r);
@@ -135,9 +138,12 @@ async function forge() {
   const baseScale = hot.scale.x;
   const hits = [];
   await U.craftHowFirst(job.sel.bp);
+  const ANG = ['anvil', 'anvil2', 'anvil3'];   // 몇 번 칠 때마다 앵글 전환(판정 UI 전에 카메라가 자리 잡게 잠깐 기다림)
   for (let k = 0; k < 3; k++) {
+    if (k > 0) { camTo(ANG[k % 3]); await wait(0.75); }
     const sc = await U.strokeGame(job.sel.bp, diff, v3(-1.5, 0.95, -0.72), k);
-    await swing(smith);
+    punch(-0.06); await swing(smith);   // 예비동작: 살짝 뒤로 → 임팩트에 펀치인
+    punch(sc >= 0.95 ? 0.14 : sc >= 0.65 ? 0.09 : 0.05); startle(sc >= 0.65 ? 1 : 0.5);
     hits.push(sc);
     const p = v3(-1.5, 0.95, -0.72);
     FX.impact(p, sc >= 0.95 ? 1.5 : sc >= 0.65 ? 0.9 : 0.35);
@@ -168,7 +174,7 @@ async function forge() {
   FX.steam(v3(-3.75, 0.75, 0.55)); FX.splash(v3(-3.75, 0.75, 0.55)); SFX.hiss(); shake(0.03);
   await wait(0.9);
   // 4. 공개
-  const q = 0.25 * heat + 0.5 * (hits.reduce((a, b) => a + b, 0) / 3) + 0.25 * quench;
+  const q = 0.25 * heat + 0.5 * (hits.reduce((a, b) => a + b, 0) / 3) + 0.25 * quench + ham.q;
   const items = G.finishForge(job, q, false, sp);
   await walkTo(smith, SPOT.anvil.p, SPOT.anvil.r);
   camTo('reveal');
@@ -195,7 +201,13 @@ async function hunt(id) {
   const smith = W.smith;
   camTo('shop'); SFX.whoosh();
   await walkTo(smith, v3(6.5, 0, 2.6), Math.PI / 2);
-  const res = await marchGame(h);
+  // 기본: 실시간 3D 던전(js/dungeon). ?march 또는 로딩 실패 시 예전 행군 전투로
+  let res = null;
+  if (!/[?&]march/.test(location.search)) {
+    try { res = await (await import('./dungeon/index.js')).runDungeon(h); }
+    catch (e) { console.error('[dungeon] 실패 — 행군 전투로 대체', e); document.getElementById('dg')?.remove(); document.body.classList.remove('dg'); W.mg = false; dispatchEvent(new Event('resize')); }
+  }
+  if (!res) res = await marchGame(h);
   G.applyHunt(h, res);
   smith.root.position.set(6.5, 0, 2.6);
   camTo('home'); await walkTo(smith, SPOT.home.p, SPOT.home.r);
@@ -251,7 +263,7 @@ async function quickForge(count) {
   for (let i = 0; i < count; i++) {
     const job = G.startForge(S.sel); if (!job) break;
     const hot = workpiece(job.sel, 'hot'); hot.position.set(-1.45, 0.9, -0.72); hot.rotation.set(-Math.PI / 2, 0, Math.PI / 2); hot.scale.multiplyScalar(0.55); W.scene.add(hot);
-    for (let k = 0; k < 2; k++) { await swing(smith); FX.sparks(at, 22); SFX.clank(1); shake(0.04); hot.scale.multiplyScalar(1.12); }
+    for (let k = 0; k < 2; k++) { punch(-0.05); await swing(smith); punch(0.08); startle(0.7); FX.sparks(at, 22); SFX.clank(1); shake(0.04); hot.scale.multiplyScalar(1.12); }
     W.scene.remove(hot); FX.steam(at); SFX.hiss();
     for (const it of G.finishForge(job, G.quickQ(job.sel), true)) {
       got.push(it);
@@ -285,7 +297,7 @@ async function doRepair(cid) {
   let best = 0;
   for (let k = 0; k < 2; k++) {
     const sc = await U.strokeGame(e.it.bp, BP[e.it.bp].diff, at, k + 1);
-    await swing(smith); best = Math.max(best, sc);
+    punch(-0.05); await swing(smith); punch(sc >= 0.95 ? 0.12 : 0.07); startle(0.8); best = Math.max(best, sc);
     FX.sparks(at, sc >= 0.95 ? 40 : 20); SFX.clank(1); shake(sc >= 0.95 ? 0.1 : 0.04);
     const s = toScreen(v3(-1.5, 1.6, -0.7)); U.judgePop(s.x, s.y, sc);
   }
@@ -307,6 +319,7 @@ document.addEventListener('click', e => {
   SFX.click();
   switch (a) {
     case 'dock': UI.panel === id ? U.closePanel() : U.openPanel(id); break;
+    case 'town': if (!UI.busy) import('./town/index.js').then(m => m.enterTown()); break;   // 마을·들판 (js/town)
     case 'closePanel': U.closePanel(); break;
     case 'selBp': S.sel.bp = id; U.renderPanel(); break;
     case 'selMetal': S.sel.metal = id; U.renderPanel(); break;
@@ -326,8 +339,9 @@ document.addEventListener('click', e => {
     case 'buyDeal': if (G.buyDeal(+id, n)) { SFX.coin(3); U.renderPanel(); } break;
     case 'buyPed': if (G.buyPed(+id, n)) { SFX.fanfare(); U.toast(`🎒 행상에게서 ${G.josa(G.lootName(S.shop.ped.items[+id].k), "을", "를")} 샀어요! 🔨 제작에서 바로 쓸 수 있어요`); U.renderPanel(); } break;
     case 'bidLot': if (G.bidLot()) { SFX.coin(2); lotRefresh(); } break;
-    case 'equip': S.equip[el.dataset.k] = id ? +id : null; U.renderPanel(); break;
-    case 'equipBest': Object.assign(S.equip, G.bestGear()); U.renderPanel(); break;
+    case 'equip': EQ.equipItem(el.dataset.k, id ? +id : null); U.renderPanel(); break;
+    case 'equipBest': EQ.equipBest(); U.renderPanel(); break;
+    case 'eqSlot': U.UI.eqSlot = el.dataset.k; U.renderPanel(); break;
     case 'sellLoot': { const p = G.sellLoot(id, n); if (p) { SFX.coin(4); U.renderPanel(); } break; }
     case 'repair': doRepair(ctx.cid); break;
     case 'revTab': UI.revTab = id; U.renderPanel(); break;
@@ -411,7 +425,7 @@ function frame(t) {
   const dt = Math.min(0.1, (t - last) / 1000); last = t;
   simAcc += dt * SPEED;
   while (simAcc > 0.05) { G.step(0.05); simAcc -= 0.05; }
-  G.setHold(UI.busy || (!!UI.modalCtx && UI.modalCtx.type !== 'item'));
+  G.setHold(UI.busy || W.town || (!!UI.modalCtx && UI.modalCtx.type !== 'item'));
   updateWorld(dt);
   fxTick(dt);
   // 게임 상태 ↔ 손님 모델 동기화
@@ -437,4 +451,6 @@ Q.initStory({
   onChange: () => { if (UI.panel === 'quest') U.renderPanel(); },
   canTalk: () => document.body.classList.contains('ready') && !UI.busy && !W.mg && document.getElementById('modal').classList.contains('hidden') && !document.querySelector('.howCard,.vn,.enhMg,.runeMg,.uqPop,.scavMg,.mineMg,#fade'),
 });
+// 마지막에 마을에 있었으면 마을에서 시작 (?town 으로 강제)
+if (!fresh && (/[?&]town/.test(location.search) || G.S.town?.at === 'town')) setTimeout(() => import('./town/index.js').then(m => m.enterTown({ map: new URLSearchParams(location.search).get('town') || G.S.town?.map || 'town' })), 300);
 window.__forge = { G, S: () => G.S, W, U, Q, forge, quickForge };

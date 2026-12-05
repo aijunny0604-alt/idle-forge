@@ -28,6 +28,37 @@ export const QUALITY = {
 };
 matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', e => { QUALITY.reduceMotion = e.matches; });
 
+/* r187 FXAAShader를 결과는 그대로 두고 D3D(ANGLE) 셰이더 컴파일 경고만 없앤다
+   - X3595: 반복문 안의 texture() → 밉맵 없는 RT라 결과가 같은 textureLod(…, 0.0)
+   - X4000: ApplyFXAA의 조기 return → return 하나로 */
+function fxaaFrag(src) {
+  let s = src.replace('return texture( tex2D, uv );', 'return textureLod( tex2D, uv, 0.0 );');
+  const a = s.indexOf('vec4 ApplyFXAA('), b = s.indexOf('void main()');
+  if (a < 0 || b < a) return s;
+  return s.slice(0, a) + `vec4 ApplyFXAA( sampler2D tex2D, vec2 texSize, vec2 uv ) {
+			LuminanceData luminance = SampleLuminanceNeighborhood( tex2D, texSize, uv );
+			if ( !ShouldSkipPixel( luminance ) ) {
+				float pixelBlend = DeterminePixelBlendFactor( luminance );
+				EdgeData edge = DetermineEdge( texSize, luminance );
+				float edgeBlend = DetermineEdgeBlendFactor( tex2D, texSize, luminance, edge, uv );
+				float finalBlend = max( pixelBlend, edgeBlend );
+				if ( edge.isHorizontal ) uv.y += edge.pixelStep * finalBlend; else uv.x += edge.pixelStep * finalBlend;
+			}
+			return Sample( tex2D, uv );
+		}
+		` + s.slice(b);
+}
+
+/* r160 기준 블룸 세기 그대로 쓰기
+   r16x까지: 합성 결과 = rgb·s, 알파 = min(1, s·Σ계수(=3)) 를 SRC_ALPHA 가산 → 실제 세기 s·min(1, 3s)
+   r18x(PR #31528 등): 합성 = 3·s·rgb 를 프리멀티 가산(ONE, ONE) → 실제 세기 3s
+   → 게임 코드가 쓰는 예전 값(0.32, 0.9 …)을 받아 같은 밝기가 되도록 바꿔 넣는다 (측정: 0.32 → 0.1024에서 에너지 차 1% 이내) */
+export class Bloom160 extends UnrealBloomPass {
+  set strength(v) { this._legacy = v; this._s = v * Math.min(1, 3 * v) / 3; }
+  get strength() { return this._s; }
+  get legacyStrength() { return this._legacy; }
+}
+
 let P = null;
 export function initPost(renderer, scene, camera) {
   const T = TIERS[QUALITY.tier];
@@ -38,7 +69,7 @@ export function initPost(renderer, scene, camera) {
   composer.setPixelRatio(pr);
   composer.addPass(new RenderPass(scene, camera));
   // 블룸: 임계값을 높게 잡아 불꽃·발광 재질·가산 파티클만 번지게 (벽·옷은 번지지 않음)
-  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.32, 0.5, 0.86);
+  const bloom = new Bloom160(new THREE.Vector2(innerWidth, innerHeight), 0.32, 0.5, 0.86);
   bloom.enabled = T.bloom;
   composer.addPass(bloom);
   // 색보정: 아주 살짝 따뜻하게(주황빛 공방), 어두운 쪽은 붉은 갈색으로
@@ -52,7 +83,7 @@ export function initPost(renderer, scene, camera) {
   vig.uniforms.offset.value = 0.62; vig.uniforms.darkness.value = 0.95;   // 모서리 약 17% 어둡게
   composer.addPass(vig);
   composer.addPass(new OutputPass());
-  const fxaa = new ShaderPass(FXAAShader);
+  const fxaa = new ShaderPass({ ...FXAAShader, fragmentShader: fxaaFrag(FXAAShader.fragmentShader) });
   fxaa.enabled = T.fxaa;
   composer.addPass(fxaa);
   const setSize = (w, h) => {

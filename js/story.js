@@ -4,6 +4,7 @@ import * as G from './game.js';
 import { S, fmt, BP, GRADES, KINDS, STAGES, MT } from './game.js';
 import { SFX, pushScene, popScene } from './audio.js';
 import { emoSrc } from './emoji.js';
+import { needsIntro, playIntro } from './intro.js';
 
 /* ---------- 등장인물 ---------- */
 export const CAST = {
@@ -129,6 +130,7 @@ function check() {
     if (!st) {
       const got = give(c.reward);
       queue.push({ lines: c.outro, head: c.title, sub: '완료!', reward: got });
+      G.emitEv('equipQuest', { id: 'ch' + S.mq.ch, who: c.title });
       S.mq.ch++; S.mq.step = 0; S.mq.prog = 0; S.mq.started = false; moved = true;
       G.chron(`<b>[${c.title}]</b> 이야기를 마쳤다.`);
     }
@@ -139,6 +141,7 @@ function check() {
     const sb = SUB[id]; if (!sb) { delete S.sq.act[id]; continue; }
     if (progOf(sb.step, a.prog) >= sb.step.n) {
       delete S.sq.act[id]; S.sq.done[id] = 1;
+      G.emitEv('equipQuest', { id, who: sb.title });
       const got = give(sb.reward);
       toast(`📗 서브 퀘스트 완료 — ${sb.title}`); SFX.coin(5);
       queue.push({ lines: sb.done, head: sb.title, sub: '서브 퀘스트 완료', reward: got }); onChange();
@@ -217,6 +220,7 @@ export function talk(lines, meta = {}) {
         return end();
       }
       const [who, text] = lines[i], c = CAST[who];
+      if (needsIntro(who)) { i--; playIntro(who).then(show); return; } // 첫 등장 컷인 (js/intro.js)
       // 오른쪽 인물 교체
       if (who !== 'rine') { const r = box.querySelector('.vnP.R'); if (r && r.dataset.w !== who) { r.dataset.w = who; const im = r.querySelector('img'); im.onerror = () => portraitFallback(im, who); im.src = portrait(who); r.classList.remove('in'); void r.offsetWidth; r.classList.add('in'); } }
       box.querySelectorAll('.vnP').forEach(p => p.classList.toggle('on', p.dataset.w === who));

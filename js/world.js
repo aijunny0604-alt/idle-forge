@@ -4,13 +4,15 @@ import { buildTextures, buildSprites, SPR, toon } from './toon.js';
 import { buildRoom, buildPerson, buildHammer, buildItem, buildCat } from './models.js';
 import { initFx, updateFx, FX, emit } from './fx.js';
 import { GRADES, ROLES, MT, REGULARS } from './data.js';
-import { charsReady, hasChar, buildCharPerson, CH } from './chars.js';
+import { charsReady, hasChar, buildCharPerson, CH, charPending, whenChar } from './chars.js';
 import { buildRoomV2 } from './env.js';
+import { equipReady, equipPerson, setEquipFx, iconModel } from './equip/visual.js';
+import { on as onGame } from './game.js';
 
 // 리깅 캐릭터(GLB) 로딩을 잠깐 기다린다 (실패·지연 시 절차 모델로 폴백)
 await Promise.race([charsReady, new Promise(r => setTimeout(r, 12000))]);
 /** GLB가 있으면 리깅 캐릭터, 없으면 기존 절차 모델 */
-function makePerson(glbName, procOpts, height) {
+export function makePerson(glbName, procOpts, height) {
   if (glbName && hasChar(glbName)) {
     try { return buildCharPerson(glbName, { height }); } catch (e) { console.warn('[chars] build failed', glbName, e); }
   }
@@ -34,13 +36,14 @@ export function initWorld(container) {
   renderer.setSize(innerWidth, innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;   // r186+: PCFSoftShadowMap 제거됨(PCF가 기본으로 부드러움)
   container.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#f6dcb4');
   scene.fog = new THREE.Fog('#f6dcb4', 18, 34);
   const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 100);
   W.renderer = renderer; W.scene = scene; W.camera = camera;
+  CH.lookTarget = camera; // VRM 캐릭터 시선
 
   buildTextures(); buildSprites(); initFx(scene);
 
@@ -59,8 +62,13 @@ export function initWorld(container) {
   // 주인공
   W.smith = makePerson('rine', { female: true, height: 1.62, skin: '#ffe2cc', hair: '#e8553a', hairStyle: 'ponytail', hairTie: '#ffd166', eye: '#d98a2a', top: '#f6f0e6', sleeve: '#ffe2cc', bottom: '#3d4b6e', legs: '#3d4b6e', boots: '#6a4028', apron: '#8a5232', gloves: '#a86e3e', goggles: true }, 1.62);
   scene.add(W.smith.root);
+  // 장착한 망치·장비·의상 (js/equip). 키트 로딩 전·실패 시 절차 망치
   W.hammer = buildHammer(); W.hammer.rotation.x = Math.PI / 2; W.hammer.position.set(0, -0.02, 0.02);
   W.smith.P.arms[0].hand.add(W.hammer);
+  setEquipFx(scene, (p, c, n, r) => FX.sparkleAround(p, c, n, r));
+  W.dressSmith = () => { const h = equipPerson(W.smith, { mode: W.smithMode || 'forge' }); if (h.mainHand) { W.hammer.visible = false; W.hammerEq = h.mainHand; } else W.hammer.visible = (W.smithMode || 'forge') === 'forge'; return h; };
+  equipReady.then(() => { iconCache.clear(); W.dressSmith(); });
+  onGame('equipChanged', () => W.dressSmith());
   setupAnimator(W.smith);
   W.smith.root.position.copy(SPOT.home.p); W.smith.root.rotation.y = SPOT.home.r;
 
@@ -84,10 +92,10 @@ export function initWorld(container) {
   const post = initPost(renderer, scene, camera);
   W.post = post; W.bloom = post.bloom; W.composer = post.composer;
   addEventListener('resize', () => {
-    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (W.cam) camTo(W.cam.name.replace(/M$/, ''));
     post.setSize(innerWidth, innerHeight);
   });
-  W.cam = { pos: CAM.home.pos.clone(), look: CAM.home.look.clone(), tPos: CAM.home.pos.clone(), tLook: CAM.home.look.clone(), shake: 0 };
+  W.cam = { pos: CAM.home.pos.clone(), look: CAM.home.look.clone(), tPos: CAM.home.pos.clone(), tLook: CAM.home.look.clone(), shake: 0, vel: v3(0, 0, 0), lvel: v3(0, 0, 0), tFov: CAM.home.fov, punch: 0, name: 'home' }; camTo('home'); W.cam.pos.copy(W.cam.tPos); W.cam.look.copy(W.cam.tLook);
   W.raycaster = new THREE.Raycaster();
 }
 
@@ -100,13 +108,17 @@ export const SPOT = {
   counter: { p: v3(2.9, 0, 0.55), r: Math.PI / 2 },
   junk:    { p: v3(3.0, 0, -2.95), r: 0 },
 };
+/* 카메라 프리셋: pos·look·fov. 대장일 장면은 가까운 애니풍 컷(어깨 너머·로우 3/4·물통 클로즈업·히어로 샷) */
 export const CAM = {
-  home:    { pos: v3(0.3, 6.0, 9.8), look: v3(0.4, 0.9, -0.6) },
-  homeP:   { pos: v3(2.6, 6.0, 9.8), look: v3(2.7, 0.9, -0.6) },
-  furnace: { pos: v3(-1.6, 3.4, 4.2), look: v3(-3.2, 0.9, -1.8) },
-  anvil:   { pos: v3(-0.9, 3.0, 3.6), look: v3(-1.5, 0.95, -0.9) },
-  barrel:  { pos: v3(-4.7, 2.6, 3.4), look: v3(-3.1, 0.95, 0.3) },
-  reveal:  { pos: v3(-1.6, 2.4, 3.4), look: v3(-1.95, 1.45, -0.8) },
+  home:    { pos: v3(0.45, 4.1, 7.9), look: v3(0.5, 1.0, -0.7), fov: 33 },           // 아늑한 3/4: 대장간~카운터·손님 줄
+  homeM:   { pos: v3(-1.0, 4.1, 7.9), look: v3(-0.95, 1.0, -0.7), fov: 33 },         // 세로 화면: 리네 쪽으로 당겨 잡기
+  homeP:   { pos: v3(2.75, 4.1, 7.9), look: v3(2.8, 1.0, -0.7), fov: 33 },
+  furnace: { pos: v3(-3.9, 1.5, -0.95), look: v3(-3.1, 1.15, -1.8), fov: 40 },    // 어깨 너머 3/4: 불빛 받은 옆얼굴 + 화덕
+  anvil:   { pos: v3(-0.45, 1.38, 0.62), look: v3(-1.5, 0.98, -0.8), fov: 38 },     // 로우 3/4: 손·망치·달군 쇠
+  anvil2:  { pos: v3(-2.6, 1.25, 0.45), look: v3(-1.45, 1.02, -0.85), fov: 38 },     // 반대편 로우 3/4
+  anvil3:  { pos: v3(-1.3, 1.95, 0.25), look: v3(-1.5, 0.95, -0.72), fov: 42 },     // 하이 앵글: 모루 위 쇠와 불티
+  barrel:  { pos: v3(-2.55, 1.55, 1.85), look: v3(-3.6, 0.82, 0.45), fov: 38 },     // 물통 클로즈업 + 김
+  reveal:  { pos: v3(-1.5, 1.72, 1.7), look: v3(-1.95, 1.42, -0.55), fov: 34 },     // 히어로 샷(약간 올려다봄)
   shop:    { pos: v3(1.2, 4.6, 7.8), look: v3(3.6, 1.0, 0.6) },
   junk:    { pos: v3(1.6, 3.3, 3.6), look: v3(3.0, 0.85, -2.4) },
 };
@@ -121,8 +133,10 @@ export function setStageLook(stage) {
   W.scene.background.set(street ? '#e9d6bc' : '#f6dcb4'); W.scene.fog.color.set(street ? '#e9d6bc' : '#f6dcb4');
   W.street = street;
 }
-export function camTo(name) { const c = CAM[name]; W.cam.tPos.copy(c.pos); W.cam.tLook.copy(c.look); }
+export function camTo(name) { if (W.camera.aspect < 0.8 && CAM[name + 'M']) name += 'M'; const c = CAM[name]; W.cam.tPos.copy(c.pos); W.cam.tLook.copy(c.look); W.cam.tFov = c.fov || 30; W.cam.name = name; }
 export function shake(a = 0.08) { W.cam.shake = Math.max(W.cam.shake, a); }
+/** 타격 펀치인: 바라보는 점 쪽으로 잠깐 밀었다 돌아온다 (a = 거리 비율) */
+export function punch(a = 0.06) { W.cam.punch = a < 0 ? a : Math.max(W.cam.punch || 0, a); }
 
 /* ---------- 인물 애니메이터 ---------- */
 function setupAnimator(p) {
@@ -247,11 +261,25 @@ const HAIRS = ['#3a2a20', '#8a5a2a', '#e8c46a', '#2a2a3a', '#b0503a', '#d0d0d8',
 const SKINS = ['#ffe2cc', '#f6d0b0', '#e8b890', '#c99a70', '#a8785a'];
 const QUEUE = [v3(4.55, 0, 1.35), v3(4.55, 0, 0.45), v3(4.55, 0, -0.45)];
 const DOOR = v3(9.5, 0, 3.4);
+const PENDING_SPAWN = new Set();
+// 일반 손님 외형 변형(역할은 그대로, 마을 사람 모습) — 절반 확률
+const CUST_VARIANTS = { farmer: ['cust_baker', 'cust_fisher', 'cust_miner', 'cust_elder', 'cust_granny', 'cust_girl', 'cust_boy'], wanderer: ['cust_miner', 'cust_fisher', 'cust_merchant'], adventurer: ['cust_merchant'], collector: ['cust_elder', 'cust_granny', 'cust_merchant'], noble: ['cust_merchant'] };
+const VARIANT_OF = new Map();
+function customerGlb(c) {
+  if (c.reg) return c.reg.replace(/^r_/, '');
+  if (!VARIANT_OF.has(c.id)) { const vs = CUST_VARIANTS[c.role]; VARIANT_OF.set(c.id, vs && Math.random() < 0.5 ? vs[Math.floor(Math.random() * vs.length)] : null); }
+  const v = VARIANT_OF.get(c.id);
+  return v && CH.vrmNames?.has(v) && !CH.vrmFailed?.has(v) ? v : c.role;
+}
 export function spawnCustomerModel(c) {
+  // VRM이 아직 준비 안 됐으면 나무인형 폴백 대신 등장을 미룬다(메인 루프가 준비 후 다시 호출)
+  const glb0 = customerGlb(c);
+  if (charPending(glb0)) { if (!PENDING_SPAWN.has(c.id)) { PENDING_SPAWN.add(c.id); whenChar(glb0).then(() => PENDING_SPAWN.delete(c.id)); } return null; }
+  if (PENDING_SPAWN.has(c.id)) return null;
   const role = ROLES.find(r => r.id === c.role);
   const L = c.reg ? REGULARS.find(r => r.id === c.reg)?.look : null;
   const female = L ? L.female : Math.random() < 0.5;
-  const glb = c.reg ? c.reg.replace(/^r_/, '') : c.role;
+  const glb = glb0;
   const p = makePerson(glb, {
     female, height: L ? (female ? 1.6 : 1.7) : R(1.45, 1.72), skin: SKINS[L ? L.skin : Math.floor(Math.random() * SKINS.length)],
     hair: L ? L.hair : HAIRS[Math.floor(Math.random() * HAIRS.length)], hairStyle: L ? L.hairStyle : female ? (Math.random() < .5 ? 'long' : 'ponytail') : 'short',
@@ -283,7 +311,7 @@ export async function customerLeave(cid, happy, item) {
     await wait(1.1);
   } else { p.setMood('sad'); await wait(0.5); }
   await walkTo(p, DOOR);
-  W.scene.remove(p.root); W.customers.delete(cid);
+  W.scene.remove(p.root); W.customers.delete(cid); VARIANT_OF.delete(cid);
 }
 
 /* ---------- 도제 ---------- */
@@ -292,7 +320,7 @@ export function syncApprentices(n) {
   const want = Math.min(3, n);
   while (W.apprentices.length < want) {
     const i = W.apprentices.length;
-    const p = makePerson(i % 2 ? 'appr_girl' : 'appr_boy', { female: i % 2 === 1, height: 1.38, skin: SKINS[i + 1], hair: ['#5a3a20', '#2a2a3a', '#e8c46a'][i], hairStyle: i % 2 ? 'ponytail' : 'short', eye: '#5a8fd8', top: '#c8a070', bottom: '#5a4a3a', apron: '#6a4a2a', boots: '#4a3020' }, 1.38);
+    const p = makePerson(i % 2 ? 'appr_girl' : i && hasChar('appr_boy2') ? 'appr_boy2' : 'appr_boy', { female: i % 2 === 1, height: 1.38, skin: SKINS[i + 1], hair: ['#5a3a20', '#2a2a3a', '#e8c46a'][i], hairStyle: i % 2 ? 'ponytail' : 'short', eye: '#5a8fd8', top: '#c8a070', bottom: '#5a4a3a', apron: '#6a4a2a', boots: '#4a3020' }, 1.38);
     setupAnimator(p);
     const [x, z, r] = APPR_SPOTS[i]; p.root.position.set(x, 0, z); p.anim.faceR = r; p.root.rotation.y = r;
     const h = buildHammer(); h.scale.setScalar(0.8); h.rotation.x = Math.PI / 2; p.P.arms[0].hand.add(h);
@@ -369,8 +397,14 @@ export function updateWorld(dt) {
   W.room.beams.forEach((b, i) => b.material.opacity = 0.28 + Math.sin(t * 0.4 + i) * 0.06);
   W.room.lantern.rotation.z = Math.sin(t * 0.8) * 0.04;
   // 고양이
-  const cb = W.cat.userData; cb.body.scale.y = 0.75 + Math.sin(t * 1.6) * 0.025; cb.head.rotation.z = Math.sin(t * 0.7) * 0.05;
-  if (Math.random() < dt * 0.35) FX.zzz(W.cat.position.clone().add(v3(0.3, 0.45, 0)));
+  const cb = W.cat.userData, st = W.startle = Math.max(0, (W.startle || 0) - dt * 0.45);
+  cb.body.scale.y = 0.75 + Math.sin(t * 1.6) * 0.025 + st * 0.08; cb.head.rotation.z = Math.sin(t * 0.7) * 0.05 + st * 0.25;
+  cb.head.rotation.y = lerp(cb.head.rotation.y, st > 0.15 ? 0.9 : Math.sin(t * 0.21) * 0.3, dt * 6);   // 쾅! 소리에 대장간 쪽을 홱
+  if (st < 0.05 && Math.random() < dt * 0.35) FX.zzz(W.cat.position.clone().add(v3(0.3, 0.45, 0)));
+  // 손님들: 망치 소리에 힐끔 / 가끔 두리번
+  for (const [, p] of W.customers) { if (!p.anim) continue; p._gl = (p._gl || 0) - dt; if (st > 0.3 && p._gl < 0) p._gl = R(0.8, 1.6), p._glDir = R(0.5, 0.9); else if (p._gl < -6 && Math.random() < dt * 0.15) p._gl = R(0.6, 1.2), p._glDir = R(-0.6, 0.6); p.anim.look = lerp(p.anim.look || 0, p._gl > 0 ? p._glDir : 0, dt * 5); }
+  // 망치질 중 떠도는 불티
+  if (W.cam.name?.startsWith('anvil') && Math.random() < dt * 4) FX.ember(v3(-1.5 + R(-0.4, 0.4), 0.95, -0.72 + R(-0.3, 0.3)));
   // 진열품
   for (const s of W.showItems) {
     s.m.rotation.y = Math.sin(t * 0.6 + s.ph) * 0.6;
@@ -389,14 +423,30 @@ export function updateWorld(dt) {
     if (W.revealGrade >= 3 && Math.random() < dt * W.revealGrade * 4) FX.sparkleAround(W.revealG.position, GRADES[W.revealGrade].color, 1, 0.9);
   }
   // 카메라
-  const c = W.cam, sk = Math.min(1, dt * 3.2);
-  c.pos.lerp(c.tPos, sk); c.look.lerp(c.tLook, sk);
-  W.camera.position.copy(c.pos);
-  W.camera.position.x += Math.sin(t * 0.25) * 0.08; W.camera.position.y += Math.sin(t * 0.33) * 0.04;
-  if (c.shake > 0) { W.camera.position.x += R(-1, 1) * c.shake; W.camera.position.y += R(-1, 1) * c.shake; c.shake = Math.max(0, c.shake - dt * 0.6); }
-  W.camera.lookAt(c.look);
+  // 임계 감쇠 스프링(튀지 않는 부드러운 컷·푸시) + 세로 화면은 뒤로 물러나 같은 구도 유지
+  const c = W.cam, h = Math.min(dt, 1 / 30), wN = 4.2;
+  for (const [x, vv, tg] of [[c.pos, c.vel, c.tPos], [c.look, c.lvel, c.tLook]]) {
+    _cd.subVectors(x, tg); vv.addScaledVector(_cd, -wN * wN * h).addScaledVector(vv, -2 * wN * h); x.addScaledVector(vv, h);
+  }
+  const asp = W.camera.aspect, close = !c.name.startsWith('home') && c.name !== 'shop';
+  const back = asp < 1 ? 1 + (1 - asp) * (close ? 1.15 : 0.95) : 1;
+  _cd.subVectors(c.pos, c.look); const dist = _cd.length() * back;
+  c.punch = (c.punch || 0) * Math.exp(-dt * 7);   // +: 펀치인, -: 예비동작 뒤로 빼기
+  W.camera.position.copy(c.look).addScaledVector(_cd, back * (1 - c.punch));
+  const sw = Math.min(1, dist / 10);   // 가까울수록 흔들림·호흡을 작게
+  // 핸드헬드: 여러 사인을 겹친 미세 흔들림(가까운 컷은 비율로 줄이되 살아 있게)
+  const hh = close ? 0.022 : 0.06;
+  W.camera.position.x += (Math.sin(t * 0.25) * 0.08 * sw) + (Math.sin(t * 1.7) * 0.6 + Math.sin(t * 2.9 + 1) * 0.4) * hh * 0.5;
+  W.camera.position.y += (Math.sin(t * 0.33) * 0.04 * sw) + (Math.sin(t * 1.3 + 2) * 0.6 + Math.sin(t * 3.7) * 0.4) * hh * 0.35;
+  _cl.copy(c.look); _cl.x += Math.sin(t * 1.1 + 0.5) * hh * 0.4; _cl.y += Math.sin(t * 1.9) * hh * 0.25;
+  if (c.shake > 0) { const a = c.shake * (0.35 + 0.65 * sw); W.camera.position.x += R(-1, 1) * a; W.camera.position.y += R(-1, 1) * a; c.shake = Math.max(0, c.shake - dt * 0.6); }
+  const fov = c.tFov || 30; if (Math.abs(W.camera.fov - fov) > 0.01) { W.camera.fov += (fov - W.camera.fov) * Math.min(1, dt * 4); W.camera.updateProjectionMatrix(); }
+  W.camera.lookAt(_cl);
   updateFx(dt);
 }
+const _cd = new THREE.Vector3(), _cl = new THREE.Vector3();
+/** 큰 소리(망치질 등)에 고양이·손님이 돌아본다 */
+export function startle(a = 1) { W.startle = Math.max(W.startle || 0, a); }
 export function render() { W.composer.render(); }
 
 /* 화면 좌표 */
@@ -428,7 +478,7 @@ export function itemIcon(desc, size = 128, silhouette = false) {
     iconCam = new THREE.PerspectiveCamera(30, 1, 0.1, 20); iconCam.position.set(0, 0, 3.2);
   }
   iconR.setSize(size, size);
-  const m = buildItem({ bp: desc.bp, metal: desc.metal, gem: desc.gem || 'none', g: desc.g || 0 });
+  const m = iconModel(desc) || buildItem({ bp: desc.bp, metal: desc.metal, gem: desc.gem || 'none', g: desc.g || 0 });   // 아이콘 = 실제 장비 3D 모델 (js/equip)
   const sz = m.userData.size; m.scale.setScalar(1.25 / Math.max(sz.x, sz.y, 0.01));
   m.rotation.set(0.15, -0.5, ['sword', 'dagger', 'great', 'rapier', 'spear', 'axe'].includes(desc.bp) ? -0.7 : 0);
   if (silhouette) m.traverse(o => { if (o.isMesh && !o.userData.isOutline) o.material = new THREE.MeshBasicMaterial({ color: '#4a3a30' }); });
@@ -439,3 +489,6 @@ export function itemIcon(desc, size = 128, silhouette = false) {
   iconCache.set(key, url);
   return url;
 }
+
+/* 던전(js/dungeon)에서 절차 모델 폴백 애니메이션용 */
+export { updatePerson as animatePerson };
