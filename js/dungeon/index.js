@@ -1228,10 +1228,13 @@ export async function runDungeon(h, opt = {}) {
   let tAll = 0, modelFace = P.face, turnRate = 0;
   const _v = v3(), _lp = v3();
   const project = p => { _v.copy(p).project(camera); return { x: (_v.x + 1) / 2 * innerWidth, y: (1 - _v.y) / 2 * innerHeight, vis: _v.z < 1 && Math.abs(_v.x) < 1.2 && Math.abs(_v.y) < 1.2 }; };
+  const _rp = v3(), _ep = v3();
+  const lerpPos = (prev, cur, out) => (!prev || window.__dgNoLerp || prev.distanceToSquared(cur) > 4) ? out.copy(cur) : out.copy(prev).lerp(cur, rAlpha);
   function draw(dt, simDt) {
     tAll += dt;
+    const RP = lerpPos(P._prev, P.pos, _rp);
     // 플레이어: 부드러운 회전(지수 감쇠), 달리기 클립 속도 = 실제 속도 / 클립 보폭 (발 미끄러짐 없음)
-    person.root.position.set(P.pos.x, P.y || 0, P.pos.z);
+    person.root.position.set(RP.x, P.y || 0, RP.z);
     const da = angDiff(modelFace, P.face), turn = da * (1 - Math.exp(-(P.act || P.dodgeT > 0 ? 26 : 14) * simDt));
     modelFace += turn; turnRate += ((simDt > 0 ? turn / simDt : 0) - turnRate) * 0.2;
     person.root.rotation.y = modelFace;
@@ -1265,7 +1268,7 @@ export async function runDungeon(h, opt = {}) {
     for (const e of enemies) {
       if (e.gone) continue;
       const m = e.m;
-      m.root.position.x = e.pos.x; m.root.position.z = e.pos.z;
+      { const q = lerpPos(e._prev, e.pos, _ep); m.root.position.x = q.x; m.root.position.z = q.z; }
       if (e.air) { e.air.t += simDt; const y = e.air.v * e.air.t - 9 * e.air.t * e.air.t; if (y <= 0 && e.air.t > 0.05) { e.air = null; m.root.position.y = 0; fx.spawnFx('dustPuff', e.pos.clone().setY(0.1), 5, { exact: true, color: '#9a8a7a', size: 1.4 }); if (!e.dead) shake(0.06); } else m.root.position.y = Math.max(0, y); }
       if (e.dead && e.tilt != null && e.tilt < 1) { e.tilt = Math.min(1, e.tilt + simDt * 3); m.root.rotation.x = -Math.sin(e.tilt * Math.PI / 2) * 0.35; }
       if (!e.dead) m.root.rotation.y += angDiff(m.root.rotation.y, e.face) * (1 - Math.exp(-12 * simDt));
@@ -1289,12 +1292,12 @@ export async function runDungeon(h, opt = {}) {
     torchLights.forEach((l, i) => { l.intensity = l.userData.on ? 6 + Math.sin(tAll * 11 + i * 2) * 0.9 + Math.sin(tAll * 23 + i) * 0.5 : 0; });
     camZoom += (1 - camZoom) * (1 - Math.exp(-0.6 * dt));
     const k = 1 - Math.exp(-7 * dt), off = camOff.clone().multiplyScalar(camZoom * userZoom * (innerWidth < innerHeight ? 1.3 : 1));
-    camLook.lerp(P.pos.clone().setY(0.6), k); camPos.copy(camLook).add(off);
+    camLook.lerp(_ep.copy(RP).setY(0.6), k); camPos.copy(camLook).add(off);
     camKickV.addScaledVector(camKick, -180 * dt).multiplyScalar(Math.exp(-14 * dt)); camKick.addScaledVector(camKickV, dt);
     camera.position.copy(camPos).add(camKick);
     if (shakeA > 0.001) { camera.position.x += rnd(-1, 1) * shakeA; camera.position.y += rnd(-1, 1) * shakeA * 0.6; shakeA *= Math.exp(-9 * dt); }
     camera.lookAt(camLook);
-    moon.position.set(P.pos.x + sunOff.x, sunOff.y, P.pos.z + sunOff.z); moon.target.position.set(P.pos.x, 0, P.pos.z);
+    moon.position.set(RP.x + sunOff.x, sunOff.y, RP.z + sunOff.z); moon.target.position.set(RP.x, 0, RP.z);
     if (MAP) {
       MAP.update?.(simDt, MAPAPI, dt);
       for (const it of level.interact || []) {   // 이름표 (NPC·가게·문)
@@ -1318,7 +1321,7 @@ export async function runDungeon(h, opt = {}) {
   }
 
   /* ---------- 루프 ---------- */
-  let last = performance.now(), acc = 0, raf = 0, fpsA = 0, fpsN = 0;
+  let rAlpha = 1, last = performance.now(), acc = 0, raf = 0, fpsA = 0, fpsN = 0;
   const stats = { frames: 0, t0: performance.now(), drawMs: 0 };
   function frame(t) {
     raf = requestAnimationFrame(frame);
@@ -1329,8 +1332,13 @@ export async function runDungeon(h, opt = {}) {
     else if (slowmo > 0) { slowmo -= dt; simDt = dt * 0.3; }
     if (hud.modal) simDt = 0;          // 대화창이 떠 있는 동안 멈춤
     acc += simDt;
-    let n = 0; while (acc >= DT && n++ < 6) { step(DT); acc -= DT; }
+    let n = 0; while (acc >= DT && n++ < 6) {
+      (P._prev ||= v3()).copy(P.pos);
+      for (const e of enemies) if (!e.breakable) (e._prev ||= v3()).copy(e.pos);
+      step(DT); acc -= DT;
+    }
     if (n >= 6) acc = 0;
+    rAlpha = simDt > 0 ? Math.min(1, acc / DT) : 1;
     const t0 = performance.now();
     draw(dt, simDt);
     stats.drawMs = stats.drawMs * 0.95 + (performance.now() - t0) * 0.05;
@@ -1344,7 +1352,7 @@ export async function runDungeon(h, opt = {}) {
   MAP?.ready?.(MAPAPI);
   hud.feed(`⚔️ <b>${L.w ? L.w.name : '낡은 망치'}</b> — 초당 피해 ${G.fmt(Math.round(L.dps))}`);
   raf = requestAnimationFrame(frame);
-  window.__dg = { setLog, P, L, enemies, loots, level, nav, cds, castSkill, dodge, hurtEnemy, recall, portals, hitLog, rigKind, comboClips, CLIPM, runStride, mouse, refreshEquip, finish: r => finish(r), stats, camera, scene, project,
+  window.__dg = { setLog, person, moveTo, P, L, enemies, loots, level, nav, cds, castSkill, dodge, hurtEnemy, recall, portals, hitLog, rigKind, comboClips, CLIPM, runStride, mouse, refreshEquip, finish: r => finish(r), stats, camera, scene, project,
     kill: () => enemies.forEach(e => !e.dead && killEnemy(e)), tp: (x, z) => { P.pos.set(x, 0, z); P.path = []; P.vel.set(0, 0, 0); }, openGate, aggro };
 
   async function askLeave() {
