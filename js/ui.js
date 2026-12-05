@@ -961,8 +961,9 @@ function showCombo(n, bonus) {
   if (!comboEl) { comboEl = document.createElement('div'); comboEl.className = 'comboPill'; document.body.appendChild(comboEl); }
   comboEl.innerHTML = `<b>🔥 연속 판매 ×${n}</b><small>보너스 +${fmt(bonus)} (+${Math.min(30, (n - 1) * 5)}%)</small><i></i>`;
   comboEl.classList.remove('on', 'hot'); void comboEl.offsetWidth; comboEl.classList.add('on'); if (n >= 5) comboEl.classList.add('hot');
-  const bar = comboEl.querySelector('i'); bar.animate([{ width: '100%' }, { width: '0%' }], { duration: 12000, fill: 'forwards' });
-  clearTimeout(comboT); comboT = setTimeout(() => comboEl.classList.remove('on'), 12000);
+  // 상단을 가리지 않게 잠깐(2.4초)만 띄우고 사라진다 (콤보 자체는 12초 유지 — game.js)
+  const bar = comboEl.querySelector('i'); bar.animate([{ width: '100%' }, { width: '0%' }], { duration: 2400, fill: 'forwards' });
+  clearTimeout(comboT); comboT = setTimeout(() => comboEl.classList.remove('on', 'hot'), 2400);
 }
 bindWardrobe(() => { if (UI.panel) renderPanel(); });   // 옷장 (js/equip/wardrobe.js)
 

@@ -408,6 +408,8 @@ kbd{font-family:var(--fd);font-weight:var(--fdw);background:#fff;border-radius:6
 .comboPill small{font-size:14px}
 .comboPill i{position:absolute;left:0;bottom:0;height:4px;background:#fff3a0}
 .comboPill.hot{animation:hotPulse .5s ease-in-out infinite alternate}
+.comboPill{padding:4px 14px 7px}.comboPill.on b{font-size:16px}.comboPill small{font-size:12px}
+body.town .comboPill,body:has(#modal:not(.hidden)) .comboPill{display:none}
 @keyframes hotPulse{to{box-shadow:0 4px 0 #b02a3a,0 0 34px rgba(255,200,60,.9)}}
 
 /* ===== UI 정리 v2: 손님 요구 조건·HUD 가독성 ===== */
