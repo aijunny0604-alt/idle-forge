@@ -1,5 +1,5 @@
 /* 캐릭터 등장 컷인 (js/intro.js) — cozy 토큰(--cz-*) 기반, --ac = 인물 강조색 */
-.itro{position:fixed;inset:0;z-index:95;overflow:hidden;cursor:pointer;user-select:none;font-family:var(--fd,'Jua',sans-serif);
+.itro{position:fixed;inset:0;z-index:95;overflow:hidden;cursor:var(--cur-hand);user-select:none;font-family:var(--fd,'Jua',sans-serif);
   --ac:#ff7a45;animation:itroIn .14s ease-out both}
 .itro.out{animation:itroOut .28s ease-in forwards}
 @keyframes itroIn{from{opacity:0}to{opacity:1}}
@@ -60,7 +60,7 @@
 .itroFlash{position:absolute;inset:0;background:#fff;pointer-events:none;z-index:6;animation:itroFlash .38s ease-out forwards}
 @keyframes itroFlash{0%{opacity:.95}100%{opacity:0}}
 .itroSkip{position:absolute;right:16px;top:calc(7vh + 12px);z-index:7;border:0;border-radius:var(--cz-pill,999px);padding:6px 14px 8px;font:inherit;font-size:15px;
-  background:rgba(255,253,248,.85);color:var(--cz-ink2,#7D6055);box-shadow:var(--cz-sh-lip);cursor:pointer}
+  background:rgba(255,253,248,.85);color:var(--cz-ink2,#7D6055);box-shadow:var(--cz-sh-lip);cursor:var(--cur-hand)}
 
 /* 세로 화면: 캐릭터 가운데 크게, 카드는 아래 */
 @media (max-aspect-ratio:4/5){
@@ -73,8 +73,8 @@
 /* 도감: 등장인물 */
 .itroCast{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin:6px 0 14px}
 .itroCastC{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 6px 9px;border:0;border-radius:var(--cz-r-sm,12px);
-  background:var(--cz-paper,#fff);box-shadow:var(--cz-sh-card),inset 0 0 0 3px color-mix(in srgb,var(--ac,#ccc) 55%,#fff);font:inherit;color:var(--cz-ink,#5B4036);cursor:pointer;overflow:hidden}
+  background:var(--cz-paper,#fff);box-shadow:var(--cz-sh-card),inset 0 0 0 3px color-mix(in srgb,var(--ac,#ccc) 55%,#fff);font:inherit;color:var(--cz-ink,#5B4036);cursor:var(--cur-hand);overflow:hidden}
 .itroCastC img,.itroCastC span{width:64px;height:64px;border-radius:50%;object-fit:cover;object-position:50% 12%;background:color-mix(in srgb,var(--ac,#ccc) 30%,#fff);display:grid;place-items:center;font-size:28px}
 .itroCastC b{font-family:var(--fd);font-weight:400;font-size:16px}.itroCastC small{font-size:11px;color:var(--cz-dim,#A88D7F);text-align:center}
 .itroCastC:hover{transform:translateY(-2px)}
-.itroCastC.lock{opacity:.55;cursor:default;--ac:#ccc}
+.itroCastC.lock{opacity:.55;cursor:var(--cur-def);--ac:#ccc}

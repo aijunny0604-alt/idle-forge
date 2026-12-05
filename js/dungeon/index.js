@@ -485,7 +485,7 @@ export async function runDungeon(h, opt = {}) {
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.world = screenToWorld(e.clientX, e.clientY);
     const en = touch ? null : pickEnemy(e.clientX, e.clientY);
     const it = !en && !touch && level.interact ? pickInteract(e.clientX, e.clientY) : null;
-    if (en !== mouse.hover || it !== mouse.hoverIt) { mouse.hover = en; mouse.hoverIt = it; view.style.cursor = en ? 'crosshair' : it ? 'help' : 'pointer'; }
+    if (en !== mouse.hover || it !== mouse.hoverIt) { mouse.hover = en; mouse.hoverIt = it; view.style.cursor = en ? 'var(--cur-atk)' : it ? 'var(--cur-talk)' : 'var(--cur-def)'; }
   });
   const up = () => { mouse.down = false; mouse.onEnemy = null; if (P.atkQueued === 'here') P.atkQueued = false; };
   view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);

@@ -11,7 +11,7 @@
 .hIco.sm{font-size:24px}
 
 /* ---------- 전투 화면 ---------- */
-.huntMg{position:fixed;inset:0;z-index:45;background:radial-gradient(ellipse at 50% 35%,var(--b1),var(--b2));display:flex;flex-direction:column;align-items:center;user-select:none;animation:huntIn .5s ease;overflow:hidden;cursor:crosshair}
+.huntMg{position:fixed;inset:0;z-index:45;background:radial-gradient(ellipse at 50% 35%,var(--b1),var(--b2));display:flex;flex-direction:column;align-items:center;user-select:none;animation:huntIn .5s ease;overflow:hidden;cursor:var(--cur-atk)}
 .huntMg::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 50% 120%,rgba(0,0,0,.45),transparent 60%);pointer-events:none}
 .huntMg.end{animation:fadeOut .4s ease forwards}
 .huntMg.low{box-shadow:inset 0 0 120px rgba(255,40,40,.55)}
@@ -60,7 +60,7 @@
 .hHint kbd{background:#fff;color:#333;border-radius:4px;padding:0 5px}
 .hLoot{position:absolute;right:24px;bottom:24px;display:flex;flex-direction:column;gap:5px;align-items:flex-end;z-index:2}
 .hLoot span{background:rgba(255,247,234,.95);border-radius:12px;padding:4px 10px;font-family:var(--fd);font-weight:var(--fdw);font-size:15px;box-shadow:0 3px 0 rgba(0,0,0,.2);animation:pop .4s var(--spring) both}
-.hChoice{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.35);z-index:5;cursor:default}
+.hChoice{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.35);z-index:5;cursor:var(--cur-def)}
 .hChoice.on{display:flex}
 .hCard{width:min(420px,90vw);background:var(--paper);border-radius:22px;padding:18px 20px;box-shadow:0 8px 0 #d9b48a,0 20px 40px rgba(0,0,0,.35);text-align:center;display:flex;flex-direction:column;gap:12px;animation:pop .45s var(--spring) both}
 .hChoice p,.hChoice h3{margin:0}

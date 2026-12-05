@@ -16,7 +16,7 @@
 .wdGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 6px; }
 .wdCard { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px 7px; border-radius: var(--cz-r, 16px);
   background: var(--cz-paper, #fffaf2); border: 2px solid var(--cz-line, #e8d6bc); box-shadow: var(--cz-sh-lip, 0 3px 0 rgba(0,0,0,.06));
-  color: var(--cz-ink, #4a3426); cursor: pointer; transition: transform .15s var(--cz-ease, ease); font: inherit; text-align: center; }
+  color: var(--cz-ink, #4a3426); cursor:var(--cur-hand); transition: transform .15s var(--cz-ease, ease); font: inherit; text-align: center; }
 .wdCard:hover { transform: translateY(-2px); }
 .wdCard .wdIco { width: 46px; height: 46px; display: grid; place-items: center; font-size: 30px; border-radius: 50%;
   background: color-mix(in srgb, var(--wc, #f6e6cc) 45%, #fff); }
@@ -55,7 +55,7 @@
 .setB li.on b { color: color-mix(in srgb, var(--sc) 70%, #5a3a20); }
 .setCost, .setRw { display: block; font-size: 11px; color: var(--cz-ink2, #6a5040); margin-top: 3px; }
 .setTitles { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 6px 0; font-size: 12px; }
-.setTitles .chip { font: inherit; font-size: 11.5px; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--cz-line, #e8d6bc); background: var(--cz-paper, #fffaf2); cursor: pointer; }
+.setTitles .chip { font: inherit; font-size: 11.5px; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--cz-line, #e8d6bc); background: var(--cz-paper, #fffaf2); cursor:var(--cur-hand); }
 .setTitles .chip.on { background: var(--cz-butter, #fff1c2); border-color: var(--cz-butter2, #e8b84a); font-weight: 700; }
 .setTip { margin: 8px 0; padding: 8px 10px; border-radius: 12px; border: 2px solid var(--sc); background: color-mix(in srgb, var(--sc) 10%, #fffaf2); }
 /* 세트 완성! 버스트 — body 직속, 변형 없는 조상 → 컨테이닝 블록 함정 없음 */
@@ -75,7 +75,7 @@
 
 /* 종이 인형 장비 칸 (ui.js pHuntList) */
 .paperDoll { display: grid; grid-template-columns: repeat(3, 76px); grid-template-areas: "ear head neck" "off chest back" "hands feet ring"; gap: 6px; justify-content: center; margin: 4px 0 8px; padding: 8px; border-radius: 14px; background: radial-gradient(circle at 50% 45%, rgba(255,236,200,.5), rgba(255,236,200,0) 70%); }
-.pdSlot { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 76px; height: 72px; padding: 2px; border-radius: 12px; border: 2px dashed rgba(120,90,60,.35); background: rgba(255,250,240,.7); cursor: pointer; }
+.pdSlot { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 76px; height: 72px; padding: 2px; border-radius: 12px; border: 2px dashed rgba(120,90,60,.35); background: rgba(255,250,240,.7); cursor:var(--cur-hand); }
 .pdSlot.has { border: 2px solid var(--gc); box-shadow: 0 0 0 2px rgba(255,255,255,.6) inset, 0 2px 6px rgba(0,0,0,.12); }
 .pdSlot.on { outline: 3px solid #f2a541; outline-offset: 1px; }
 .pdSlot .big { font-size: 26px; opacity: .45; }

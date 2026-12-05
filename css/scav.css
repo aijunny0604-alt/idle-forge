@@ -5,7 +5,7 @@
 .scavMg .scHead .bar{margin-top:7px}
 .scavMg .scHead .bar i{width:100%;transition:none;background:linear-gradient(90deg,#5fcf9a,#ffc93c)}
 .scavMg.end{animation:toastOut .45s ease-in forwards}
-.glint{position:absolute;width:58px;height:58px;margin:-29px 0 0 -29px;border:0;border-radius:50%;cursor:pointer;font-size:30px;line-height:58px;padding:0;
+.glint{position:absolute;width:58px;height:58px;margin:-29px 0 0 -29px;border:0;border-radius:50%;cursor:var(--cur-hand);font-size:30px;line-height:58px;padding:0;
   background:radial-gradient(circle,rgba(255,255,255,.95) 0,rgba(255,240,180,.7) 35%,rgba(255,220,120,0) 70%);
   animation:glintIn .25s var(--spring),glintLife var(--life) linear forwards;filter:drop-shadow(0 0 6px #fff)}
 .glint.gold{background:radial-gradient(circle,#fff 0,rgba(255,210,80,.85) 40%,rgba(255,180,0,0) 72%);font-size:34px}

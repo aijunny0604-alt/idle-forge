@@ -1,0 +1,21 @@
+/* 게임 전용 커서 (assets/ui/cursor, 직접 그린 SVG → PNG 1x/2x). 핫스팟 = 화살표·칼끝 */
+:root{
+  --cur-def: url(../assets/ui/cursor/default.png) 3 2, auto;
+  --cur-hand: url(../assets/ui/cursor/hand.png) 3 2, pointer;
+  --cur-atk: url(../assets/ui/cursor/attack.png) 2 2, crosshair;
+  --cur-talk: url(../assets/ui/cursor/talk.png) 3 2, help;
+  --cur-no: url(../assets/ui/cursor/no.png) 3 2, not-allowed;
+}
+@supports (cursor: -webkit-image-set(url(x.png) 1x) 0 0, auto){
+  :root{
+    --cur-def: -webkit-image-set(url(../assets/ui/cursor/default.png) 1x, url(../assets/ui/cursor/default@2x.png) 2x) 3 2, auto;
+    --cur-hand: -webkit-image-set(url(../assets/ui/cursor/hand.png) 1x, url(../assets/ui/cursor/hand@2x.png) 2x) 3 2, pointer;
+    --cur-atk: -webkit-image-set(url(../assets/ui/cursor/attack.png) 1x, url(../assets/ui/cursor/attack@2x.png) 2x) 2 2, crosshair;
+    --cur-talk: -webkit-image-set(url(../assets/ui/cursor/talk.png) 1x, url(../assets/ui/cursor/talk@2x.png) 2x) 3 2, help;
+    --cur-no: -webkit-image-set(url(../assets/ui/cursor/no.png) 1x, url(../assets/ui/cursor/no@2x.png) 2x) 3 2, not-allowed;
+  }
+}
+html,body{cursor:var(--cur-def)}
+button,a,[data-act],summary,label,select,[role=button]{cursor:var(--cur-hand)}
+button:disabled,[aria-disabled=true]{cursor:var(--cur-no)}
+input[type=text],input[type=number],textarea{cursor:text}
