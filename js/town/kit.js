@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { seasonize } from '../mood.js';
 
 const URL = 'assets/town/town_kit.glb';
 export const KIT = new Map();   // name -> [{ geo, mat }]
@@ -70,6 +71,8 @@ function convertMat(m) {
   if (n === 'MI_RoundTiles') t.color.multiply(new THREE.Color('#ffd8c8'));
   t.name = n;
   if (foliage) addWind(t, /^Leaves/.test(n) ? 0.025 : 0.09, /^Leaves/.test(n) ? 1.1 : 1.8);
+  // 계절(js/mood.js): 잎·풀은 단풍/꽃빛/눈, 지붕·돌바닥 윗면은 겨울에 눈
+  if (/^(Flowers|Leaves_Pine)/.test(n)) seasonize(t, 'roof'); else if (foliage) seasonize(t, 'leaf'); else if (/Tiles|Roof|Thatch|Shingle/i.test(n)) seasonize(t, 'roof');
   return t;
 }
 

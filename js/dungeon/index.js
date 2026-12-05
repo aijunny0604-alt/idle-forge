@@ -13,8 +13,6 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { VignetteShader } from 'three/addons/shaders/VignetteShader.js';
-import { ColorCorrectionShader } from 'three/addons/shaders/ColorCorrectionShader.js';
 import * as G from '../game.js';
 import { GRADES } from '../data.js';
 import { W } from '../world.js';
@@ -28,6 +26,7 @@ import { preloadDungeon, makeMonster, makeHero, partMesh, A as ASSETS } from './
 import { buildLevel, ROOMS } from './level.js';
 import { buildNav } from './nav.js';
 import { createDungeonFx } from './vfx.js';
+import { MoodGradeShader, setGrade, DUNGEON_GRADE, createAmbient } from '../mood.js';
 import { createHud } from './hud.js';
 import { buildLoadout } from './loadout.js';
 import { equipReady, dressPerson, undress, bossEquipDrops } from './equip_adapter.js';
@@ -238,13 +237,17 @@ export async function runDungeon(h, opt = {}) {
   composer.setPixelRatio(T0.pr);
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new Bloom160(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.55, 0.82); bloom.enabled = QUALITY.tier >= 1; composer.addPass(bloom);
-  const grade = new ShaderPass(ColorCorrectionShader);
-  const PG = env?.post || { pow: [1.04, 1.0, 0.96], mul: [1.06, 1.02, 1.06], vig: [0.85, 1.25], bloom: [0.5, 0.55, 0.82] };
-  grade.uniforms.powRGB.value.set(...PG.pow); grade.uniforms.mulRGB.value.set(...PG.mul); composer.addPass(grade);
+  // 무드 색보정(js/mood.js): 마을·들판은 시간대×계절×날씨로, 던전은 청록 그림자+횃불빛
+  const PG = env?.post || { bloom: [0.5, 0.55, 0.82] };
   if (PG.bloom) { bloom.strength = PG.bloom[0]; bloom.radius = PG.bloom[1]; bloom.threshold = PG.bloom[2]; }
-  const vig = new ShaderPass(VignetteShader); vig.uniforms.offset.value = PG.vig[0]; vig.uniforms.darkness.value = PG.vig[1]; composer.addPass(vig);
+  const grade = new ShaderPass(MoodGradeShader); composer.addPass(grade);
+  const moodNow = () => env?.mood ? env.mood() : DUNGEON_GRADE;
+  setGrade(grade, moodNow());
+  const dust = env ? null : createAmbient('dust', { box: 26, tier: QUALITY.tier });
+  if (dust) scene.add(dust);
   composer.addPass(new OutputPass());
   const resize = () => {
+    grade.uniforms.uAspect.value = innerWidth / innerHeight;
     camera.aspect = innerWidth / innerHeight; camera.fov = innerWidth < innerHeight ? 52 : 38; camera.updateProjectionMatrix();
     renderer.setPixelRatio(T0.pr); renderer.setSize(innerWidth, innerHeight); composer.setPixelRatio(T0.pr); composer.setSize(innerWidth, innerHeight);
   };
@@ -1288,6 +1291,9 @@ export async function runDungeon(h, opt = {}) {
     if (wTip) { wTip.getWorldPosition(_v); aura?.move(_v.clone()); gemAura?.move(_v.clone()); }
     legAura?.move(P.pos.clone().setY(0.1));
     pLight.position.set(P.pos.x, 2.6, P.pos.z + 0.6);
+    { const g = moodNow(); setGrade(grade, g, Math.min(1, dt * 1.5)); if (bloom.enabled && g.bloom != null) bloom.strength += (g.bloom - bloom.strength) * Math.min(1, dt * 1.5);
+      if (env && g.night != null) pLight.intensity = g.night * 5.5;   // 밤: 주인공 주변 따뜻한 등불빛
+      dust?.userData.tick(dt, P.pos); }
     for (const e of enemies) {
       if (e.gone) continue;
       const m = e.m;

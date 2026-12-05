@@ -14,7 +14,8 @@ import { makePerson, animatePerson, wait } from '../world.js';
 import { hasChar, charPending } from '../chars.js';
 import { QUALITY } from '../post.js';
 import { SFX, AUDIO } from '../audio.js';
-import { loadTownKit, bake, inst, WIND } from './kit.js';
+import { loadTownKit, bake, inst, WIND, MATS } from './kit.js';
+import { season, applySeason, seasonize, gradeFor, createAmbient, SEASON_KO, SEASON_ICON } from '../mood.js';
 import { buildSky, buildGrass, waterMaterial, SKY, fbm } from './terrain.js';
 import { housePartsOf, rng } from './layout.js';
 import { NPCS, LOOK, SKINS } from './npc.js';
@@ -87,6 +88,13 @@ function makeEnv(scene, camera, { fogNear = 34, fogFar = 95 } = {}) {
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rp, 3));
   const rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: '#cfe4ff', transparent: true, opacity: 0.45, fog: false })); rain.frustumCulled = false; rain.visible = false; scene.add(rain);
   const E = { hemi, sun, sky, rain, rp, RN, last: null, t: 0, grassMat: null, fogNear, fogFar };
+  // 계절·공기 입자: 계절 입자(꽃잎/꽃가루/낙엽/눈) + 밤 반딧불(봄·여름) — js/mood.js
+  E.season = season(); E.SP = applySeason(E.season);
+  E.amb = createAmbient(E.SP.particle, { tier: QUALITY.tier }); if (E.amb) scene.add(E.amb);
+  E.flies = (E.season === 'spring' || E.season === 'summer') ? createAmbient('firefly', { box: 30, tier: QUALITY.tier }) : null; if (E.flies) scene.add(E.flies);
+  E.snowFall = E.season === 'winter' ? createAmbient('snow', { tier: QUALITY.tier }) : null;   // 겨울 '비' = 함박눈
+  if (E.snowFall) { E.snowFall.userData.U.uFall.value = 2.2; E.snowFall.userData.U.uSize.value = 0.11; E.snowFall.visible = false; scene.add(E.snowFall); }
+  E.mood = () => E.grade || gradeFor(dayTime(), E.season, weather());
   E.apply = () => {
     const t = dayTime(), w = weather(), P = tod(t);
     const dim = w === 'rain' ? 0.55 : w === 'cloudy' ? 0.78 : 1, grey = w === 'rain' ? 0.5 : w === 'cloudy' ? 0.3 : 0, g = new THREE.Color('#b8c0c8');
@@ -98,14 +106,22 @@ function makeEnv(scene, camera, { fogNear = 34, fogFar = 95 } = {}) {
     const ang = (t - 0.25) * PI * 2; SKY.sunDir.value.set(Math.cos(ang) * 0.6, 0.55, -0.6).normalize();
     if (E.grassMat) { E.grassMat.uniforms.uSun.value.copy(col(P.grass)).multiplyScalar(0.75 + dim * 0.25); E.grassMat.uniforms.uWind.value = w === 'rain' ? 1.8 : 1; }
     WIND.strength.value = w === 'rain' ? 1.8 : 1;
-    rain.visible = w === 'rain';
-    const key = phase(t) + w;
-    if (E.last && key !== E.last && E.hud) E.hud.feed(`${PHASE_ICON[phase(t)]} ${PHASE_KO[phase(t)]} · ${WEATHER_KO[w]}${bonusText() ? ` — ${bonusText()}` : ''}`);
+    rain.visible = w === 'rain' && !E.snowFall;
+    if (E.snowFall) E.snowFall.visible = w === 'rain';
+    E.grade = gradeFor(t, E.season, w);
+    const nt = E.grade.night;
+    if (E.grassMat) E.grassMat.uniforms.uSun.value.multiply(_ca.set(E.SP.grass));
+    if (E.amb) { const pd = E.SP.particle === 'pollen'; E.amb.userData.U.uAlpha.value = pd ? 1 - nt : E.SP.particle === 'petal' || E.SP.particle === 'leaf' ? 1 - nt * 0.5 : 1; }
+    if (E.flies) E.flies.userData.U.uAlpha.value = nt * (w === 'rain' ? 0.3 : 1);
+    const glass = MATS.get('MI_WindowGlass'); if (glass) glass.emissiveIntensity = 0.35 + nt * 1.6;   // 밤엔 창문 불빛
+    const key = phase(t) + w + E.season;
+    if (E.last && key !== E.last && E.hud) E.hud.feed(`${SEASON_ICON[E.season]} ${SEASON_KO[E.season]} · ${PHASE_ICON[phase(t)]} ${PHASE_KO[phase(t)]} · ${E.snowFall && w === 'rain' ? '눈' : WEATHER_KO[w]}${bonusText() ? ` — ${bonusText()}` : ''}`);
     E.last = key;
   };
   E.update = (dt, camPos, player) => {
     E.t -= dt; if (E.t <= 0) { E.t = 1; E.apply(); }
     sky.position.copy(camPos);
+    E.amb?.userData.tick(dt, player); E.flies?.userData.tick(dt, player); if (E.snowFall?.visible) E.snowFall.userData.tick(dt, player);
     if (rain.visible) {
       for (let i = 0; i < RN; i++) { const o = i * 6; rp[o + 1] -= dt * 20; rp[o + 4] -= dt * 20; if (rp[o + 1] < -1) { rp[o + 1] = 17 + Math.random() * 3; rp[o + 4] = rp[o + 1] + 0.5; } }
       rg.attributes.position.needsUpdate = true; rain.position.set(player.x, 0, player.z);
@@ -116,7 +132,8 @@ function makeEnv(scene, camera, { fogNear = 34, fogFar = 95 } = {}) {
 }
 export function clockText() {
   const t = dayTime(), hh = Math.floor(t * 24), mm = Math.floor((t * 24 % 1) * 60), w = weather();
-  return `${PHASE_ICON[phase(t)]} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} · ${WEATHER_ICON[w]} ${WEATHER_KO[w]}`;
+  const s = season();
+  return `${SEASON_ICON[s]} ${SEASON_KO[s]} · ${PHASE_ICON[phase(t)]} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} · ${s === 'winter' && w === 'rain' ? '🌨️ 눈' : `${WEATHER_ICON[w]} ${WEATHER_KO[w]}`}`;
 }
 
 /* ---------- 나무 다리: 판자 하나하나 (색·높이·기울기 조금씩 다르게) + 받침 들보 + 말뚝 ---------- */
@@ -184,8 +201,8 @@ function groundMesh(rect, pad, colorAt) {
   for (let i = 0; i < p.count; i++) { c.set(colorAt(p.getX(i), p.getZ(i))); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const gd = new Uint8Array([150, 205, 240, 255]), gt = new THREE.DataTexture(gd, 4, 1, THREE.RedFormat); gt.minFilter = gt.magFilter = THREE.NearestFilter; gt.needsUpdate = true;
-  const m = new THREE.Mesh(g, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gt })); m.receiveShadow = true;
-  const far = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: '#7fae62' })); far.position.set(cx, -0.05, cz);
+  const m = new THREE.Mesh(g, seasonize(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gt }), 'ground')); m.receiveShadow = true;
+  const far = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-PI / 2), seasonize(new THREE.MeshBasicMaterial({ color: '#7fae62' }), 'ground')); far.position.set(cx, -0.05, cz);
   const grp = new THREE.Group(); grp.add(m, far); return grp;
 }
 const grassCol = (x, z, base = '#7cc35a') => { const n = fbm(x * 0.08, z * 0.08); return new THREE.Color(base).offsetHSL((n - 0.5) * 0.04, 0, (n - 0.5) * 0.16); };
@@ -306,7 +323,7 @@ function buildTownMap(from) {
       hint: '🖱️ 클릭/누르기: 이동 · 사람·가게 클릭: 대화/들어가기 · 성문 포탈: 들판으로 · <kbd>T</kbd> 대장간' },
     env(scene, camera) {
       env = makeEnv(scene, camera, { fogNear: 40, fogFar: 110 });
-      return { sun: env.sun, sunOff: v3(-9, 20, 11), pLight: 0, torchLights: 0, post: { pow: [1.0, 0.98, 1.0], mul: [1.04, 1.04, 1.02], vig: [0.8, 0.75], bloom: [0.22, 0.45, 0.9] } };
+      return { sun: env.sun, mood: env.mood, sunOff: v3(-9, 20, 11), pLight: 0, torchLights: 0, post: { pow: [1.0, 0.98, 1.0], mul: [1.04, 1.04, 1.02], vig: [0.8, 0.75], bloom: [0.22, 0.45, 0.9] } };
     },
     async build(scene, api) {
       await loadTownKit();
@@ -490,7 +507,7 @@ function buildFieldMap(zid, from) {
     hud: { loadTitle: `${Z.icon} ${Z.name} · ${Z.sub}`, loadSub: `구역 Lv.${lv} — 풀숲을 헤치는 중…`, cls: 'twMap', exitLabel: '🏘️ 마을로', exitTip: '마을로 귀환 (T) — 1.6초 집중, 맞으면 끊김' },
     env(scene, camera) {
       env = makeEnv(scene, camera, { fogNear: 30, fogFar: 90 });
-      return { sun: env.sun, sunOff: v3(-9, 20, 11), pLight: 0, torchLights: 0, post: { pow: [1.0, 0.98, 1.0], mul: [1.04, 1.04, 1.02], vig: [0.8, 0.85], bloom: [0.25, 0.45, 0.88] } };
+      return { sun: env.sun, mood: env.mood, sunOff: v3(-9, 20, 11), pLight: 0, torchLights: 0, post: { pow: [1.0, 0.98, 1.0], mul: [1.04, 1.04, 1.02], vig: [0.8, 0.85], bloom: [0.25, 0.45, 0.88] } };
     },
     async build(scene, api) {
       await loadTownKit();
