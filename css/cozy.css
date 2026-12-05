@@ -964,3 +964,6 @@ body[data-panel=craft] #toasts,body:has(#modal:not(.hidden)) #toasts{top:96px!im
 #toastHold.on{display:block}
 #toastHold.bump{animation:rvMiniIn .4s var(--cz-bounce)}
 @media (max-width:760px){#toastHold{top:auto;bottom:84px;right:10px}}
+/* 의뢰 손님 도안 바로가기 */
+.btn.questBp{margin:0 0 10px;background:linear-gradient(#FFF3C4,#FFE08A);color:var(--cz-ink);box-shadow:inset 0 0 0 2px #F2C14E,0 4px 0 #D9A53A;animation:czBreathQ 1.6s ease-in-out infinite}
+@keyframes czBreathQ{50%{box-shadow:inset 0 0 0 2px #F2C14E,0 4px 0 #D9A53A,0 0 18px rgba(255,200,80,.8)}}

@@ -856,13 +856,13 @@ export function step(dt) {
   const t = now();
   // 손님
   // 노숙 단계: 지나가는 사람이 가끔 한 명씩. 가게가 커질수록 손님 줄이 길어짐
-  const base = [55000, 34000, 26000, 22000, 20000][S.stage];
+  const base = [32000, 28000, 24000, 21000, 20000][S.stage];
   const interval = base * Math.pow(0.85, S.up.sign) / (1 + S.show.length * 0.08) / SPEED;
-  const maxQ = [1, 2, 3, 3, 3][S.stage];
+  const maxQ = [2, 2, 3, 3, 3][S.stage];
   if (!S.nextCustAt) S.nextCustAt = t + 3000;
   if (t >= S.nextCustAt) {
     const ready = S.stage > 0 || S.stats.crafted > 0;   // 첫 물건을 만들기 전엔 아무도 안 옴
-    if (ready && S.customers.length < maxQ) spawnCustomer();
+    if (ready && S.customers.filter(c => !c.quest).length < maxQ) spawnCustomer();   // 의뢰 손님은 줄 자리를 차지하지 않음
     S.nextCustAt = t + rnd(0.7, 1.3) * interval * (ready ? 1 : 0.15);
   }
   for (const c of [...S.customers]) {

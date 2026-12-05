@@ -144,7 +144,17 @@ function setupAnimator(p) {
   return p;
 }
 export function walkTo(p, pos, faceR) {
-  return new Promise(res => { p.anim.mode = 'walk'; p.anim.target = pos.clone(); p.anim.faceR = faceR; p.anim.resolve = res; });
+  return new Promise(res => {
+    const A = p.anim;
+    if (A.resolve) { const r = A.resolve; A.resolve = null; r(); }   // 이전 이동이 끼어들기로 끊겨도 기다리던 쪽이 멈추지 않게
+    A.mode = 'walk'; A.target = pos.clone(); A.faceR = faceR;
+    // 안전장치: 모델이 바뀌었거나(배경 VRM 교체) 업데이트가 멈춰도 예상 시간 + 2초 뒤엔 도착 처리
+    const dist = Math.hypot(pos.x - p.root.position.x, pos.z - p.root.position.z), ms = (dist / Math.max(0.3, A.speed || 1.2) + 2) * 1000;
+    let done = false;
+    const fin = () => { if (done) return; done = true; clearTimeout(tm); res(); };
+    const tm = setTimeout(() => { if (done) return; if (A.resolve === fin) { A.resolve = null; A.mode = 'idle'; p.root.position.x = pos.x; p.root.position.z = pos.z; } fin(); }, ms);
+    A.resolve = fin;
+  });
 }
 /** 망치질: 내려치는 순간 resolve */
 export function swing(p) { return new Promise(res => { p.anim.swing = 0; p.anim.swingRes = res; }); }

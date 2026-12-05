@@ -269,6 +269,19 @@ function pCraft() {
     if (myU.length) h += `<div class="sec">유니크 소재 <small>넣으면 등급 보장 + 고유 이름·옵션</small></div><div class="chips">${[{ id: null }, ...myU].map(u => u.id ? `<button class="chip uq ${sel.uniq === u.id ? 'on' : ''}" data-act="selUniq" data-id="${u.id}" style="--uc:${u.col}"><span class="big uqi">${u.icon}</span><span>${u.name.length > 7 ? u.name.slice(0, 7) + '…' : u.name}</span><small>${GRADES[u.minG].name}↑ · ×${S.uniq[u.id]}</small></button>` : `<button class="chip ${!sel.uniq ? 'on' : ''}" data-act="selUniq" data-id=""><i class="sw none"></i><span>안 넣기</span></button>`).join('')}</div>`;
   } else {
   const cost = G.craftCost(sel), bp = BP[sel.bp];
+  { // 손님이 찾는 물건으로 한 번에 바꾸는 버튼 (처음 하는 사람이 '도안' 칸을 못 찾아 막히지 않게)
+    const qc = S.customers.find(c => c.quest), q = qc && G.questOf(qc);
+    const fits = c => c.kind === 'any' || c.kind === bp.kind;
+    if (q && S.bps[q.bp] && sel.bp !== q.bp) h += `<button class="btn wide questBp" data-act="questBp" data-id="${q.bp}">${q.icon} ${q.who}의 의뢰 — <b>${BP[q.bp].name}</b>(으)로 바꾸기</button>`;
+    else if (q && sel.bp === q.bp) h += `<p class="hint">${q.icon} ${q.who}가 기다리는 <b>${BP[q.bp].name}</b>이에요${q.minGrade ? ` · ${GRADES[q.minGrade].name} 이상` : ''}</p>`;
+    else {
+      const wait = S.customers.filter(c => !c.quest && c.kind);
+      if (wait.length && !wait.some(fits)) {
+        const c = wait[0], alt = BLUEPRINTS.filter(x => S.bps[x.id] && G.bpOpen(x.id) && x.kind === c.kind).sort((x, y) => x.qty - y.qty)[0];
+        if (alt) h += `<button class="btn wide questBp" data-act="questBp" data-id="${alt.id}">🛎️ ${c.name} 손님이 <b>${KINDS[c.kind]}</b>를 찾아요 — <b>${alt.name}</b>(으)로 바꾸기</button>`;
+      }
+    }
+  }
   const lo = G.baseValue(sel, 0, 0.3), hi = G.baseValue(sel, 2, 1), top = G.baseValue(sel, 5, 1);
   const pr = G.gradeProbs(1, sel.gem, true), pn = G.gradeProbs(0.5, sel.gem, true);
   h += `<div class="recipe">
@@ -875,7 +888,7 @@ export function revealCard(it, idx, total) {
     const G0 = GRADES[it.g], mv = G.marketValue(it);
     const c = G.codexStats();
     modal(`${statCardHtml(it)}
-      <div class="acts"><button class="btn primary" data-act="revealOk">창고에 넣기</button>${S.show.length < G.showCap() ? `<button class="btn" data-act="revealShow">🖼️ 진열하기</button>` : ''}<button class="btn" data-act="revealSell">도매 (${fmt(mv * 0.6)})</button></div>
+      <div class="acts">${(() => { const c = S.customers.find(c => G.custMatches(c, it)); return c ? `<button class="btn primary sellTo" data-act="revealCust" data-id="${c.id}">🤝 ${esc(c.name)}에게 ${c.quest ? '건네기' : '팔러 가기'}</button>` : ''; })()}<button class="btn ${S.customers.some(c => G.custMatches(c, it)) ? '' : 'primary'}" data-act="revealOk">창고에 넣기</button>${S.show.length < G.showCap() ? `<button class="btn" data-act="revealShow">🖼️ 진열하기</button>` : ''}<button class="btn" data-act="revealSell">도매 (${fmt(mv * 0.6)})</button></div>
       <small class="dim revCnt">도감 ${c.found}/${c.total}${total > 1 ? ` · ${idx + 1}/${total}` : ''}</small>`, G0.color, 'itemM reveal g' + it.g);
     UI.modalCtx = { type: 'reveal', id: it.id };
   });

@@ -134,7 +134,7 @@ export const GM = Object.fromEntries(GEMS.map(g => [g.id, g]));
 
 /* ---------- 특별 손님 의뢰 (순서대로 등장) ---------- */
 export const QUESTS = [
-  { id: 'q_teo', stage: 0, who: '견습 기사 테오', role: 'wanderer', icon: '🧒', bp: 'dagger', minMetal: 0, minGrade: 1,
+  { id: 'q_teo', stage: 0, who: '견습 기사 테오', role: 'wanderer', icon: '🧒', bp: 'dagger', minMetal: 0, minGrade: 0,
     story: '"내일 처음으로 기사단 수련에 나가요! 형들이 쓰는 것처럼 날이 잘 선 단검이 있으면… 무섭지 않을 것 같아요."',
     reward: { uniq: 'u_ember', gold: 120, rep: 25, gems: { ruby: 1 } }, after: '테오가 수련장에서 허수아비를 단번에 베어 교관에게 칭찬받았다고 한다.' },
   { id: 'q_dora', stage: 1, who: '국경 경비대장 도라', role: 'guard', icon: '💂‍♀️', bp: 'sword', minMetal: 1, minGrade: 1,

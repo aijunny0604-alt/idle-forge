@@ -177,20 +177,21 @@ async function forge() {
   const q = 0.25 * heat + 0.5 * (hits.reduce((a, b) => a + b, 0) / 3) + 0.25 * quench + ham.q;
   const items = G.finishForge(job, q, false, sp);
   await walkTo(smith, SPOT.anvil.p, SPOT.anvil.r);
-  camTo('reveal');
+  camTo('reveal'); let sellTo = null;
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     if (it.g >= 3) { W.revealG.visible = false; SFX.whoosh(); await wait(0.5); shake(0.1); }
     showReveal(it); revealFx(it); SFX.reveal(it.g); cheer(smith, 0.6 + it.g * 0.3);
     if (it.g >= 4) { shake(0.2); FX.burst(v3(-2.35, 1.55, -0.55), '#ffffff', 60); }
     const r = await U.revealCard(it, i, items.length);
-    if (r === 'show') G.toShowcase(it.id); else if (r === 'sell') G.wholesale(it);
+    if (r === 'show') G.toShowcase(it.id); else if (r === 'sell') G.wholesale(it); else if (r?.startsWith?.('cust:')) sellTo = +r.slice(5);
   }
   hideReveal(); hideRevealFx(); U.closeModal(); camTo('home');
   smith.anim.faceR = SPOT.home.r;
   UI.busy = false; document.body.classList.remove('busy');
   G.save();
-  U.openPanel('craft');
+  if (sellTo != null && S.customers.some(c => c.id === sellTo)) U.haggleOpen(sellTo);   // 만든 물건을 기다리던 손님에게 바로
+  else U.openPanel('craft');
 }
 
 /* ---------- 직접 사냥 ---------- */
@@ -239,6 +240,10 @@ async function mine(id) {
 async function scavenge() {
   if (UI.busy || !G.scavReady()) return;
   UI.busy = true; U.closePanel(); U.closeModal(); document.body.classList.add('busy');
+  try { await scavengeRun(); } catch (e) { console.error('[scav]', e); }
+  finally { UI.busy = false; document.body.classList.remove('busy'); G.save(); }   // 어떤 오류가 나도 조작이 잠기지 않게
+}
+async function scavengeRun() {
   const smith = W.smith, pile = (W.street ? W.room.alley.junk.position : v3(3.0, 0, -2.15)).clone();
   camTo('junk'); SFX.whoosh();
   await walkTo(smith, SPOT.junk.p, SPOT.junk.r);
@@ -247,11 +252,10 @@ async function scavenge() {
   const loot = await U.scavGame(pile);
   clearInterval(dig); smith.anim.work = false;
   const got = G.applyScav(loot);
-  const names = Object.entries(got).map(([k, n]) => `${k === 'gold' ? '💰' : k in S.gems ? '💎 ' + G.GM[k].name : G.MT[k].name} ${n}`);
+  const names = Object.entries(got).map(([k, n]) => `${k === 'gold' ? '💰' : k in S.gems ? '💎 ' + G.lootName(k) : G.lootName(k)} ${n}`);
   U.toast(names.length ? `🧺 고물 더미에서 <b>${names.join(', ')}</b>을(를) 건졌어요!` : '🧺 이번엔 건진 게 없어요…');
   if (loot.length >= 6) cheer(smith, 0.8); else smith.setMood(loot.length ? 'smile' : 'sad');
-  camTo('home'); await walkTo(smith, SPOT.home.p, SPOT.home.r);
-  UI.busy = false; document.body.classList.remove('busy'); G.save();
+  camTo('home'); await walkTo(W.smith, SPOT.home.p, SPOT.home.r);
 }
 /* ---------- 숙련 제작 (미니게임 생략) ---------- */
 async function quickForge(count) {
@@ -322,6 +326,7 @@ document.addEventListener('click', e => {
     case 'town': if (!UI.busy) import('./town/index.js').then(m => m.enterTown()); break;   // 마을·들판 (js/town)
     case 'closePanel': U.closePanel(); break;
     case 'selBp': S.sel.bp = id; U.renderPanel(); break;
+    case 'questBp': S.sel.bp = id; if (!G.metalUse(S.sel.metal)) S.sel.metal = 'scrap'; U.renderPanel(); break;
     case 'selMetal': S.sel.metal = id; U.renderPanel(); break;
     case 'selGem': S.sel.gem = id; U.renderPanel(); break;
     case 'forge': forge(); break;
@@ -389,6 +394,7 @@ document.addEventListener('click', e => {
       break;
     }
     case 'dismiss': { const c = S.customers.find(x => x.id === ctx.cid); if (c) { S.customers = S.customers.filter(x => x !== c); customerLeave(c.id, false); } U.closeModal(); break; }
+    case 'revealCust': { const res = UI.revealRes; UI.revealRes = null; U.closeModal(); res && res('cust:' + id); break; }
     case 'revealOk': case 'revealShow': case 'revealSell': { const res = UI.revealRes; UI.revealRes = null; U.closeModal(); res && res(a === 'revealShow' ? 'show' : a === 'revealSell' ? 'sell' : 'ok'); break; }
     case 'close': U.closeModal(); break;
     case 'bgm': setBgm(!AUDIO.bgm); U.renderPanel(); break;
