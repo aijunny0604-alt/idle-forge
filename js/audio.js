@@ -13,9 +13,9 @@
  *   setBgmVolume(v) / setSfxVolume(v)  0..1, 저장됨
  */
 const BASE = 'assets/audio/';
-const BGM_KEYS = ['shop', 'alley', 'battle', 'mine', 'market', 'story', 'town'];
+const BGM_KEYS = ['shop', 'alley', 'battle', 'mine', 'market', 'story', 'town', 'field'];
 // 전용 곡이 없는 장면은 기존 곡을 같이 쓴다 (마을 = 공방 테마 'cozy medieval fantasy town'). 같은 파일이면 끊김 없이 이어 재생
-const BGM_FILE = { town: 'shop' };
+const BGM_FILE = {};   // 마을(town)·필드(field) 전용 곡 있음 (2026-12-05)
 const fileOf = k => BGM_FILE[k] || k;
 const SFX_N = { clank: 6, perfect: 3, good: 3, miss: 4, hiss: 3, whoosh: 4, fire: 2, coin: 4, coin_pile: 3, pop: 3, click: 4, bell: 3, reveal: 3, fanfare: 4, sad: 3 };
 // 연타 방지: 최소 간격(ms), 동시 재생 수, 기본 볼륨
@@ -149,7 +149,7 @@ function stopCur(fade) {
   const t = ctx.currentTime;
   offsets[c.key] = (c.offset + (t - c.startAt)) % c.dur;
   // 전투·광산 등 일회성 장면은 다음에 처음부터
-  if (!(c.key === 'shop' || c.key === 'alley' || c.key === 'town')) offsets[c.key] = 0;
+  if (!(c.key === 'shop' || c.key === 'alley' || c.key === 'town' || c.key === 'field')) offsets[c.key] = 0;
   c.gain.gain.cancelScheduledValues(t); c.gain.gain.setValueAtTime(Math.max(0.0001, c.gain.gain.value), t);
   c.gain.gain.linearRampToValueAtTime(0.0001, t + fade);
   try { c.src.stop(t + fade + 0.05); } catch (e) {}
