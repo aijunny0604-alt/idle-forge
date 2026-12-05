@@ -486,7 +486,7 @@ function buildFieldMap(zid, from) {
     return grassCol(x, z, meadow ? '#7cc35a' : '#86bf64').getStyle();
   };
   return {
-    id: zid, music: 'town', camOff: v3(0, 13.6, 11.5), recallTo: 'town', defs: ZD.defs,
+    id: zid, music: 'town', camOff: v3(0, 10.6, 13.4), recallTo: 'town', defs: ZD.defs,
     hud: { loadTitle: `${Z.icon} ${Z.name} · ${Z.sub}`, loadSub: `구역 Lv.${lv} — 풀숲을 헤치는 중…`, cls: 'twMap', exitLabel: '🏘️ 마을로', exitTip: '마을로 귀환 (T) — 1.6초 집중, 맞으면 끊김' },
     env(scene, camera) {
       env = makeEnv(scene, camera, { fogNear: 30, fogFar: 90 });

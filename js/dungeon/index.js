@@ -559,6 +559,29 @@ export async function runDungeon(h, opt = {}) {
   let userZoom = 1;   // 마우스 휠 줌 (0.7 ~ 1.6)
   const onWheel = ev => { userZoom = clamp(userZoom * (ev.deltaY > 0 ? 1.08 : 1 / 1.08), 0.7, 1.6); };
   addEventListener('wheel', onWheel, { passive: true });
+  // 휠 버튼(가운데) 드래그 = 카메라 회전(좌우)·기울기(위아래). 끌지 않고 짧게 누르면 기본 시점으로 복귀. 다음 판에도 유지
+  const camSaved = (() => { try { return JSON.parse(localStorage.getItem('hh_cam') || '{}'); } catch (e) { return {}; } })();
+  let camYaw = +camSaved.yaw || 0, camTilt = +camSaved.tilt || 0, camDrag = null;
+  const saveCam = () => { try { localStorage.setItem('hh_cam', JSON.stringify({ yaw: camYaw, tilt: camTilt })); } catch (e) {} };
+  hud.view.addEventListener('pointerdown', e => {
+    if (e.button !== 1) return;
+    e.preventDefault(); e.stopImmediatePropagation(); hud.view.setPointerCapture?.(e.pointerId);
+    camDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 };
+  }, true);
+  hud.view.addEventListener('pointermove', e => {
+    if (!camDrag || e.pointerId !== camDrag.id) return;
+    e.stopImmediatePropagation();
+    const dx = e.clientX - camDrag.x, dy = e.clientY - camDrag.y; camDrag.x = e.clientX; camDrag.y = e.clientY; camDrag.moved += Math.abs(dx) + Math.abs(dy);
+    camYaw -= dx * 0.006; camTilt = clamp(camTilt + dy * 0.004, -0.45, 0.5);
+  }, true);
+  const camUp = e => {
+    if (!camDrag || e.pointerId !== camDrag.id) return;
+    e.stopImmediatePropagation();
+    if (camDrag.moved < 4) { camYaw = 0; camTilt = 0; }
+    camDrag = null; saveCam();
+  };
+  hud.view.addEventListener('pointerup', camUp, true); hud.view.addEventListener('pointercancel', camUp, true);
+  hud.view.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
   const kick = (dir, a) => { if (QUALITY.reduceMotion) return; camKickV.addScaledVector(dir, a * 9); };   // 타격 방향 카메라 임펄스(스프링 복귀)
   const shake = a => { shakeA = Math.max(shakeA, QUALITY.reduceMotion ? Math.min(a, 0.03) : a); };
   const stop = s => { hitStop = Math.max(hitStop, s); };
@@ -1292,6 +1315,10 @@ export async function runDungeon(h, opt = {}) {
     torchLights.forEach((l, i) => { l.intensity = l.userData.on ? 6 + Math.sin(tAll * 11 + i * 2) * 0.9 + Math.sin(tAll * 23 + i) * 0.5 : 0; });
     camZoom += (1 - camZoom) * (1 - Math.exp(-0.6 * dt));
     const k = 1 - Math.exp(-7 * dt), off = camOff.clone().multiplyScalar(camZoom * userZoom * (innerWidth < innerHeight ? 1.3 : 1));
+    if (camYaw || camTilt) {   // 휠 버튼 드래그 시점: 같은 거리에서 방위각·고각만 바꾼다
+      const r = off.length(), el = clamp(Math.atan2(off.y, Math.hypot(off.x, off.z)) + camTilt, 0.32, 1.35), az = Math.atan2(off.x, off.z) + camYaw;
+      off.set(Math.sin(az) * Math.cos(el) * r, Math.sin(el) * r, Math.cos(az) * Math.cos(el) * r);
+    }
     camLook.lerp(_ep.copy(RP).setY(0.6), k); camPos.copy(camLook).add(off);
     camKickV.addScaledVector(camKick, -180 * dt).multiplyScalar(Math.exp(-14 * dt)); camKick.addScaledVector(camKickV, dt);
     camera.position.copy(camPos).add(camKick);
