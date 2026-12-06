@@ -19,6 +19,7 @@ import { reviewIn } from './reviewlane.js';
 import * as EQ from './equip/state.js';
 import './equip/wardrobe.js';
 import { preloadEnv } from './env.js';
+import './devnote.js';   // 📝 개발 메모 (F8) → 개발 피드백 허브
 installEmojiObserver(); // 이모지 → 일러스트 아이콘
 
 const params = new URLSearchParams(location.search);

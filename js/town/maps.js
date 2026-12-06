@@ -11,7 +11,7 @@ import * as G from '../game.js';
 import * as U from '../ui.js';
 import * as Q from '../story.js';
 import { makePerson, animatePerson, wait } from '../world.js';
-import { hasChar, charPending } from '../chars.js';
+import { hasChar, charPending, prioritizeChars } from '../chars.js';
 import { QUALITY } from '../post.js';
 import { SFX, AUDIO } from '../audio.js';
 import { loadTownKit, bake, inst, WIND, MATS } from './kit.js';
@@ -404,7 +404,10 @@ function buildTownMap(from) {
       const homes = { dork: [3, -8.5], sera: [-14, 2.5], mia: [14, 2.5], oswin: [-4.5, -7], gwen: [7.5, 1.6], luka: [-3, 5], dan: [2.5, 3.5], bram: [11.5, -9.2], hilda: [-11, -9.2], kael: [6.5, -8.5] };
       const st = G.S.stage || 0;
       // VRM 이 풀에 준비될 때까지 잠깐 기다린다 (준비 안 된 사람은 나무인형 대신 아예 빼고, 준비된 다른 사람으로 채움)
-      const want = [...NPCS.map(d => d.id), ...CROWD.map(c => c[0]), ...CROWD_MORE.map(c => c[0])];
+      // 꼭 필요한 사람(이름 있는 마을 사람 + 행인 8명 후보)만 먼저 불러오고 기다린다 — 나머지는 뒤에서 계속 로딩 (예전엔 32명 전부 기다려서 입장이 느렸다)
+      const cast = NPCS.filter(d => !(d.id === 'hilda' && st < 2) && !(d.id === 'oswin' && st < 1)).map(d => d.id);
+      const want = [...cast, ...[...CROWD, ...CROWD_MORE].map(c => c[0]).slice(0, 8)];
+      prioritizeChars(want);
       for (let t = 0; t < 40 && want.some(id => charPending(id)); t++) await new Promise(r => setTimeout(r, 150));
       const live = p => { if (p.rig) return true; p.root.removeFromParent?.(); return false; };
       for (const d of NPCS) {

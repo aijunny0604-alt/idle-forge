@@ -137,7 +137,9 @@ async function parseVRM(name) {
 function vrmHeight(vrm) {
   const h = vrm.humanoid.getNormalizedBoneNode('head'); const p = new THREE.Vector3();
   vrm.scene.updateMatrixWorld(true); h.getWorldPosition(p);
-  const box = new THREE.Box3().setFromObject(vrm.scene);
+  // 키(머리카락 끝): 스킨 메쉬마다 정점 수만큼 뼈 변환을 돌리던 setFromObject 대신 기본 자세 지오메트리 상자로 (VRM 하나에 50ms → 1ms)
+  const box = new THREE.Box3(), b = new THREE.Box3();
+  vrm.scene.traverse(o => { if (!o.isMesh || !o.geometry) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); box.union(b.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); });
   return Math.max(p.y + 0.12, Math.min(box.max.y, p.y + 0.3));
 }
 const load = (url) => new Promise((res, rej) => loader.load(url, res, undefined, rej));
@@ -182,7 +184,7 @@ async function preload() {
           for (let i = 0; i < n; i++) vs.push(await parseVRM(name));
           CH.vrmPool[name] = vs; CH.meta[name] = { ...meta, h: meta.h || vrmHeight(vs[0]), vrm: true }; CH.models[name] = 'vrm';
         }).catch(e => { CH.vrmFailed.add(name); console.warn('[chars] vrm failed', name, e); });
-      if (meta.eager) jobs.push(job()); else lazyVRM.push(job);
+      if (meta.eager) jobs.push(job()); else lazyVRM.push({ name, job });
       continue;
     }
     jobs.push(load(BASE + name + '.glb').then(g => { prepModel(g.scene); CH.models[name] = g.scene; CH.meta[name] = meta; })
@@ -195,7 +197,7 @@ async function preload() {
     bar.style.cssText = 'position:fixed;left:10px;bottom:10px;z-index:9999;padding:4px 10px;border-radius:10px;background:rgba(40,28,20,.72);color:#ffe9c8;font:12px sans-serif;pointer-events:none';
     const show = () => { bar.textContent = `캐릭터 불러오는 중 ${done}/${total}`; };
     if (total) { show(); document.body.appendChild(bar); }
-    const q = lazyVRM.slice(); await Promise.all([0, 1, 2].map(async () => { while (q.length) { await q.shift()(); done++; show(); } }));
+    const q = lazyVRM; await Promise.all([0, 1, 2].map(async () => { while (q.length) { await q.shift().job(); done++; show(); } }));   // q 는 prioritizeChars 로 순서가 바뀔 수 있다
     bar.remove(); console.log('[chars] background VRMs', Object.keys(CH.vrmPool).length);
   })();
   CH.bgLoad = bgLoad;
@@ -387,6 +389,10 @@ function refillVRM(name) {
   parseVRM(name).then(v => { CH.vrmPool[name].push(v); }).catch(e => console.warn('[chars] vrm parse', name, e)).finally(() => { refilling[name] = false; refillVRM(name); });
 }
 /** VRM 캐릭터인데 아직 풀에 인스턴스가 없음(로딩·재충전 중) → 등장을 미뤄야 함 */
+/** 지금 장면에 필요한 캐릭터부터 먼저 불러오게 대기열 순서를 바꾼다 (마을 입장 등) */
+export function prioritizeChars(names) {
+  const want = new Set(names); lazyVRM.sort((a, b) => want.has(b.name) - want.has(a.name));
+}
 export function charPending(name) {
   return !!CH.vrmNames?.has(name) && !CH.vrmFailed?.has(name) && !(CH.ready && CH.vrmPool[name]?.length > 0);
 }
