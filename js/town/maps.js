@@ -165,6 +165,11 @@ function plankBridge(b, R) {
 }
 
 /* ---------- 광장 분수: 돌 받침 + 물 + 가운데 기둥·물그릇 + 물방울 ---------- */
+/** 안 움직이는 배경(집·나무·소품·땅) — 위치 행렬을 한 번만 계산하고 매 프레임 다시 계산하지 않는다 (마을 CPU 의 1/3 이 이거였다) */
+function freezeStatic(root) {
+  root.traverse(o => { o.matrixAutoUpdate = false; o.updateMatrix(); });
+  root.updateMatrixWorld(true); root.matrixWorldAutoUpdate = false;
+}
 function makeFountain() {
   const g = new THREE.Group();
   const gd = new Uint8Array([140, 200, 240, 255]), gt = new THREE.DataTexture(gd, 4, 1, THREE.RedFormat); gt.minFilter = gt.magFilter = THREE.NearestFilter; gt.needsUpdate = true;
@@ -271,7 +276,7 @@ function walkPersons(people, dt, col, cam, pp) {
     const n = people[i], A = n.p.anim, rp = n.p.root.position;
     _sp.center.set(rp.x, 1, rp.z);
     const vis = (!cam || _fr.intersectsSphere(_sp)) && (!pp || Math.hypot(rp.x - pp.x, rp.z - pp.z) < 12);   // 화면 가장자리 먼 사람은 생략 (VRM 그리기가 무겁다)
-    n.p.root.visible = vis;
+    n.p.root.visible = vis; n.p.root.matrixWorldAutoUpdate = vis;   // 화면 밖 사람은 뼈 수백 개의 행렬 계산도 건너뛴다
     n.acc = (n.acc || 0) + dt;
     if (!vis) {   // 화면 밖: 싼 이동만
       if (A.mode === 'walk' && A.target) { const d = A.target.clone().sub(rp).setY(0), l = d.length(); if (l < 0.1) { A.mode = 'idle'; rp.x = A.target.x; rp.z = A.target.z; const r = A.resolve; A.resolve = null; r?.(); } else rp.addScaledVector(d, Math.min(l, A.speed * dt) / l); }
@@ -387,6 +392,7 @@ function buildTownMap(from) {
       const ground = groundMesh(rect, 60, (x, z) => road(x, z) ? '#d7bb86' : grassCol(x, z)); root.add(ground);
       const grass = buildGrass([8000, 16000, 26000][QUALITY.tier], (x, z) => !onPave(x, z) && !col.blocked(x, z, 0.3) && !road(x * 0.85, z) && !(Math.abs(z - 2.5) < 2.6 && Math.abs(x) > 7.5) && !(Math.abs(x) < 3.5 && z < -6.5) && z < 14, { ext: [50, 36], h: () => 0, col: (x, z, c) => c.copy(grassCol(x, z)) });
       root.add(grass); env.grassMat = grass.userData.mat;
+      freezeStatic(root);
 
       // 상호작용
       const door = (id, tag, use, r = 2.2) => interact.push({ pos: doors[id].clone(), r, tag, cls: 'shop', h: 2.4, pick: 1.4, use });
@@ -551,6 +557,7 @@ function buildFieldMap(zid, from) {
       root.add(groundMesh(rect, 60, colorAt));
       const grass = buildGrass([12000, 26000, 42000][QUALITY.tier], (x, z) => colorAt(x, z).startsWith?.('rgb') && !col.blocked(x, z, 0.3) && (meadow || Math.abs(x - rx(z)) > 4.6) && (meadow || x > -20), { ext: [62, 46], h: () => 0, size: 0.42, col: (x, z, c) => c.set(colorAt(x, z)) });
       root.add(grass); env.grassMat = grass.userData.mat;
+      freezeStatic(root);
 
       // ---------- 몬스터 무리 ----------
       const packs = meadow

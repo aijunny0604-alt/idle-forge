@@ -205,6 +205,7 @@ export async function runDungeon(h, opt = {}) {
   /* ---------- 장면 ---------- */
   const renderer = W.renderer;
   const scene = new THREE.Scene();
+  scene.matrixAutoUpdate = false;   // 장면 루트는 안 움직인다 — 켜 두면 매 프레임 모든 물체의 행렬을 강제로 다시 곱한다
   const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.1, 120);
   const env = MAP ? MAP.env(scene, camera) : null;   // 맵: 하늘·안개·해 (마을·들판)
   if (!env) {
@@ -1378,6 +1379,17 @@ export async function runDungeon(h, opt = {}) {
     if (fpsA > 1) { window.__dgFps = fpsN / fpsA; fpsA = 0; fpsN = 0; }
   }
 
+  // 셰이더 미리 준비: 화면 밖이라 숨긴 사람·외곽선·눈비까지 잠깐 보이게 해서 로딩 화면 동안 컴파일
+  // (안 하면 처음 화면에 들어오는 순간 0.5~0.9초 멈춘다)
+  { const hid = []; scene.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } });
+    try {
+      renderer.setRenderTarget(rt);   // 실제로 그리는 곳(후처리 RT, 선형 색공간)과 같은 셰이더 변형으로 컴파일
+      await Promise.race([renderer.compileAsync(scene, camera, scene), new Promise(r => setTimeout(r, 6000))]);
+      renderer.setRenderTarget(null);
+      composer.render(0);   // 그림자 깊이 셰이더 등 나머지는 로딩 화면 뒤에서 한 장 그려서 준비
+    }
+    catch (e) { console.warn('[dg] shader prewarm', e); }
+    finally { for (const o of hid) o.visible = false; } }
   hud.loaded();
   hud.room(RM[0]?.name || '', '');
   Object.assign(MAPAPI, { P, L, enemies, loots, level, scene, camera, fx, hud, person, anim, MV, spawnEnemy, addPortal, portals, killEnemy, hurtEnemy, project, moveTo,
