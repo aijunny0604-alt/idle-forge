@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>템빨 흥행 공식 해부</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Black+Han+Sans&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#1d2330; --sub:#5b6475; --line:#d9dde5; --bg:#ffffff; --soft:#f4f5f8;
+  --fire:#d9541e; --fire2:#f08a3c; --gold:#b8862f; --steel:#3a5a80; --mint:#2f7d6b;
+}
+@page{size:A4;margin:16mm 15mm 16mm 15mm}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:'Noto Sans KR','Malgun Gothic',sans-serif;font-size:10.2pt;line-height:1.62;word-break:keep-all;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+h1,h2,h3{margin:0;font-weight:900;letter-spacing:-.01em}
+.page{page-break-after:always;break-after:page}
+.page:last-child{page-break-after:auto}
+.sec-no{font-family:'Black Han Sans',sans-serif;font-size:13pt;color:var(--fire);letter-spacing:.04em}
+h2{font-family:'Black Han Sans','Noto Sans KR',sans-serif;font-weight:400;font-size:22pt;line-height:1.25;margin:2px 0 6px}
+.lead{font-size:11pt;color:var(--sub);margin:0 0 14px;padding-bottom:12px;border-bottom:2px solid var(--ink)}
+h3{font-size:12pt;margin:16px 0 6px;display:flex;align-items:center;gap:8px}
+h3::before{content:"";width:6px;height:16px;background:var(--fire);border-radius:2px;flex:none}
+p{margin:0 0 8px}
+.ref{font-size:7.8pt;color:#8a92a3;white-space:nowrap}
+table{width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:9.2pt;page-break-inside:avoid;break-inside:avoid}
+th{background:var(--ink);color:#fff;font-weight:700;text-align:left;padding:6px 8px}
+td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:nth-child(even) td{background:#fafbfc}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.card{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fff;break-inside:avoid;page-break-inside:avoid}
+.card b.t{display:block;font-size:10.6pt;margin-bottom:3px}
+.card .n{font-family:'Black Han Sans',sans-serif;color:var(--fire);font-size:15pt;line-height:1;float:left;margin:2px 8px 0 0}
+.card p{margin:0;font-size:9.3pt;color:#2f3646}
+.key{background:var(--ink);color:#fff;border-radius:10px;padding:14px 16px;margin:10px 0;break-inside:avoid}
+.key .big{font-family:'Black Han Sans',sans-serif;font-size:17pt;color:var(--fire2);line-height:1.3}
+.key p{margin:4px 0 0;color:#d6dbe5;font-size:9.6pt}
+.note{background:#fff6ef;border-left:4px solid var(--fire);padding:9px 12px;border-radius:0 6px 6px 0;font-size:9.3pt;margin:8px 0;break-inside:avoid}
+.warn{background:#fff8e6;border-left:4px solid var(--gold)}
+.tip{background:#eef5f2;border-left:4px solid var(--mint)}
+.pill{display:inline-block;font-size:8pt;font-weight:700;padding:1px 7px;border-radius:20px;background:var(--soft);color:var(--sub);margin-right:4px}
+.pill.f{background:#fde3d6;color:#a63b0e}.pill.s{background:#e1e9f3;color:#2b4a70}.pill.m{background:#dcefe8;color:#245f51}
+ul{margin:4px 0 8px;padding-left:18px}li{margin:2px 0}
+svg.halo text{paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}
+svg text{font-family:'Noto Sans KR','Malgun Gothic',sans-serif}
+.small{font-size:8.6pt;color:var(--sub)}
+/* cover */
+.cover{height:265mm;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(160deg,#141922 0%,#232b3a 55%,#3a2418 100%);color:#fff;margin:-16mm -15mm;padding:26mm 22mm;position:relative;overflow:hidden}
+.cover .tag{font-size:10pt;letter-spacing:.3em;color:var(--fire2);font-weight:700}
+.cover h1{font-family:'Black Han Sans',sans-serif;font-weight:400;font-size:46pt;line-height:1.12;margin:14px 0 10px}
+.cover h1 em{font-style:normal;color:var(--fire2)}
+.cover .subt{font-size:13pt;color:#c9d0dc;max-width:130mm}
+.cover .meta{font-size:9.5pt;color:#9aa4b5;line-height:1.8}
+.cover .anvil{position:absolute;right:-10mm;bottom:40mm;opacity:.16}
+.toc{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;margin-top:6px}
+.toc div{display:flex;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:10pt}
+.toc b{font-family:'Black Han Sans',sans-serif;color:var(--fire);font-weight:400;width:26px}
+</style>
+</head>
+<body>
+
+<!-- ============ COVER ============ -->
+<section class="page">
+<div class="cover">
+  <div>
+    <div class="tag">WEB NOVEL CRAFT REPORT</div>
+    <h1>「템빨」<br>흥행 공식 <em>해부</em></h1>
+    <div class="subt">96권을 끝까지 읽게 만든 작법과 흥행 요인을 쉽게 풀고,<br>대장간 방치형 웹 게임 설계로 옮기는 방법까지 정리했습니다.</div>
+  </div>
+  <svg class="anvil" width="420" height="300" viewBox="0 0 420 300"><path d="M20 60h300c40 0 80 20 90 40H300l-30 40v40h50v30H100v-30h50v-40L120 100H40z" fill="#f08a3c"/><rect x="150" y="250" width="120" height="30" fill="#f08a3c"/></svg>
+  <div class="meta">
+    분석 범위 · 「템빨」 1~96권 전권 정독 (조각 144개 → 부별 12편 → 최종 종합)<br>
+    위치 표기 · "49-3" = 49권 3화 · 1~8권은 화 구분이 없어 "권·장"으로 표기<br>
+    작성 · 2026년 12월
+  </div>
+</div>
+</section>
+
+<!-- ============ TOC + SUMMARY ============ -->
+<section class="page">
+  <div class="sec-no">CONTENTS</div>
+  <h2>이 문서의 구성</h2>
+  <div class="toc">
+    <div><b>01</b>한 장 요약</div>
+    <div><b>08</b>문체: 휴대폰에서 빨리 읽히는 글</div>
+    <div><b>02</b>주인공 설계</div>
+    <div><b>09</b>초반·중반·후반의 변화</div>
+    <div><b>03</b>성장·보상 구조</div>
+    <div><b>10</b>약점과 늘어지는 구간</div>
+    <div><b>04</b>전개 공식 10가지</div>
+    <div><b>11</b>가져갈 원칙 12가지</div>
+    <div><b>05</b>회차 끝맺음 7가지</div>
+    <div><b>12</b>대장간 방치형 게임 설계 노트</div>
+    <div><b>06</b>떡밥 운용</div>
+    <div><b>13</b>원작 권리 주의</div>
+    <div><b>07</b>조연 활용</div>
+    <div><b>부록</b>자료의 한계</div>
+  </div>
+
+  <div class="sec-no" style="margin-top:22px">01</div>
+  <h2>한 장 요약</h2>
+  <div class="key">
+    <div class="big">"주고, 깎고, 다시 준다."</div>
+    <p>보상을 준 직후에 뭔가를 깎고, 허탈함이 지나면 더 큰 실속을 보여 준다. 이 박자가 96권 전체를 끌고 가는 기본 리듬이다.</p>
+  </div>
+  <table>
+    <tr><th style="width:26%">질문</th><th style="width:40%">한 줄 답</th><th>대표 장면</th></tr>
+    <tr><td><b>주인공이 왜 매력적인가</b></td><td>못나고 쪼잔한데, 노력과 책임만은 진짜라서</td><td>빚쟁이 일용직 출발(1권), 19만 회 단련<span class="ref"> 28-19</span></td></tr>
+    <tr><td><b>왜 다음 화를 누르나</b></td><td>거의 모든 화가 "한 줄 폭탄"으로 끝나서</td><td>"템빨요"(프롤로그), "싫어"<span class="ref"> 51-11</span></td></tr>
+    <tr><td><b>보상이 왜 안 질리나</b></td><td>줄 때마다 뭔가를 같이 깎아서</td><td>레전드리 방패 완성 직후 강탈<span class="ref"> 4권 8장</span></td></tr>
+    <tr><td><b>강해져도 왜 긴장되나</b></td><td>늘 "더 위"가 있고, 주인공도 자주 져서</td><td>결승 0.1초 패배<span class="ref"> 23-1</span>, 전멸<span class="ref"> 64-21</span></td></tr>
+    <tr><td><b>96권을 어떻게 끌었나</b></td><td>물건과 인물에 떡밥을 묶어 두고 수십 권 뒤에 꺼내서</td><td>꽃팔이 소녀 → 최종화 유언<span class="ref"> 90-1 → 96-25</span></td></tr>
+    <tr><td><b>제목이 왜 강한가</b></td><td>제목이 곧 결정적 대사이자 주제라서</td><td>"템빨요" → 국호 "템빨"<span class="ref"> 28-4</span></td></tr>
+    <tr><td><b>어디가 늘어지나</b></td><td>설정 설명, 정산 화, 주인공 없는 화, 같은 개그 반복</td><td>지혜의 탑<span class="ref"> 57-16~22</span></td></tr>
+  </table>
+</section>
+
+<!-- ============ 02 HERO ============ -->
+<section class="page">
+  <div class="sec-no">02</div>
+  <h2>주인공 설계<br>찌질한데 미워할 수 없는 사람</h2>
+  <p class="lead">주인공은 재능이 아니라 장비와 노가다로 이긴다. 착해지되 끝까지 완전히 착해지지는 않는다. 이 "덜 다듬어진 사람"이 96권 동안 밋밋해지지 않는 비결이다.</p>
+
+  <div class="grid2">
+    <div class="card"><span class="n">1</span><b class="t">바닥에서 출발한다</b><p>빚쟁이 휴학생, 인력소 일용직. 1권은 레벨이 -3까지 떨어졌다가 1로 돌아오는 U자 모양이다. 독자는 올라갈 일만 남은 사람을 본다.</p></div>
+    <div class="card"><span class="n">2</span><b class="t">결함을 남겨 둔다</b><p>시기·허세·돈 집착이 후반까지 남는다. 신이 된 뒤에도 도발을 칭찬으로 오해한다<span class="ref"> 96-14</span>. 주변도 "원래 그런 사람"으로 받아들인다<span class="ref"> 88-12</span>.</p></div>
+    <div class="card"><span class="n">3</span><b class="t">"둔재" 설정을 계속 되살린다</b><p>평생 수작업만 해서 "제작 버튼"이 있는 줄 몰랐다<span class="ref"> 21-21</span>. 건국 뒤에도 "노가다는 나를 이루는 근간"이라며 대장간으로 돌아간다<span class="ref"> 28-6</span>.</p></div>
+    <div class="card"><span class="n">4</span><b class="t">세상과의 "정보 격차"</b><p>주인공은 자기가 약하다고 믿고, 세상은 엉뚱하게 과대·과소평가한다. 진실은 독자만 안다. 가장 자주 쓰이는 웃음과 쾌감의 원천이다.</p></div>
+    <div class="card"><span class="n">5</span><b class="t">가치관은 "거절"로 보여 준다</b><p>설명 대신 무엇을 거절하는지로 성장을 보여 준다. 황제 자리에 "싫어"<span class="ref"> 51-11</span>, 성검 대신 가족<span class="ref"> 41-16</span>, 신들의 축복도 "더 이상 필요 없습니다"<span class="ref"> 64-14</span>.</p></div>
+    <div class="card"><span class="n">6</span><b class="t">혼자에서 함께로</b><p>초반엔 혼자 살아남는 이기적인 템빨러, 중반엔 "혼자 강해져서 무엇하나", 후반엔 "이게 팀플이구나"<span class="ref"> 89권</span>. "혼자 강해지는 자"에서 "인연으로 이기는 자"로 바뀐다.</p></div>
+  </div>
+
+  <h3>정보 격차가 웃음이 되는 방식</h3>
+  <svg width="100%" viewBox="0 0 680 150">
+    <rect x="10" y="20" width="190" height="110" rx="10" fill="#e1e9f3"/>
+    <text x="105" y="50" text-anchor="middle" font-size="13" font-weight="700" fill="#2b4a70">주인공의 생각</text>
+    <text x="105" y="78" text-anchor="middle" font-size="12" fill="#1d2330">"나 같은 게 뭘…"</text>
+    <text x="105" y="100" text-anchor="middle" font-size="11" fill="#5b6475">허세·투덜·자기 비하</text>
+    <rect x="245" y="20" width="190" height="110" rx="10" fill="#fde3d6"/>
+    <text x="340" y="50" text-anchor="middle" font-size="13" font-weight="700" fill="#a63b0e">세상의 해석</text>
+    <text x="340" y="78" text-anchor="middle" font-size="12" fill="#1d2330">"다 계산하셨죠?"</text>
+    <text x="340" y="100" text-anchor="middle" font-size="11" fill="#5b6475">과대평가·대계략으로 오해</text>
+    <rect x="480" y="20" width="190" height="110" rx="10" fill="#1d2330"/>
+    <text x="575" y="50" text-anchor="middle" font-size="13" font-weight="700" fill="#f08a3c">독자만 아는 진실</text>
+    <text x="575" y="78" text-anchor="middle" font-size="12" fill="#fff">그냥 운 + 장비 + 노가다</text>
+    <text x="575" y="100" text-anchor="middle" font-size="11" fill="#c9d0dc">→ 웃음과 우월감</text>
+    <path d="M203 75h38M438 75h38" stroke="#5b6475" stroke-width="2" marker-end="url(#a)"/>
+    <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5b6475"/></marker></defs>
+  </svg>
+  <p class="small">대표 장면: 라우엘의 "다 계산하셨죠?"<span class="ref"> 34-21</span>, 군대 집결을 침공 경고로 읽은 황제<span class="ref"> 35-2</span>, 주인공의 허세가 서사시에 그대로 기록됨<span class="ref"> 86-16~19</span></p>
+</section>
+
+<!-- ============ 03 REWARD ============ -->
+<section class="page">
+  <div class="sec-no">03</div>
+  <h2>성장·보상 구조<br>주고, 깎고, 다시 준다</h2>
+  <p class="lead">보상을 준 바로 다음 장면에서 깎는다. "먼치킨인데 불쌍하다"는 감정이 독자를 붙잡는다. 단, 깎은 뒤에는 반드시 실속이 드러난다.</p>
+
+  <svg width="100%" viewBox="0 0 680 190">
+    <line x1="40" y1="160" x2="660" y2="160" stroke="#d9dde5" stroke-width="2"/>
+    <path d="M40 140 C90 140 110 70 160 62 C185 58 195 120 230 128 C270 135 300 40 380 30 C420 25 430 95 470 100 C520 106 560 20 650 12" fill="none" stroke="#d9541e" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="160" cy="62" r="7" fill="#d9541e"/><circle cx="230" cy="128" r="7" fill="#3a5a80"/><circle cx="380" cy="30" r="7" fill="#d9541e"/><circle cx="470" cy="100" r="7" fill="#3a5a80"/><circle cx="650" cy="12" r="7" fill="#d9541e"/>
+    <text x="160" y="48" text-anchor="middle" font-size="12" font-weight="700" fill="#a63b0e">준다</text>
+    <text x="230" y="150" text-anchor="middle" font-size="12" font-weight="700" fill="#2b4a70">깎는다</text>
+    <text x="380" y="18" text-anchor="middle" font-size="12" font-weight="700" fill="#a63b0e">실속 + 더 큰 보상</text>
+    <text x="470" y="122" text-anchor="middle" font-size="12" font-weight="700" fill="#2b4a70">또 깎는다</text>
+    <text x="600" y="40" text-anchor="middle" font-size="12" font-weight="700" fill="#a63b0e">더 높이</text>
+    <text x="40" y="180" font-size="11" fill="#5b6475">이야기 진행 →</text>
+  </svg>
+
+  <h3>득템 직후 낙차</h3>
+  <table>
+    <tr><th style="width:34%">얻은 것</th><th style="width:38%">곧바로 깎이는 것</th><th>위치</th></tr>
+    <tr><td>레전드리 아이템 판매</td><td>다음 날 8억 빚</td><td class="ref">3권 8장</td></tr>
+    <tr><td>레전드리 방패 완성</td><td>강탈당함</td><td class="ref">4권 8장</td></tr>
+    <tr><td>보스 처치</td><td>보상은 알 하나 → 나중에 최강 펫으로 부화</td><td class="ref">9권 후반</td></tr>
+    <tr><td>공작 작위</td><td>영지는 폐허 → 몇 달 뒤 풍작 도시</td><td class="ref">11권~</td></tr>
+    <tr><td>최초의 신화 등급 제작</td><td>기존 제작 보상 스탯 소멸</td><td class="ref">26-21</td></tr>
+    <tr><td>100만 포인트 획득</td><td>살 게 일기장뿐 → 그 일기장이 대반전</td><td class="ref">33-9~11</td></tr>
+  </table>
+
+  <div class="grid2">
+    <div class="card"><b class="t">숫자로 보이는 성장</b><p>초반엔 게임 돈을 <b>현실 돈으로 환산</b>한다(화살 60골드 ≈ 7만 원, "치킨 값", "탕수육 세트"). 피해량은 7만 → 1천만 → 억 → 580억<span class="ref"> 87-3</span>까지 커진다. 숫자가 감정 곡선 역할을 한다.</p></div>
+    <div class="card"><b class="t">도박 심리를 이야기로</b><p>"노멀 연타 → 체념 또는 오기 → 대박." 일곱 번째 검에서 터지고<span class="ref"> 3권 8장</span>, 강화 +1만 연속으로 뜨다가 +10<span class="ref"> 24-2~3</span>.</p></div>
+    <div class="card"><b class="t">지고도 얻는다</b><p>결승 0.1초 패배 → 라이벌의 인정과 세계의 평판<span class="ref"> 23-1</span>. 보스에게 사망 → 서사시 획득<span class="ref"> 59-3~7</span>. 패배의 불쾌감이 오래가지 않는다.</p></div>
+    <div class="card"><b class="t">얻은 건 2~5화 안에 쓴다</b><p>새 능력을 독자가 잊기 전에 다음 사건의 열쇠로 쓴다. 바르바토스의 시야<span class="ref"> 65-9</span> → 12만 별동대 진압<span class="ref"> 65-11~12</span>.</p></div>
+  </div>
+  <div class="note"><b>서사시:</b> 50권부터는 큰 고비마다 "세계가 기록하는 사건"이 월드 메시지로 붙는다. 보상이 개인의 득템을 넘어 <b>역사에 이름이 남는 경험</b>으로 격이 오른다.</div>
+</section>
+
+<!-- ============ 04 FORMULA ============ -->
+<section class="page">
+  <div class="sec-no">04</div>
+  <h2>전개 공식 10가지</h2>
+  <p class="lead">같은 틀을 96권 동안 쓰면 질린다. 이 작품은 틀을 버리지 않고 <b>대상과 결말을 바꾼다</b>.</p>
+  <div class="grid2">
+    <div class="card"><span class="n">1</span><b class="t">결과 먼저, 과정 나중</b><p>결말을 먼저 보여 주고 거슬러 올라간다. 프롤로그의 "템빨요"를 8권에서 따라잡는다.</p></div>
+    <div class="card"><span class="n">2</span><b class="t">얕보임 → 오해 → 템빨 압살</b><p>상대가 잘못 알고 덤빈다. 랭킹 조롱 뒤 하루 2레벨<span class="ref"> 24-4~8</span>.</p></div>
+    <div class="card"><span class="n">3</span><b class="t">남의 눈으로 증명</b><p>운영진·해설진·댓글·기자회견·신들의 반응으로 주인공의 위상을 보여 준다.</p></div>
+    <div class="card"><span class="n">4</span><b class="t">규칙 먼저, 공략 나중</b><p>보스의 규칙을 세우고 그걸 읽어 푼다. "거짓 체력 게이지" 추리<span class="ref"> 27-21</span>.</p></div>
+    <div class="card"><span class="n">5</span><b class="t">제작으로 문제 풀기</b><p>싸우기 전에 전용 장비를 만든다. 번개 보스엔 피뢰침과 철판<span class="ref"> 18-10~12</span>.</p></div>
+    <div class="card"><span class="n">6</span><b class="t">부재 → 동료 고전 → 귀환 폭발</b><p>주인공을 가장 늦게 도착시킨다. 하늘에서 등장<span class="ref"> 26-22</span>.</p></div>
+    <div class="card"><span class="n">7</span><b class="t">전투 중 신기술 탄생</b><p>성장이 싸움 한가운데서 일어난다. 갓 핸드<span class="ref"> 16-14~16</span>.</p></div>
+    <div class="card"><span class="n">8</span><b class="t">다단 반전</b><p>한 전투에서 우위가 세 번 이상 뒤집힌다. 바알전 네 단계<span class="ref"> 78-19~21</span>.</p></div>
+    <div class="card"><span class="n">9</span><b class="t">전투 → 정산·제작 → 일상 → 새 위기</b><p>숨을 고르고 다시 조인다. 큰 싸움 뒤엔 대장간으로 돌아간다.</p></div>
+    <div class="card"><span class="n">10</span><b class="t">끝난 줄 알았는데 다음 위기</b><p>승리를 휴식으로 끝내지 않는다. 결혼 직후 재난<span class="ref"> 73-11→12</span>.</p></div>
+  </div>
+  <h3>같은 공식, 시기마다 다른 결과</h3>
+  <table>
+    <tr><th style="width:20%">공식</th><th>초반</th><th>중반</th><th>후반</th></tr>
+    <tr><td><b>얕보임 → 압살</b></td><td>건달, 동창이 얕본다</td><td>해설진, 제국 귀족이 얕본다</td><td>신, 드래곤이 얕본다</td></tr>
+    <tr><td><b>적을 다루는 법</b></td><td>즉시 응징</td><td>사연은 듣되 처벌</td><td>죽이지 않고 동료로</td></tr>
+    <tr><td><b>제작</b></td><td>재료 모아 한 점씩</td><td>전투 중 제작, 신화 등급</td><td>세 대장장이 합동 단조, 동료 전용 장비</td></tr>
+    <tr><td><b>귀환 폭발</b></td><td>구출하러 뛰어든다</td><td>하늘에서 등장한다</td><td>동료·아들이 대신 뒤집는다</td></tr>
+  </table>
+  <div class="note tip"><b>공식을 비트는 법:</b> 독자가 공식을 눈치챘을 때 한 번 어긋나게 한다. "1분 후 도착"이 빗나가 "안 오는데?"로 끝나는 화<span class="ref"> 26-17</span>. 같은 1:1 대결 다섯 번의 결과를 승·패·무효·무승부·석패로 전부 다르게<span class="ref"> 81-4~15</span>.</div>
+</section>
+
+<!-- ============ 05 ENDINGS ============ -->
+<section class="page">
+  <div class="sec-no">05</div>
+  <h2>회차 끝맺음 7가지</h2>
+  <p class="lead">거의 모든 화가 <b>한 문장짜리 폭탄</b>으로 끝난다. 무거운 화 다음엔 가벼운 한 줄로 끝나는 화가 와서, 독자가 지치지 않고 계속 누른다.</p>
+  <table>
+    <tr><th style="width:20%">유형</th><th style="width:28%">어떻게 끊나</th><th>예시</th></tr>
+    <tr><td><b>한 줄 선언</b></td><td>짧은 말 한마디</td><td>"국호는 템빨!"<span class="ref"> 28-4</span> · "싫어"<span class="ref"> 51-11</span></td></tr>
+    <tr><td><b>알림창</b></td><td>시스템 문구 한 줄</td><td>"[이곳에서는 게임을 종료할 수 없습니다.]"<span class="ref"> 1권 1장</span></td></tr>
+    <tr><td><b>대결 직전</b></td><td>시작되는 순간에 자른다</td><td>"웬 농부 4명이 나타났다"<span class="ref"> 13-7</span></td></tr>
+    <tr><td><b>등장 컷</b></td><td>누가 나타나는 한 줄</td><td>"피아로!!"<span class="ref"> 51-9</span></td></tr>
+    <tr><td><b>개그 낙차</b></td><td>힘을 빼며 닫는다</td><td>"그거 평타야"<span class="ref"> 27-2</span> · "멍!"<span class="ref"> 71-4</span></td></tr>
+    <tr><td><b>숫자 충격</b></td><td>수치를 박고 끝낸다</td><td>"-40억"<span class="ref"> 21-14</span> · 12분 만에 몰살<span class="ref"> 31-13</span></td></tr>
+    <tr><td><b>정보 유보</b></td><td>답을 반만 준다</td><td>"새로운 광물의 이름은…"<span class="ref"> 51-18</span></td></tr>
+  </table>
+  <h3>눈여겨볼 기술</h3>
+  <div class="grid2">
+    <div class="card"><b class="t">결과 유보</b><p>결승을 "동시 산화"로 끊고, 다음 화에서 같은 장면을 다시 서술해 0.1초 차 패배를 확정한다<span class="ref"> 22-23→23-1</span>.</p></div>
+    <div class="card"><b class="t">절망의 꼭대기에서 끊기</b><p>심장이 꿰뚫린 순간 끊고<span class="ref"> 86-18</span>, 다음 화 초반에 불사 선언으로 뒤집는다<span class="ref"> 86-19</span>.</p></div>
+    <div class="card"><b class="t">시한 연출</b><p>스승과의 이별을 5초, 3초, 1초로 센다<span class="ref"> 37-7</span>. 30분 카운트다운을 잘게 쪼갠다<span class="ref"> 73-16~18</span>.</p></div>
+    <div class="card"><b class="t">한 행사를 여러 화로</b><p>건국식을 7개 화로 나누고 화마다 반전 하나씩<span class="ref"> 29-3~9</span>.</p></div>
+  </div>
+  <div class="note"><b>최종화만은 끌지 않는다.</b> 마지막 화는 다음 화 미끼 없이, 평범한 신입생의 시점으로 "세계는 이어진다"는 여운을 남기고 닫는다<span class="ref"> 96-25</span>.</div>
+</section>
+
+<!-- ============ 06 HOOKS ============ -->
+<section class="page">
+  <div class="sec-no">06</div>
+  <h2>떡밥 운용<br>세 가지 거리로 나눠 심는다</h2>
+  <p class="lead">한 사건을 닫으면서 두세 개를 새로 심는다. 그래서 독자에겐 늘 궁금한 게 남아 있다.</p>
+  <div class="grid3">
+    <div class="card"><span class="pill f">짧게</span><b class="t">같은 화 ~ 3화</b><p>"내일 멀쩡하면 개가 되겠다"<span class="ref"> 71-3</span> → 다음 화 "멍!"<span class="ref"> 71-4</span></p></div>
+    <div class="card"><span class="pill s">중간</span><b class="t">반 권 ~ 두 권</b><p>지도에 표시된 15곳<span class="ref"> 14-15</span> → 뱀파이어 도시 발견<span class="ref"> 15-2</span></p></div>
+    <div class="card"><span class="pill m">길게</span><b class="t">몇 권 ~ 수십 권</b><p>초반의 꽃팔이 소녀 → 90권 → 최종화 유언</p></div>
+  </div>
+  <h3>길게 묵힌 떡밥 지도</h3>
+  <svg class="halo" width="100%" viewBox="0 0 680 230">
+    <line x1="30" y1="190" x2="660" y2="190" stroke="#1d2330" stroke-width="2"/>
+    <g font-size="10" fill="#5b6475" text-anchor="middle">
+      <text x="30" y="208">1권</text><text x="161" y="208">20</text><text x="292" y="208">40</text><text x="423" y="208">60</text><text x="555" y="208">80</text><text x="660" y="208">96권</text>
+    </g>
+    <!-- x = 30 + (vol-1)*6.63 -->
+    <path d="M30 190 Q65 140 76 190" fill="none" stroke="#d9541e" stroke-width="3"/>
+    <text x="60" y="128" font-size="10.5" fill="#a63b0e" text-anchor="middle">"템빨요" 0→8권</text>
+    <path d="M136 190 Q155 150 175 190" fill="none" stroke="#3a5a80" stroke-width="3"/>
+    <text x="160" y="162" font-size="10.5" fill="#2b4a70" text-anchor="middle">검성 퀘스트 17→23</text>
+    <path d="M302 190 Q330 120 361 190" fill="none" stroke="#b8862f" stroke-width="3"/>
+    <text x="331" y="116" font-size="10.5" fill="#7d5a1c" text-anchor="middle">그랜드마스터 42→51</text>
+    <path d="M408 190 Q428 150 448 190" fill="none" stroke="#2f7d6b" stroke-width="3"/>
+    <text x="430" y="162" font-size="10.5" fill="#245f51" text-anchor="middle">적야의 대도 58→64</text>
+    <path d="M269 190 Q400 40 580 190" fill="none" stroke="#d9541e" stroke-width="3" stroke-dasharray="6 4"/>
+    <text x="480" y="138" font-size="10.5" fill="#a63b0e" text-anchor="middle">스승 칸의 죽음 → 구출 37→84</text>
+    <path d="M50 190 Q300 -40 660 190" fill="none" stroke="#1d2330" stroke-width="3"/>
+    <text x="355" y="70" font-size="10.5" fill="#1d2330" text-anchor="middle" font-weight="700">꽃팔이 소녀 → "첫 희망" → 최종화 유언 (초반→90→96)</text>
+  </svg>
+  <h3>떡밥을 다루는 기술</h3>
+  <div class="grid2">
+    <div class="card"><b class="t">① 물건에 묶는다</b><p>떡밥을 아이템·재료에 걸면 독자가 개수를 세며 따라온다(실패작, 푸른 오리하르콘).</p></div>
+    <div class="card"><b class="t">② 조금씩 벗긴다</b><p>전설의 대장장이 이야기를 2권 → 3권 → 4권 → 6권 → 59권 → 61권 → 62권에 나눠 공개한다.</p></div>
+    <div class="card"><b class="t">③ 답 하나에 더 큰 질문</b><p>정체 하나를 밝히면서 그 뒤의 더 큰 정체를 남긴다(무저갱 → 그랜드마스터 → 쫓겨난 신들).</p></div>
+    <div class="card"><b class="t">④ 독자에게만 먼저</b><p>주인공은 모르는 정보를 독자에게 먼저 보여 주면 다음 화가 궁금해진다.</p></div>
+    <div class="card"><b class="t">⑤ 버린 소품을 다시 꺼낸다</b><p>개그용 도리깨가 19권 → 21권 → 34권 → 96권까지 돌아온다.</p></div>
+    <div class="card"><b class="t">⑥ 개그를 서사로</b><p>우스꽝스러운 두꺼비가 비극적 충신이 되고, 맛없는 요리가 전설이 된다.</p></div>
+  </div>
+  <div class="note tip">감정이 걸린 떡밥(스승, 소녀, 친구)은 수십 권 뒤에 회수해도 독자가 기억한다.</div>
+</section>
+
+<!-- ============ 07 SUPPORT ============ -->
+<section class="page">
+  <div class="sec-no">07</div>
+  <h2>조연 활용</h2>
+  <p class="lead">주인공이 만든 장비를 받은 조연이 강해지고, 조연마다 한 화짜리 주연 무대를 준다. "다음은 누가 받을까?"가 기대가 된다.</p>
+  <table>
+    <tr><th style="width:24%">방법</th><th style="width:46%">설명</th><th>예시</th></tr>
+    <tr><td><b>템빨 수혜자 줄 세우기</b></td><td>주인공이 만든 장비로 조연이 차례로 강해진다</td><td>동료 궁수의 새 활 "그거 평타야"<span class="ref"> 27-2</span></td></tr>
+    <tr><td><b>한 화짜리 주연 무대</b></td><td>조연에게 주인공 없는 하이라이트를 준다</td><td>농부 4인방의 랭커 사냥<span class="ref"> 13권</span></td></tr>
+    <tr><td><b>막타 양보</b></td><td>주인공이 공을 독식하지 않는다</td><td>대악마의 마지막 일격은 동료가<span class="ref"> 4부</span></td></tr>
+    <tr><td><b>최강자의 격하 코미디</b></td><td>무서운 강자가 엉뚱한 모습으로 나온다</td><td>통합 랭킹 1위가 "기간제 농부"</td></tr>
+    <tr><td><b>영입 서사</b></td><td>과거를 압축해 보여 주고 사건을 거쳐 합류</td><td>여러 동료의 합류 과정</td></tr>
+    <tr><td><b>조연 승급 릴레이</b></td><td>주인공이 정체된 구간을 조연의 전직으로 채운다</td><td>동료들의 연속 전직<span class="ref"> 58~60권</span></td></tr>
+  </table>
+  <h3>조연이 맡는 기능</h3>
+  <div class="grid2">
+    <div class="card"><b class="t">관찰자·해설자</b><p>주인공을 지켜보는 회사 사람들이 독자의 답답함을 대신 말한다.</p></div>
+    <div class="card"><b class="t">과대평가 담당</b><p>측근들의 찬양이 오해 코미디의 엔진이다. 다만 반복되면 상투적이다.</p></div>
+    <div class="card"><b class="t">정서의 닻</b><p>"아들 같다"고 말해 주는 스승. 그의 죽음과 재회가 감정선의 가장 긴 줄기다.</p></div>
+    <div class="card"><b class="t">호적수</b><p>랭킹 1위 라이벌이 지고, 이기고, 다시 진다. 친구가 된 뒤에도 주먹을 맞댄다.</p></div>
+  </div>
+  <div class="note warn"><b>그늘:</b> 주인공이 8~10화씩 빠지면 피로해진다<span class="ref"> 13-4~13, 91-11~20</span>. 일부 조연은 시간 벌이로 소모되고, 연애선은 결론 없이 오래 맴돈다.</div>
+
+  <div class="sec-no" style="margin-top:18px">08</div>
+  <h2>문체: 휴대폰에서 빨리 읽히는 글</h2>
+  <table>
+    <tr><th style="width:24%">특징</th><th style="width:44%">설명</th><th>효과</th></tr>
+    <tr><td><b>한 줄 문단</b></td><td>한 문장씩 줄을 바꾼다. "아니다." 같은 한 줄 반전</td><td>휴대폰에서 빠르게 읽힌다</td></tr>
+    <tr><td><b>알림창·상태창</b></td><td>[대괄호] 시스템 문구, 아이템 정보창을 통째로</td><td>정보와 보상의 쾌감을 한 번에</td></tr>
+    <tr><td><b>의성어</b></td><td>"까앙!", "따앙! 따앙!", "콰콰콰쾅!!"</td><td>망치질과 타격의 박자</td></tr>
+    <tr><td><b>자조적 속마음</b></td><td>투덜대는 독백, "…는 개뿔"</td><td>찌질한 주인공을 귀엽게</td></tr>
+    <tr><td><b>여러 겹의 표기</b></td><td>해설『』, 댓글(-), 시스템[ ], 속마음 '…'</td><td>"게임 중계"를 보는 느낌</td></tr>
+    <tr><td><b>메타 유머</b></td><td>"큰 사건 끝내면 수습 시간을 줘야 하는 거 아닌가"<span class="ref"> 87-11</span></td><td>반복의 피로를 웃음으로 받는다</td></tr>
+  </table>
+</section>
+
+<!-- ============ 09 ARC ============ -->
+<section class="page">
+  <div class="sec-no">09</div>
+  <h2>초반·중반·후반의 변화</h2>
+  <p class="lead">독자가 얻는 쾌감의 종류가 시기마다 바뀐다. <b>돈과 신분 → 세계의 인정 → 연대와 포용.</b></p>
+  <svg width="100%" viewBox="0 0 680 92">
+    <rect x="10" y="10" width="215" height="72" rx="10" fill="#fde3d6"/><rect x="232" y="10" width="215" height="72" rx="10" fill="#e1e9f3"/><rect x="454" y="10" width="215" height="72" rx="10" fill="#dcefe8"/>
+    <text x="117" y="38" text-anchor="middle" font-size="14" font-weight="900" fill="#a63b0e">초반 1~17권</text><text x="117" y="62" text-anchor="middle" font-size="11.5" fill="#1d2330">생활 밀착형 역전극</text>
+    <text x="339" y="38" text-anchor="middle" font-size="14" font-weight="900" fill="#2b4a70">중반 17~55권</text><text x="339" y="62" text-anchor="middle" font-size="11.5" fill="#1d2330">세계가 지켜보는 무대</text>
+    <text x="561" y="38" text-anchor="middle" font-size="14" font-weight="900" fill="#245f51">후반 56~96권</text><text x="561" y="62" text-anchor="middle" font-size="11.5" fill="#1d2330">포용과 연대, 신화 규모</text>
+  </svg>
+  <table>
+    <tr><th style="width:18%">항목</th><th>초반</th><th>중반</th><th>후반</th></tr>
+    <tr><td><b>주인공의 자리</b></td><td>빚쟁이 → 대장장이 → 영주</td><td>왕 → 제국과 대등 → 신격</td><td>템빨신 → 황제 → 유일신</td></tr>
+    <tr><td><b>적</b></td><td>건달, 동창, 길드, 귀족</td><td>왕국, 제국, 랭커 연합, 대악마</td><td>신, 고룡, 수도자, 시스템 자체</td></tr>
+    <tr><td><b>쾌감</b></td><td>돈과 신분 역전, 복수</td><td>세계의 인정, 나라 세우기</td><td>연대, 포용, 구경거리</td></tr>
+    <tr><td><b>숫자</b></td><td>원화 환산, 만~십만</td><td>천만~억, 시청률</td><td>수십~수백억, 레벨 1000</td></tr>
+    <tr><td><b>웃음의 재료</b></td><td>가난과 찌질함</td><td>오해 코미디, 농부 무쌍</td><td>허당 강자, 메타 유머</td></tr>
+    <tr><td><b>주제</b></td><td>"템빨이면 된다"</td><td>"혼자 강해져서 무엇하나"</td><td>"인연이 힘이다"</td></tr>
+  </table>
+  <h3>끝까지 바뀌지 않는 것</h3>
+  <ul>
+    <li><b>제목이 곧 대사다.</b> "템빨요" → "템빨왕이라서 템빨로" → "신화급 템빨이다" → "무맥 대 템빨"</li>
+    <li><b>큰 사건 뒤에는 대장간으로 돌아간다.</b> 제작 장면이 늘 숨 고르기 자리를 맡는다.</li>
+    <li><b>주인공은 여전히 쪼잔하고, 주변은 여전히 그를 오해한다.</b></li>
+    <li><b>무거운 장면 바로 뒤에 개그가 붙는다.</b></li>
+  </ul>
+
+  <div class="sec-no" style="margin-top:14px">10</div>
+  <h2>약점과 늘어지는 구간</h2>
+  <p class="small" style="margin-bottom:6px">대부분 장점의 뒷면이다. 게임으로 옮길 때도 똑같이 생기는 문제라 함께 봐 둘 만하다.</p>
+  <table>
+    <tr><th style="width:24%">약점</th><th style="width:40%">왜 생기나</th><th>작품 속 대응</th></tr>
+    <tr><td><b>설정 설명 몰림</b></td><td>세계가 커질수록 규칙을 알려 줘야 한다</td><td>문답·기자 질문으로 쪼갠다</td></tr>
+    <tr><td><b>정산 화가 길다</b></td><td>보상 나열은 쾌감이지만 사건이 멈춘다</td><td>제약을 붙여 짧게(30분 고정 대기 등)</td></tr>
+    <tr><td><b>힘의 인플레</b></td><td>강해질수록 "더 위"를 계속 세워야 한다</td><td>넘을 수 없는 벽을 먼저 보여 준다</td></tr>
+    <tr><td><b>같은 개그 반복</b></td><td>잘 먹힌 공식을 계속 쓴다</td><td>인물 입으로 먼저 말해 웃음으로 받는다</td></tr>
+    <tr><td><b>종결 압축</b></td><td>떡밥을 마지막 한 화에 몰아 닫는다</td><td>(대응 부족)</td></tr>
+  </table>
+</section>
+
+<!-- ============ 11 PRINCIPLES ============ -->
+<section class="page">
+  <div class="sec-no">11</div>
+  <h2>가져갈 원칙 12가지</h2>
+  <p class="lead">소설을 쓰든 게임을 만들든 그대로 쓸 수 있는 원칙들이다. 오른쪽 칸은 지나치면 생기는 부작용이다.</p>
+  <table>
+    <tr><th style="width:5%">#</th><th style="width:30%">원칙</th><th style="width:36%">「템빨」에서의 모습</th><th>주의할 점</th></tr>
+    <tr><td>1</td><td><b>주인공의 결함을 지우지 마라</b></td><td>96권 내내 쪼잔하지만 노력과 책임은 진짜</td><td>결함이 남에게 큰 해를 끼치면 불쾌해진다</td></tr>
+    <tr><td>2</td><td><b>제목을 대사로 만들어라</b></td><td>"템빨요"가 프롤로그, 8권, 26권에 돌아오고 국호가 된다</td><td>제목과 주제가 실제로 맞물려야 한다</td></tr>
+    <tr><td>3</td><td><b>줄 때마다 무언가를 깎아라</b></td><td>신화 제작 직후 보상 스탯 소멸</td><td>깎기만 하면 답답함(고구마)만 남는다</td></tr>
+    <tr><td>4</td><td><b>성장은 숫자로, 숫자는 생활로</b></td><td>100골드 = 12만 원, 치킨 값 환산</td><td>억·조 단위가 되면 체감이 사라진다</td></tr>
+    <tr><td>5</td><td><b>주인공의 값어치는 남의 입으로</b></td><td>해설진, 댓글, 운영진, 적의 시점</td><td>찬양이 패턴이 되면 상투적이다</td></tr>
+    <tr><td>6</td><td><b>독자만 아는 정보를 만들어라</b></td><td>오해 코미디</td><td>오해에 개연성을 다 맡기면 호불호</td></tr>
+    <tr><td>7</td><td><b>얻은 것은 5화 안에 써라</b></td><td>새 능력 → 바로 다음 사건의 열쇠</td><td>오래 묵힐 건 물건·인물에 묶어 따로 관리</td></tr>
+    <tr><td>8</td><td><b>매 화의 마지막 줄을 설계하라</b></td><td>한 줄 선언, 알림창, 등장 컷, 개그 낙차를 번갈아</td><td>한 유형만 쓰면 읽힌다</td></tr>
+    <tr><td>9</td><td><b>지게 하되 빈손으로 보내지 마라</b></td><td>0.1초 패배 → 세계의 인정</td><td>패배를 요약으로 넘기면 무게가 사라진다</td></tr>
+    <tr><td>10</td><td><b>조연에게 한 화를 통째로 주어라</b></td><td>농부 4인방의 랭커 사냥</td><td>주인공 없는 화가 8~10화 이어지면 피로</td></tr>
+    <tr><td>11</td><td><b>공식은 지키고 결과를 바꿔라</b></td><td>1:1 대결 다섯 번, 결과 다섯 가지</td><td>공식이 보이기 시작하면 한 번 비틀어라</td></tr>
+    <tr><td>12</td><td><b>큰 싸움 뒤에는 숨 쉴 자리를</b></td><td>전투 → 정산·제작 → 일상 → 새 위기</td><td>정산이 서너 화를 넘으면 사건이 멈춘다</td></tr>
+  </table>
+  <div class="key">
+    <div class="big">덧붙이는 세 가지</div>
+    <p>① 강해진 주인공의 긴장은 "넘을 수 없는 벽"을 먼저 보여 주는 것으로 만든다. ② 긴 떡밥은 처음부터 "사람의 마음"에 걸어 두면 오래 간다. ③ 끝은 끌지 않는다.</p>
+  </div>
+</section>
+
+<!-- ============ 12 GAME DESIGN ============ -->
+<section class="page">
+  <div class="sec-no">12</div>
+  <h2>대장간 방치형 게임 설계 노트</h2>
+  <p class="lead">구상: <b>멋진 아이템을 만들어 비싸게 팔고, 대장간과 내 스킬을 키워 더 멋지고 비싼 아이템으로 올라간다.</b> 아래는 앞의 작법을 이 구조에 옮기는 제안이다. 소설 분석 결과가 아니라 설계 아이디어이니 골라 쓰면 된다.</p>
+
+  <h3>핵심 순환 구조</h3>
+  <svg width="100%" viewBox="0 0 680 250">
+    <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d9541e"/></marker></defs>
+    <g font-size="12" text-anchor="middle">
+      <rect x="20" y="20" width="140" height="56" rx="10" fill="#e1e9f3"/><text x="90" y="44" font-weight="900" fill="#2b4a70">① 재료 모으기</text><text x="90" y="63" font-size="10.5" fill="#5b6475">방치 채굴·구매·의뢰 보상</text>
+      <rect x="270" y="20" width="140" height="56" rx="10" fill="#fde3d6"/><text x="340" y="44" font-weight="900" fill="#a63b0e">② 제작 (망치질)</text><text x="340" y="63" font-size="10.5" fill="#5b6475">확률로 등급·옵션 결정</text>
+      <rect x="520" y="20" width="140" height="56" rx="10" fill="#1d2330"/><text x="590" y="44" font-weight="900" fill="#f08a3c">③ 아이템 정보창</text><text x="590" y="63" font-size="10.5" fill="#c9d0dc">이름·등급·옵션·설명</text>
+      <rect x="520" y="170" width="140" height="56" rx="10" fill="#fde3d6"/><text x="590" y="194" font-weight="900" fill="#a63b0e">④ 판매·흥정</text><text x="590" y="213" font-size="10.5" fill="#5b6475">손님·경매·귀족 주문</text>
+      <rect x="270" y="170" width="140" height="56" rx="10" fill="#dcefe8"/><text x="340" y="194" font-weight="900" fill="#245f51">⑤ 골드·명성</text><text x="340" y="213" font-size="10.5" fill="#5b6475">명성은 손님 등급을 올림</text>
+      <rect x="20" y="170" width="140" height="56" rx="10" fill="#e1e9f3"/><text x="90" y="194" font-weight="900" fill="#2b4a70">⑥ 성장 투자</text><text x="90" y="213" font-size="10.5" fill="#5b6475">대장간·스킬·도제·레시피</text>
+    </g>
+    <path d="M162 48h104M412 48h104M590 80v86M516 198h-102M266 198h-102M90 166V80" stroke="#d9541e" stroke-width="2.5" fill="none" marker-end="url(#b)"/>
+    <text x="340" y="125" text-anchor="middle" font-size="13" font-weight="900" fill="#1d2330">한 바퀴 돌 때마다 더 높은 등급을 만들 수 있게 된다</text>
+    <text x="340" y="145" text-anchor="middle" font-size="10.5" fill="#5b6475">자리를 비워도 도제가 ①②④를 대신 돌린다 = 방치형</text>
+  </svg>
+
+  <h3>작법 → 게임 시스템 옮기기</h3>
+  <table>
+    <tr><th style="width:25%">작법 원칙</th><th style="width:38%">게임에서는</th><th>구현 예시</th></tr>
+    <tr><td><b>바닥에서 출발 (U자)</b></td><td>빚을 진 낡은 대장간에서 시작한다. 첫 목표가 "빚 갚기"</td><td>첫 10분 안에 빚 일부 상환 연출로 첫 쾌감</td></tr>
+    <tr><td><b>숫자는 생활로</b></td><td>판매가 옆에 체감 단위를 붙인다</td><td>"치킨 312마리 값", 후반엔 "성 한 채 값"·칭호로 전환</td></tr>
+    <tr><td><b>도박 심리</b></td><td>망치질마다 등급이 확률로 뜬다. 대성공 연출을 크게</td><td>노멀 연속 뒤 확률 보정(천장), 대성공 시 화면 흔들림·"까앙!"</td></tr>
+    <tr><td><b>아이템 정보창의 쾌감</b></td><td>등급별로 이름·옵션·설명 문구를 그럴듯하게 생성</td><td>[접두어]+[재료]+[형태] 조합, 레전드리부터는 고유 설명과 제작자 이름 각인</td></tr>
+    <tr><td><b>주고, 깎고, 다시 준다</b></td><td>걸작 완성 직후 "대가" 이벤트, 단 반드시 실속이 따라온다</td><td>귀족이 걸작을 헐값에 강매 → 다음 날 왕실 의뢰 해금. 영구 손실은 금지</td></tr>
+    <tr><td><b>남의 입으로 증명</b></td><td>손님·길드·라이벌 대장장이의 반응 피드</td><td>"[소문] 북부 대장간에서 레어 검이 나왔다고?" 같은 월드 로그</td></tr>
+    <tr><td><b>얻은 건 곧 쓴다</b></td><td>새 레시피·스킬 해금 직후 그걸 요구하는 손님 등장</td><td>"화염 저항 갑옷 구함" 의뢰가 해금 다음 날 바로 도착</td></tr>
+    <tr><td><b>지고도 얻는다</b></td><td>제작 대회·주문 실패에도 보상</td><td>실패 시 "연구 포인트"·약점 진단 지급</td></tr>
+    <tr><td><b>서사시 = 세계의 기록</b></td><td>최초 달성이 연대기에 남는다</td><td>"[세계 최초 레전드리 제작자가 탄생했습니다]" 월드 메시지 + 연대기 화면</td></tr>
+  </table>
+</section>
+
+<section class="page">
+  <div class="sec-no">12 · 계속</div>
+  <h2>단계 구성과 재방문 장치</h2>
+  <h3>거지에서 대장장이 재벌까지: 5단계 성장 사다리</h3>
+  <svg width="100%" viewBox="0 0 680 150">
+    <g font-size="11" text-anchor="middle">
+      <rect x="10" y="110" width="124" height="34" rx="6" fill="#d9dde5"/><text x="72" y="132" font-weight="900" fill="#1d2330">① 거지</text>
+      <rect x="146" y="86" width="124" height="58" rx="6" fill="#e1e9f3"/><text x="208" y="118" font-weight="900" fill="#2b4a70">② 골목 대장간</text>
+      <rect x="282" y="62" width="124" height="82" rx="6" fill="#fde3d6"/><text x="344" y="106" font-weight="900" fill="#a63b0e">③ 왕국의 명장</text>
+      <rect x="418" y="38" width="124" height="106" rx="6" fill="#f6c9a8"/><text x="480" y="94" font-weight="900" fill="#a63b0e">④ 체인점</text>
+      <rect x="554" y="10" width="116" height="134" rx="6" fill="#1d2330"/><text x="612" y="80" font-weight="900" fill="#f08a3c">⑤ 대륙 상단</text>
+    </g>
+  </svg>
+  <table>
+    <tr><th style="width:15%">단계</th><th style="width:24%">무대</th><th style="width:31%">목표</th><th>새로 열리는 시스템</th></tr>
+    <tr><td><b>① 거지</b></td><td>길바닥, 빈손, 빚</td><td>주운 고철로 첫 단검을 두들겨 판다</td><td>맨손 제작(탭), 고철 줍기(방치)</td></tr>
+    <tr><td><b>② 골목 대장간</b></td><td>낡은 화로 하나, 혼자 망치질</td><td>빚 청산, 첫 레어 등급</td><td>강화, 손님 흥정, 대장간 업그레이드, 스킬</td></tr>
+    <tr><td><b>③ 왕국의 명장</b></td><td>명성, 제작 대회, 귀족 주문</td><td>대회 우승, 첫 레전드리, 라이벌 꺾기</td><td>도제 고용(자동 제작), 경매장, 대회 이벤트</td></tr>
+    <tr><td><b>④ 체인점</b></td><td>다른 도시에 2호점·3호점</td><td>지점 늘리기, 도시별 특산 재료 확보</td><td>지점장 배치, 지점별 특화(무기점·방어구점·장신구점), 지점 간 물류</td></tr>
+    <tr><td><b>⑤ 대륙 상단</b></td><td>광산·운송·용병단까지 소유</td><td>신화 제작, 왕실·신전 독점 납품, 영웅 후원</td><td>광산 직영, 무역로, 영웅에게 장비 공급 → 원정 소식·희귀 재료, 계승(환생)</td></tr>
+  </table>
+  <div class="note"><b>거지 출발이 강한 이유:</b> 소설 1권의 "레벨 -3에서 출발하는 U자"와 같다. 바닥이 낮을수록 첫 판매, 첫 가게, 첫 지점의 쾌감이 커진다. 체인점 단계에서도 "거지 시절 처음 판 단검"을 가게 벽에 걸어 두면, 지금 얼마나 올라왔는지가 한눈에 보인다(떡밥을 물건에 묶는 기술).</div>
+  <div class="note tip"><b>조연 활용을 게임으로:</b> 5단계의 영웅 동료는 "템빨 수혜자 줄 세우기"를 그대로 옮긴 것이다. 내가 만든 장비를 입은 동료가 원정을 떠나고, 돌아와서 "그 검 덕분에 드래곤을 잡았다"는 소식과 희귀 재료를 가져온다. 플레이어는 직접 싸우지 않아도 내 아이템이 세계를 바꾸는 걸 본다.</div>
+
+  <h3>키워 나가는 축</h3>
+  <div class="grid2">
+    <div class="card"><b class="t">🔥 대장간</b><p>화로 온도(최고 등급 상한), 모루(대성공률), 작업대 수(동시 제작), 진열대(손님 수), 창고</p></div>
+    <div class="card"><b class="t">🔨 내 스킬</b><p>제작 성공률, 대성공 확률, 옵션 개수, 제작 속도, 감정 안목(판매가 상승), 흥정 말솜씨</p></div>
+    <div class="card"><b class="t">👥 사람</b><p>도제(방치 제작), 상인(방치 판매), 지점장(지점 운영), 영웅 동료(원정·재료), 단골 손님</p></div>
+    <div class="card"><b class="t">🏪 사업</b><p>지점 수, 지점 특화, 광산·운송 직영, 브랜드 명성(모든 지점 판매가↑), 도시별 시세 차익</p></div>
+  </div>
+
+</section>
+
+<section class="page">
+  <div class="sec-no">12 · 계속</div>
+  <h2>재방문 장치와 약점 대비</h2>
+  <p class="lead" style="margin-bottom:4px">플레이어가 앱을 껐다가 다시 켜게 만드는 장치와, 소설의 약점을 미리 막는 설계다.</p>
+  <h3>다시 들어오게 만드는 장치 = 회차 끝맺음</h3>
+  <table>
+    <tr><th style="width:24%">끝맺음 유형</th><th>게임에서는</th></tr>
+    <tr><td><b>정보 유보</b></td><td>다음 레시피를 실루엣과 "???"로만 보여 준다. 해금 조건 진행 막대</td></tr>
+    <tr><td><b>알림창</b></td><td>복귀 시 정산 화면 마지막 줄을 한 줄 폭탄으로: "[왕실 사신이 대장간 앞에서 기다리고 있습니다]"</td></tr>
+    <tr><td><b>시한 연출</b></td><td>제작 완료 타이머, 기간 한정 귀족 주문(남은 시간 표시)</td></tr>
+    <tr><td><b>등장 컷</b></td><td>명성이 오르면 새 손님이 문을 열고 들어오는 연출</td></tr>
+    <tr><td><b>개그 낙차</b></td><td>연속 실패 뒤 도제의 한마디, 손님의 엉뚱한 주문으로 긴장을 푼다</td></tr>
+  </table>
+
+  <h3>떡밥 세 가지 거리를 동시에 보여 준다</h3>
+  <p><span class="pill f">짧게</span>다음 제작품·다음 손님 &nbsp; <span class="pill s">중간</span>이번 챕터의 대회·큰 의뢰 &nbsp; <span class="pill m">길게</span>"전설의 대장장이가 남긴 망치" 같은 메타 목표. 화면에 세 가지가 늘 함께 보이면 플레이어가 끌 이유를 잃는다.</p>
+  <h3>약점을 미리 막는 법</h3>
+  <p class="small">소설의 약점은 방치형 게임에서 그대로, 더 크게 나타난다.</p>
+  <table>
+    <tr><th style="width:24%">소설의 약점</th><th style="width:34%">게임에서 생기는 문제</th><th>대응 제안</th></tr>
+    <tr><td><b>힘의 인플레</b></td><td>판매가가 조 단위가 되면 숫자가 의미를 잃는다</td><td>단위 대신 칭호·등급으로 체감 전환. 일정 지점에서 "계승"(환생)으로 리셋하되 영구 보너스</td></tr>
+    <tr><td><b>설정 설명 몰림</b></td><td>시스템이 한꺼번에 열리면 튜토리얼이 길어진다</td><td>시스템을 챕터마다 하나씩 열고, 손님 대화로 쪼개서 설명</td></tr>
+    <tr><td><b>정산 화가 길다</b></td><td>오프라인 보상 화면이 길고 지루하다</td><td>정산은 한 화면, 핵심 숫자 3개 + 한 줄 폭탄</td></tr>
+    <tr><td><b>같은 개그 반복</b></td><td>손님 대사가 반복되면 바로 질린다</td><td>대사 풀을 크게, 명성 단계마다 새 대사 묶음</td></tr>
+    <tr><td><b>깎기만 하면 고구마</b></td><td>강탈·실패가 반복되면 이탈한다</td><td>손실 이벤트는 드물게, 선택권을 주고, 반드시 보상으로 회수</td></tr>
+  </table>
+
+  <div class="note warn"><b>확률형 요소 주의:</b> 제작 확률을 유료 재화(결제)와 엮는다면, 국내에서는 2024년 3월부터 확률형 아이템의 확률 공개가 법적 의무다. 처음부터 확률표를 게임 안에 공개하는 구조로 만들어 두는 게 안전하다.</div>
+
+  <div class="sec-no" style="margin-top:16px">13</div>
+  <h2>원작 권리 주의</h2>
+  <div class="note warn" style="font-size:9.8pt">
+    「템빨」의 제목, 인물 이름(그리드 등), 고유 아이템·스킬 이름, 세계관 설정, 대사를 게임에 그대로 쓰면 원작 권리자의 허락이 필요합니다. 공개하거나 수익을 낼 계획이라면 특히 그렇습니다.<br><br>
+    이 문서에서 가져갈 것은 <b>구조와 원칙</b>입니다. "만들어서 이긴다", "주고 깎고 다시 준다", "남의 입으로 증명한다" 같은 작법은 누구나 쓸 수 있습니다. 이름, 인물, 세계는 직접 새로 만드세요. 자기 세계관과 자기 이름이 있어야 게임도 오래 갑니다.
+  </div>
+
+  <div class="sec-no" style="margin-top:16px">부록</div>
+  <h2 style="font-size:16pt">자료의 한계</h2>
+  <ul class="small">
+    <li>원본 텍스트 파일은 일부 구간의 인코딩이 섞여 있어 복원 후 분석했습니다. 다음 구간은 원본에 내용이 없어 판단하지 않았습니다: 44권 19화 후반~45권 15화 전반, 46권 13화~47권 6화 전반, 55권 23화~56권 17화, 67권 8화~68권, 79권 후반~80권 중반.</li>
+    <li>1~8권은 원문에 화 구분이 없어 "권·장"으로, 9~12권 일부는 권 단위로만 적었습니다. 32권 등 일부 화 번호는 ±1~2화 오차가 있을 수 있습니다.</li>
+    <li>"늘어진다", "약점" 같은 평가는 분석자의 판단입니다. 같은 구간이 장점과 약점으로 함께 꼽히기도 합니다(예: 건국식 7개 화).</li>
+    <li>전체 근거와 위치는 같은 폴더의 <b>2_작법_흥행요인.md</b>에, 아이템·스킬 목록은 <b>4_아이템_스킬_설정집.md</b>에 있습니다.</li>
+  </ul>
+</section>
+
+</body>
+</html>
