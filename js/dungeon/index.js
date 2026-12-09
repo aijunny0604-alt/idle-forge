@@ -92,7 +92,7 @@ const COMBO = {
     _: ['Sword_Regular_A', 'Sword_Regular_B', 'Sword_Regular_C', 'KKV_Melee_1H_Attack_Jump_Chop'],
   },
 };
-const STEP_MUL = [0.9, 0.95, 1.05, 1.5];        // 마지막 타가 가장 세다 (평균으로 나눠 DPS 유지)
+const STEP_MUL = [0.9, 0.95, 1.05, 1.15, 1.6];        // 마지막 타가 가장 세다 (평균으로 나눠 DPS 유지)
 const MOVE = {
   kk: { idle: 'KK_Idle_A', idle2h: 'KK_Melee_2H_Idle', run: 'KK_Running_A', dodge: 'KK_Dodge_Forward', hurt: ['KK_Hit_A', 'KK_Hit_B'], death: 'KK_Death_A', cast: 'KK_Ranged_Magic_Shoot', raise: 'KK_Ranged_Magic_Raise',
     block: 'KK_Melee_Block', cry: 'KK_Melee_Block_Attack', spin: 'KK_Melee_2H_Attack_Spin', flurry: 'KK_Melee_Dualwield_Attack_Slice', dash: 'KK_Melee_2H_Attack_Stab', leap: 'KK_Melee_1H_Attack_Jump_Chop', slam: 'KK_Melee_2H_Attack_Chop', chop: 'KK_Melee_1H_Attack_Jump_Chop', swing: 'KK_Melee_1H_Attack_Chop', stab: 'KK_Melee_1H_Attack_Stab', heavy: 'KK_Melee_2H_Attack_Chop', slash: 'KK_Melee_1H_Attack_Slice_Horizontal', recall: 'KK_Interact' },
@@ -294,7 +294,8 @@ export async function runDungeon(h, opt = {}) {
   const hand = person.P?.arms?.[0]?.hand;
   const MV = MOVE[rigKind === 'ual' ? 'ual' : 'kk'];
   const comboClips = (rigKind === 'ual' ? (COMBO.ual[L.wk] || COMBO.ual._) : (COMBO.kk[L.wk] || COMBO.kk.sword)).map(c => anim.has(c) ? c : (rigKind === 'ual' ? 'Sword_Regular_A' : 'KK_Melee_1H_Attack_Chop'));
-  const stepMul = (() => { const m = comboClips.map((_, i) => i === comboClips.length - 1 ? STEP_MUL[3] : STEP_MUL[i]); const n = m.reduce((a, b) => a + b, 0) / m.length; return m.map(x => x / n); })();
+  { const spin = rigKind === 'ual' ? MV.spin : 'KK_Melee_2H_Attack_Spin'; if (spin && anim.has(spin) && !comboClips.includes(spin)) comboClips.splice(comboClips.length - 1, 0, spin); }   // 마무리 직전 회전베기 (5단 연계)
+  const stepMul = (() => { const m = comboClips.map((_, i) => i === comboClips.length - 1 ? STEP_MUL[4] : STEP_MUL[Math.min(i, 3)]); const n = m.reduce((a, b) => a + b, 0) / m.length; return m.map(x => x / n); })();
   const twoHand = ['great', 'spear'].includes(L.wk);
   const IDLE = twoHand && anim.has(MV.idle2h) ? MV.idle2h : MV.idle;
 
@@ -580,7 +581,7 @@ export async function runDungeon(h, opt = {}) {
 
   /* ---------- 타격 감각: 히트스톱 · 흔들림 · 슬로모션 ---------- */
   let hitStop = 0, shakeA = 0, slowmo = 0, camZoom = 1;
-  const combo = { n: 0, t: 0 }; let camPunch = 1;   // 연타 카운터 (2.2초 안에 다음 타격이 없으면 끊김)
+  const combo = { n: 0, t: 0 }; let camPunch = 1, lastCritFlash = 0, lastCritPunch = 0;   // 연타 카운터 (2.2초 안에 다음 타격이 없으면 끊김)
   const camKick = v3(), camKickV = v3();
   let userZoom = 1;   // 마우스 휠 줌 (0.7 ~ 1.6)
   const onWheel = ev => { userZoom = clamp(userZoom * (ev.deltaY > 0 ? 1.08 : 1 / 1.08), 0.7, 1.6); };
@@ -625,12 +626,16 @@ export async function runDungeon(h, opt = {}) {
     const big = clamp(dmg / e.max, 0, 1);
     hud.num(e.pos.clone().setY(1.6 * e.scale), G.fmt(dmg) + (crit ? '!' : ''), crit ? 'crit' : o.elem || 'dmg', clamp(0.9 + big * 1.4 + (crit ? 0.35 : 0) + (o.finisher ? 0.2 : 0), 0.85, 2.4), { critHit: crit && !o.quiet });
     if (!(o.quiet && o.noCrit)) { combo.n++; combo.t = 2.2; hud.combo(combo.n); }
-    if (crit && !o.quiet) { hud.critFlash(0.55 + big * 1.5 + (o.finisher ? 0.3 : 0)); if (!QUALITY.reduceMotion) camPunch = Math.min(camPunch, 0.93 - big * 0.05); }
+    if (crit && !o.quiet) {   // 화면 번쩍임은 '큰' 치명타에만, 1.2초에 한 번 (치명타 확률 높은 후반에 깜빡임 방지)
+      const nowT = performance.now();
+      if ((big >= 0.12 || o.finisher) && nowT - lastCritFlash > 1200) { lastCritFlash = nowT; hud.critFlash(0.35 + big + (o.finisher ? 0.2 : 0)); }
+      if (!QUALITY.reduceMotion && nowT - lastCritPunch > 350) { lastCritPunch = nowT; camPunch = Math.min(camPunch, 0.95 - big * 0.05); }
+    }
     if (e.breakable) { e.shake = 1; e.def.onHit?.(e, fx); }
     if (o.kb && !e.boss && !e.breakable) { const k = o.kb * (1 - (e.def.kbRes || 0)); const dir = o.from ? e.pos.clone().sub(o.from).setY(0).normalize() : fwdOf(o.dir ?? P.face); e.vel.addScaledVector(dir, k * 2.4); }
     if (o.stun) e.st.stun = Math.max(e.st.stun, o.stun * (e.boss ? 0.3 : 1));
     if (!o.quiet) { const d = o.from ? e.pos.clone().sub(o.from).setY(0).normalize() : fwdOf(P.face); kick(d, (crit ? 0.05 : 0.025) + big * 0.08 + (o.finisher ? 0.04 : 0)); }
-    if (crit && !o.quiet) fx.light?.(e.pos.clone().setY(1.2), '#fff2c0', 9, 0.1, 5);   // 치명타 섬광
+    if (crit && !o.quiet) fx.light?.(e.pos.clone().setY(1.2), '#fff2c0', 5, 0.08, 4);   // 치명타 섬광
     if (o.launch && !e.boss && !e.breakable && e.hp > 0) { e.air = { t: 0, v: o.launch }; e.st.stun = Math.max(e.st.stun, 0.5 + o.launch * 0.12); e.play('Hit_B', { fade: 0.04, speed: 1 }); e.hitAnim = 0.6; }   // 띄우기
     if (e.boss && e.hp > 0 && !o.quiet) {   // 보스 강인도: 마무리·강타가 쌓이면 경직
       e.poise = (e.poise ?? 100) - (o.finisher ? 26 : crit ? 12 : 6) - big * 40;
@@ -645,8 +650,10 @@ export async function runDungeon(h, opt = {}) {
     if (crit && L.has('vamp')) heal(P.max * 0.03, false);
     if (!o.quiet) {
       fx.hitAt(e.pos, o.color || trailCol, 0.7 + big * 2 + (o.finisher ? 0.6 : 0), crit);
-      SFX.clank(crit ? 1.3 : 0.75 + big + (heavyW ? 0.2 : 0));
-      if (crit) SFX.perfect();
+      if (SFX.hit) {   // 맞는 대상에 따라 다른 소리 (슬라임=말랑, 해골·갑옷=쇠, 바위·골렘=돌, 그 외=살)
+        const md = String(e.def.model || e.def.name || ''), hk = /slime|jelly/i.test(md) ? 'slime' : /skel|armor|knight/i.test(md) ? 'armor' : /crab|cyclops|yeti|golem|rock|stone|ore|crystal|log/i.test(md) || e.breakable ? 'stone' : heavyW ? 'heavy' : 'flesh';
+        SFX.hit(hk, 0.6 + big * 1.5 + (o.finisher ? 0.4 : 0)); if (crit) SFX.crit?.(0.8 + big);
+      } else { SFX.clank(crit ? 1.3 : 0.75 + big + (heavyW ? 0.2 : 0)); if (crit) SFX.perfect(); }
       stop(0.06 + (heavyW ? 0.02 : 0) + (crit ? 0.06 : 0) + (o.finisher ? 0.03 : 0) + big * 0.04);
       shake(0.06 + big * 0.18 + (crit ? 0.1 : 0) + (heavyW ? 0.05 : 0));
     }
@@ -673,7 +680,7 @@ export async function runDungeon(h, opt = {}) {
     const dA = Math.random() < 0.5;
     e.an.setBase(dA ? 'Death_A_Pose' : 'Death_B_Pose', 1, 0.9);
     e.play(dA ? 'Death_A' : 'Death_B', { fade: 0.06, speed: 1.1, hold: true });
-    fx.death(e.pos, e.boss); SFX.miss();
+    fx.death(e.pos, e.boss); if (SFX.kill) SFX.kill(e.boss || e.elite); else SFX.miss();
     stop(e.boss ? 0.35 : 0.09); shake(e.boss ? 0.5 : 0.14);
     hud.dropBar(e);
     setTimeout(() => { if (!result) dropLoot(e, e.boss ? 1.5 : e.elite ? 1.2 : 1); }, 260);
@@ -743,15 +750,15 @@ export async function runDungeon(h, opt = {}) {
     const clip = extra.clip || MV[ab.anim] || MV.chop;
     const nat = anim.dur(clip), k = impactOf(clip);
     let speed;
-    if (kind === 'basic') speed = clamp(nat * ab.rate * (P.buffs.cry > 0 ? 1 + L.guard.buff : 1) * 0.92, 0.75, 3.2);   // 공격 속도(아이템) = 재생 속도
+    if (kind === 'basic') speed = clamp(nat * ab.rate * (P.buffs.cry > 0 ? 1 + L.guard.buff : 1) * 0.92 * (1 + Math.min(extra.step || 0, 3) * 0.07), 0.75, 3.4);   // 이어질수록 빨라진다   // 공격 속도(아이템) = 재생 속도
     else speed = clamp((k * nat) / Math.max(0.12, (ab.windup || 0.2) + 0.12), 0.8, 2.6);
     const hitAt = k * nat / speed, len = nat / speed;
     P.act = { ab, kind, t: 0, hitAt, len, dir, hitsDone: 0, hits: kind === 'basic' ? 1 : (ab.hits || 1), start: P.pos.clone(), clip, speed,
-      cancelAt: kind === 'basic' ? Math.max(hitAt + 0.06, len * 0.72) : len * 0.85, ...extra };
+      cancelAt: kind === 'basic' ? Math.max(hitAt + 0.05, len * 0.62) : len * 0.85, ...extra };
     anim.play(clip, { speed, fade: kind === 'basic' ? 0.08 : 0.1, fadeOut: 0.18 });
     if (ab.dash || ab.leap) P.iframe = Math.max(P.iframe, hitAt + 0.2);
     if (kind !== 'basic' && wTip) { wTip.getWorldPosition(_v); P.act.charge = fx.loop('magic', _v.clone(), 40, { color: ab.color || trailCol, radius: 0.3 }); fx.light?.(_v.clone(), ab.color || trailCol, 4, Math.max(0.15, hitAt), 3); }   // 예비 동작: 손끝에 기운이 모인다
-    SFX.whoosh();   // 휘두르는 소리는 휘두를 때, 맞는 소리(clank)는 맞는 프레임에
+    if (SFX.swing) SFX.swing(kind === 'basic' && P.act?.step === comboClips.length - 1 ? 'slam' : comboClips.length >= 5 && P.act?.step === comboClips.length - 2 ? 'spin' : ['stab', 'pierce', 'thrust'].includes(ab.vfx) ? 'stab' : 'cleave', heavyW); else SFX.whoosh();   // 휘두르는 소리는 휘두를 때, 맞는 소리(clank)는 맞는 프레임에
   }
   function startBasic(dir, target) {
     if (P.comboIdle > 0.6) P.combo = 0;
@@ -796,7 +803,15 @@ export async function runDungeon(h, opt = {}) {
     if (a.hitsDone === 1 || (ab.hits || 1) > 1) {
       const kind = ['stab', 'pierce', 'thrust', 'dash'].includes(ab.vfx) ? 'stab' : ab.vfx === 'slam' || fin ? 'slam' : 'cleave';
       if (!(a.kind === 'basic' && !fin && wTip)) fx.swing(P.pos, dir, trailCol, (ab.shape.r || ab.shape.len || 2) * (fin ? 1.1 : 0.9), kind);
-      else fx.arc(P.pos, dir, (ab.shape.r || ab.shape.len || 2) * 0.95, trailCol, kind === 'stab' ? { stab: true } : { flip: a.step % 2 === 1, roll: a.step % 2 ? 0.3 : -0.3, tilt: (a.step % 3 - 1) * 0.2 });   // 무기 궤적이 있어도 3D 검기는 겹쳐 보여준다
+      else if (kind === 'stab') fx.arc(P.pos, dir, (ab.shape.r || ab.shape.len || 2) * 0.95, trailCol, { stab: true });
+      if (a.kind === 'basic' && kind !== 'stab') {   // 타마다 다른 검기: 가로 → 반대 가로 → 사선 → 회전 → 내려찍기
+        const R = ab.shape.r || ab.shape.len || 2, n = comboClips.length, spinStep = n >= 5 && a.step === n - 2;
+        const pr = fin ? { tilt: -1.2, ang: 2.0, y: 1.6, size: R * 1.3 } : spinStep ? { ang: 6.28, size: R * 1.15, dur: 0.32 } : [{ roll: -0.32 }, { flip: true, roll: 0.36 }, { tilt: -0.55, roll: 0.75 }, { flip: true, tilt: 0.35, roll: -0.5 }][a.step % 4];
+        const sz = pr.size || R * 0.98, col2 = a.step >= 2 ? '#ffffff' : trailCol;
+        fx.arc(P.pos, dir, sz, trailCol, pr); fx.arc(P.pos, dir, sz * 0.8, col2, { ...pr, dur: (pr.dur || 0.24) * 0.7 });
+        if (spinStep) { fx.shock(P.pos.clone().setY(1), R * 1.4, trailCol, { flat: true, y: 1.0, dur: 0.3 }); }
+        if (fin) { const c = origin.clone().addScaledVector(fwdOf(dir), R * 0.6); fx.flip('earth', c, R * 2.4, '#ffd8a0', { flat: true, from: 5, count: 5, dur: 0.7, hdr: 1.6 }); fx.shock(c, R * 1.8, '#ffffff', { dur: 0.35 }); fx.groundSlam(c, R, trailCol); shake(0.3); slowmo = Math.max(slowmo, 0.12); }
+      }
       if (list.length) kick(fwdOf(dir), fin ? 0.06 : 0.025);   // 휘두른 방향으로 카메라가 살짝 끌려감(무게감)
       if (a.kind === 'q') { fx.skillImpact(origin.clone().addScaledVector(fwdOf(dir), ab.shape.off || 1.2), (ab.shape.r || ab.shape.w || 1.6) * 0.75, L.spell?.elem || 'holy', 0.8); shake(0.2); }
     }
@@ -805,10 +820,15 @@ export async function runDungeon(h, opt = {}) {
     let anyKill = false;
     for (const e of list) {
       const wasAlive = !e.dead;
-      hurtEnemy(e, base, { kb: (ab.kb || 1) * (fin ? 1.6 : 1), from: origin, stun: ab.stun, bleed: ab.bleed, forceCrit: ab.forceCrit, resetQ: ab.resetOnKill, color: trailCol, finisher: fin, launch: fin && heavyW ? 5.5 : 0 });
+      hurtEnemy(e, base, { kb: (ab.kb || 1) * (fin ? 1.6 : 1), from: origin, stun: ab.stun, bleed: ab.bleed, forceCrit: ab.forceCrit, resetQ: ab.resetOnKill, color: trailCol, finisher: fin, launch: fin ? (heavyW ? 5.5 : 3.5) : 0 });
       if (wasAlive && e.dead) anyKill = true;
     }
     if (a.kind === 'basic') hitLog.push({ t: performance.now(), ev: 'hit', step: a.step, at: +a.t.toFixed(3), targets: list.length });
+    if (a.kind === 'basic' && list.length && a.hitsDone === 1) {   // 콤보 단계 표시 + 단계마다 손맛을 키운다
+      const n = comboClips.length, lab = fin ? '마무리!' : n >= 5 && a.step === n - 2 ? '회전베기!' : a.step >= 2 ? `${a.step + 1}연격!` : '';
+      if (lab) hud.num(P.pos.clone().setY(2.6), lab, 'comboStep', fin ? 1.25 : 1);
+      stop(0.015 * a.step); shake(0.03 * a.step); SFX.combo?.(a.step);
+    }
     if (a.kind === 'basic' && list.length) setProcs(list, dir);
     if (a.kind === 'basic' && L.has('chain') && list.length) {
       const hit = new Set(list); const pts = [list[0].pos];
@@ -857,7 +877,7 @@ export async function runDungeon(h, opt = {}) {
     P.mp -= ab.mana || 0; cd.left = cd.max = ab.cd * (1 - L.cdr);
     hud.flashSkill(k); P.target = null; P.atkQueued = false;
     { const EC = { fire: '#ff7a2a', frost: '#7ad8ff', poison: '#6add4a', shock: '#b07aff', holy: '#ffe28a' };   // 발밑 마법진 (주문·궁극기·방어)
-      if (k !== 'q') { fx.magicCircle(P.pos, k === 'r' ? 2.2 : 1.4, k === 'w' ? EC[ab.elem] || '#9ad8ff' : k === 'r' ? '#ffb040' : '#c8d8ff', k === 'r' ? 1.3 : 0.8); fx.flip('divine', P.pos.clone().setY(1.1), k === 'r' ? 4 : 2.6, '#ffffff', { from: 0, count: 16, dur: 0.4, hdr: 1.6 }); } }
+      if (k === 'w') SFX.spellCast?.(ab.elem); if (k !== 'q') { fx.magicCircle(P.pos, k === 'r' ? 2.2 : 1.4, k === 'w' ? EC[ab.elem] || '#9ad8ff' : k === 'r' ? '#ffb040' : '#c8d8ff', k === 'r' ? 1.3 : 0.8, k === 'w' ? { fire: 3, frost: 1, shock: 0, poison: 2 }[ab.elem] : undefined); fx.flip('divine', P.pos.clone().setY(1.1), k === 'r' ? 4 : 2.6, '#ffffff', { from: 0, count: 16, dur: 0.4, hdr: 1.6 }); } }
     if (k === 'q') {
       let dir = P.face;
       const tgt = touch ? nearestEnemy(P.pos, 8) : null;
@@ -889,9 +909,14 @@ export async function runDungeon(h, opt = {}) {
     const at = (fn, s) => setTimeout(() => { if (!result) fn(); }, s * 1000);
     if (ab.vfx === 'meteor' || ab.vfx === 'ult') {
       const tp = point.clone(); fx.tele.add(ab.shape, tp, null, ab.delay, ab.vfx === 'ult' ? '#ffb040' : '#ff6a2a');
-      ab.vfx === 'ult' ? fx.ult(tp, ab.delay, ab.shape.r) : fx.meteor(tp, ab.delay, ab.shape.r);
+      ab.vfx === 'ult' ? fx.ult(tp, ab.delay, ab.shape.r) : fx.meteor(tp, ab.delay, ab.shape.r); SFX.meteorFall?.();
+      if (ab.vfx === 'meteor') for (let i = 0; i < 4; i++) {   // 뒤따르는 작은 운석 4개 (유성우)
+        const q = tp.clone().add(v3(rnd(-1, 1) * ab.shape.r * 1.1, 0, rnd(-1, 1) * ab.shape.r * 1.1)), dl = ab.delay + 0.18 + i * 0.16;
+        at(() => fx.meteor(q, 0.45, 1.1), dl - 0.45);
+        at(() => { fx.explode(q, 1.4); fx.skillImpact(q, 1.2, 'fire', 0.6); SFX.explosion?.(0.6); shake(0.18); rebuildHash(); for (const e of inShape({ t: 'circle', r: 1.6 }, q, 0)) hurtEnemy(e, pow * ab.dmg * 0.3, { elem: 'fire', from: q, kb: 2, color: col, quiet: true }); }, dl);
+      }
       at(() => {
-        fx.explode(tp, ab.shape.r); fx.skillImpact(tp, ab.shape.r, 'fire', ab.vfx === 'ult' ? 1.7 : 1.25); SFX.fire(); SFX.clank(1.5); shake(ab.vfx === 'ult' ? 0.75 : 0.45); stop(0.1); kick(v3(0, -1, 0), 0.12);
+        fx.explode(tp, ab.shape.r); fx.skillImpact(tp, ab.shape.r, 'fire', ab.vfx === 'ult' ? 1.7 : 1.25); SFX.fire(); (SFX.explosion ? SFX.explosion(ab.vfx === 'ult' ? 1.6 : 1.2) : SFX.clank(1.5)); shake(ab.vfx === 'ult' ? 0.75 : 0.45); stop(0.1); kick(v3(0, -1, 0), 0.12);
         if (ab.vfx === 'ult') { fx.groundSlam(tp, ab.shape.r, '#ffb040'); fx.field('fire', tp, ab.shape.r * 0.8, 3); }
         rebuildHash();
         for (const e of inShape(ab.shape, tp, 0)) hurtEnemy(e, pow * ab.dmg, { elem: 'fire', from: tp, kb: ab.kb, burn: ab.burn, stun: ab.stun, color: col, quiet: true });
@@ -904,18 +929,18 @@ export async function runDungeon(h, opt = {}) {
         const p = i === 0 ? tp.clone() : tp.clone().add(v3(rnd(-1, 1) * R * 0.65, 0, rnd(-1, 1) * R * 0.65));
         fx.bolt(p.clone().add(v3(rnd(-1.5, 1.5), 11, rnd(-1.5, 1.5))), p.clone().setY(0.2), '#fff0b0', 0.28);
         fx.pillar(p, i === 0 ? 0.9 : 0.55, 11, col, 0.5); fx.skillImpact(p, i === 0 ? R * 0.75 : 1.3, 'holy', i === 0 ? 1.3 : 0.7);
-        SFX.clank(i === 0 ? 1.5 : 1.1); shake(i === 0 ? 0.42 : 0.24); stop(i === 0 ? 0.08 : 0.04); kick(v3(0, -1, 0), i === 0 ? 0.1 : 0.05);
+        if (i === 0) SFX.holy?.(); (SFX.thunder ? SFX.thunder(i === 0 ? 1 : 0.5) : SFX.clank(i === 0 ? 1.5 : 1.1)); shake(i === 0 ? 0.42 : 0.24); stop(i === 0 ? 0.08 : 0.04); kick(v3(0, -1, 0), i === 0 ? 0.1 : 0.05);
         rebuildHash();
         for (const e of inShape(i === 0 ? ab.shape : { t: 'circle', r: 1.7 }, p, 0)) hurtEnemy(e, pow * ab.dmg * (i === 0 ? 1 : 0.5), { elem: 'holy', from: p, kb: ab.kb, stun: ab.stun, color: col, quiet: true });
       }, ab.delay + i * 0.17);
     } else if (ab.vfx === 'nova') {
-      const c = P.pos.clone(); fx.nova(c, ab.shape.r, col); fx.skillImpact(c, ab.shape.r * 0.8, 'frost', 1); SFX.hiss(); shake(0.28); stop(0.07);
+      const c = P.pos.clone(); fx.nova(c, ab.shape.r, col); fx.skillImpact(c, ab.shape.r * 0.8, 'frost', 1); fx.iceSpikes(c, ab.shape.r, 22); (SFX.iceShatter ? SFX.iceShatter() : SFX.hiss()); shake(0.28); stop(0.07);
       rebuildHash();
       for (const e of inShape(ab.shape, c, 0)) hurtEnemy(e, pow * ab.dmg, { elem: 'frost', from: c, kb: ab.kb, freeze: ab.freeze, color: col, quiet: true });
       fx.field('ice', c, ab.field.r, ab.field.dur);
       fields.push({ kind: 'ice', pos: c, r: ab.field.r, t: ab.field.dur, slow: ab.field.slow, dps: pow * ab.field.dps, tick: 0 });
     } else if (ab.vfx === 'poison') {
-      const c = point.clone(); fx.field('poison', c, ab.cloud.r, ab.cloud.dur); fx.skillImpact(c, ab.cloud.r * 0.8, 'poison', 0.9); shake(0.15); SFX.hiss();
+      const c = point.clone(); fx.field('poison', c, ab.cloud.r, ab.cloud.dur); fx.skillImpact(c, ab.cloud.r * 0.8, 'poison', 0.9); shake(0.15); (SFX.poison ? SFX.poison() : SFX.hiss());
       fx.spawnFx('poof', c.clone().setY(0.5), 8, { color: '#6ad070', speed: 1.4 });
       fields.push({ kind: 'poison', pos: c, r: ab.cloud.r, t: ab.cloud.dur, dps: pow * ab.cloud.dps, vuln: ab.cloud.vuln, tick: 0 });
       rebuildHash(); for (const e of inShape(ab.shape, c, 0)) hurtEnemy(e, pow * ab.dmg, { elem: 'poison', color: col, quiet: true, noCrit: true });
@@ -927,8 +952,10 @@ export async function runDungeon(h, opt = {}) {
       let dmg = pow * ab.dmg; const n = ab.shape.jumps + (L.has('chain') ? 2 : 0);
       hurtEnemy(cur, dmg, { elem: 'shock', stun: ab.stun, color: col, quiet: true });
       for (let i = 1; i < n; i++) { const nx = nearestEnemy(cur.pos, ab.shape.r, hit); if (!nx) break; hit.add(nx); dmg *= ab.falloff; pts.push(nx.pos); hurtEnemy(nx, dmg, { elem: 'shock', stun: ab.stun, color: col, quiet: true }); cur = nx; }
-      fx.chain(pts, col); fx.skillImpact(pts[1], 1.1, 'shock', 0.8); fx.skillImpact(pts[pts.length - 1], 1.1, 'shock', 0.8); SFX.clank(1.2); shake(0.18); stop(0.05);
+      fx.chain(pts, col); (SFX.thunder ? SFX.thunder(1.2) : SFX.clank(1.2)); shake(0.22); stop(0.05);
+      pts.slice(1).forEach((q, i) => at(() => { const g = q.clone(); fx.bolt(g.clone().add(v3(rnd(-2, 2), 11, rnd(-2, 2))), g.clone().setY(0.1), '#e8d0ff', 0.26); fx.skillImpact(g, 1.1, 'shock', 0.7); fx.light(g.clone().setY(2), '#c48bff', 14, 0.15, 6); shake(0.12); if (i % 2 === 0) SFX.thunder?.(0.6); }, i * 0.07));   // 대상마다 하늘에서 낙뢰
     } else if (ab.vfx === 'breath') {
+      SFX.breath?.();
       for (let i = 0; i < ab.hits; i++) at(() => {
         const d = P.face;
         fx.breath(P.pos, d, ab.shape.r); if (i % 2 === 0) SFX.fire();

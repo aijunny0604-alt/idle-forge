@@ -81,3 +81,62 @@ Runner-up candidates (30 files, same models/license, same loop+loudness processi
 Notes:
 - `fire_loop.ogg` is a seamless ambience loop for the forge (the other fire_* are one-shots).
 - `coin_pile_*` are the bigger coin-pile variants of `coin`.
+
+## Combat SFX (added 2026-12-09)
+
+Processing: mono 44.1 kHz, DC removed, silence trimmed (-40 dB onset / -50 dB tail), 2 ms fade-in + squared fade-out (long sounds capped: boom 1.6 s, explode/breath 1.3 s), gain = min(peak -1 dBFS, max momentary loudness -16 LUFS), Ogg Vorbis q4 + AAC 96k.
+
+| File | Source | Author | URL | License | Edit |
+|---|---|---|---|---|---|
+| sfx/swing_1.ogg | OpenGameArt "80 CC0 RPG SFX": blade_01.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.26 s) |
+| sfx/swing_2.ogg | OpenGameArt "80 CC0 RPG SFX": blade_02.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.305 s) |
+| sfx/swing_3.ogg | OpenGameArt "80 CC0 RPG SFX": blade_03.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.299 s) |
+| sfx/slash_1.ogg | Kenney rpg-audio pack: knifeSlice.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/rpg-audio | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.403 s) |
+| sfx/slash_2.ogg | Kenney rpg-audio pack: knifeSlice2.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/rpg-audio | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.473 s) |
+| sfx/hitflesh_1.ogg | Kenney impact-sounds pack: impactPunch_heavy_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.524 s) |
+| sfx/hitflesh_2.ogg | Kenney impact-sounds pack: impactPunch_heavy_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.444 s) |
+| sfx/hitflesh_3.ogg | Kenney impact-sounds pack: impactPunch_heavy_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.399 s) |
+| sfx/hitflesh_4.ogg | Kenney impact-sounds pack: impactPunch_heavy_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.396 s) |
+| sfx/hitheavy_1.ogg | Kenney impact-sounds pack: impactSoft_heavy_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.527 s) |
+| sfx/hitheavy_2.ogg | Kenney impact-sounds pack: impactSoft_heavy_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.569 s) |
+| sfx/hitheavy_3.ogg | Kenney impact-sounds pack: impactSoft_heavy_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.569 s) |
+| sfx/hitheavy_4.ogg | Kenney impact-sounds pack: impactSoft_heavy_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.541 s) |
+| sfx/hitarmor_1.ogg | Kenney impact-sounds pack: impactPlate_heavy_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.463 s) |
+| sfx/hitarmor_2.ogg | Kenney impact-sounds pack: impactPlate_heavy_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.349 s) |
+| sfx/hitarmor_3.ogg | Kenney impact-sounds pack: impactPlate_heavy_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.494 s) |
+| sfx/hitslime_1.ogg | OpenGameArt "80 CC0 RPG SFX": creature_slime_01.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.582 s) |
+| sfx/hitslime_2.ogg | OpenGameArt "80 CC0 RPG SFX": creature_slime_02.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.488 s) |
+| sfx/hitslime_3.ogg | OpenGameArt "80 CC0 RPG SFX": creature_slime_03.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.439 s) |
+| sfx/hitslime_4.ogg | Kenney sci-fi-sounds pack: slime_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.498 s) |
+| sfx/hitstone_1.ogg | Kenney impact-sounds pack: impactMining_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.705 s) |
+| sfx/hitstone_2.ogg | Kenney impact-sounds pack: impactMining_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.655 s) |
+| sfx/hitstone_3.ogg | Kenney impact-sounds pack: impactMining_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.552 s) |
+| sfx/hitstone_4.ogg | Kenney impact-sounds pack: impactMining_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.698 s) |
+| sfx/shing_1.ogg | Kenney rpg-audio pack: drawKnife1.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/rpg-audio | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.385 s) |
+| sfx/shing_2.ogg | Kenney rpg-audio pack: drawKnife2.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/rpg-audio | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.446 s) |
+| sfx/boom_1.ogg | Kenney sci-fi-sounds pack: lowFrequency_explosion_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (1.6 s) |
+| sfx/boom_2.ogg | Kenney sci-fi-sounds pack: lowFrequency_explosion_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.996 s) |
+| sfx/explode_1.ogg | Kenney sci-fi-sounds pack: explosionCrunch_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.777 s) |
+| sfx/explode_2.ogg | Kenney sci-fi-sounds pack: explosionCrunch_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (1.3 s) |
+| sfx/explode_3.ogg | Kenney sci-fi-sounds pack: explosionCrunch_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (1.256 s) |
+| sfx/debris_1.ogg | OpenGameArt "80 CC0 RPG SFX": stones_01.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.495 s) |
+| sfx/debris_2.ogg | OpenGameArt "80 CC0 RPG SFX": stones_03.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.72 s) |
+| sfx/cast_1.ogg | OpenGameArt "80 CC0 RPG SFX": spell_01.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.558 s) |
+| sfx/cast_2.ogg | OpenGameArt "80 CC0 RPG SFX": spell_02.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.448 s) |
+| sfx/castfire_1.ogg | OpenGameArt "80 CC0 RPG SFX": spell_fire_06.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.968 s) |
+| sfx/castfire_2.ogg | OpenGameArt "80 CC0 RPG SFX": spell_fire_02.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.729 s) |
+| sfx/breath_1.ogg | OpenGameArt "80 CC0 RPG SFX": spell_fire_03.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (1.3 s) |
+| sfx/breath_2.ogg | OpenGameArt "80 CC0 RPG SFX": spell_fire_04.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (1.281 s) |
+| sfx/roar_1.ogg | OpenGameArt "80 CC0 RPG SFX": creature_roar_01.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.631 s) |
+| sfx/roar_2.ogg | OpenGameArt "80 CC0 RPG SFX": creature_roar_02.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.895 s) |
+| sfx/ice_1.ogg | Kenney impact-sounds pack: impactGlass_heavy_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.238 s) |
+| sfx/ice_2.ogg | Kenney impact-sounds pack: impactGlass_heavy_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.429 s) |
+| sfx/ice_3.ogg | Kenney impact-sounds pack: impactGlass_heavy_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.244 s) |
+| sfx/ice_4.ogg | Kenney impact-sounds pack: impactGlass_heavy_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.169 s) |
+| sfx/gem_1.ogg | OpenGameArt "80 CC0 RPG SFX": item_gem_04.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.539 s) |
+| sfx/bubble_1.ogg | OpenGameArt "80 CC0 RPG SFX": creature_slime_04.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.524 s) |
+| sfx/arcane_1.ogg | Kenney sci-fi-sounds pack: forceField_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.786 s) |
+| sfx/arcane_2.ogg | Kenney sci-fi-sounds pack: forceField_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.79 s) |
+| sfx/death_1.ogg | OpenGameArt "80 CC0 RPG SFX": creature_die_01.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | trim, fade, loudness/peak normalize, mono (0.98 s) |
+
+Synthesized at runtime in js/audio.js (WebAudio noise + filters + oscillators, no files): meteor whistle, lightning crack + rumble layer, holy chime, frost shimmer, shock zap, poison bubbles, kill poof, low thump (heavy hit/crit), combo tick.

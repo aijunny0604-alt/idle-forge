@@ -288,13 +288,31 @@ export function createDungeonFx(scene) {
       });
       return m;
     },
+    /** 얼음 가시: 바닥에서 솟구쳤다가 부서진다 */
+    iceSpikes(pos, r = 2.5, n = 10) {
+      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#bfeaff').multiplyScalar(1.6), transparent: true, opacity: 0.92, toneMapped: false });
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * TAU, d = i === 0 ? 0 : r * (0.25 + Math.random() * 0.75), h = (i === 0 ? 2.4 : 1.1 + Math.random() * 1.3) * (0.8 + r * 0.08);
+        const m = new THREE.Mesh(new THREE.ConeGeometry(0.22 + Math.random() * 0.18, h, 5), mat.clone());
+        m.geometry.translate(0, h / 2, 0); m.position.set(pos.x + Math.cos(a) * d, 0, pos.z + Math.sin(a) * d);
+        m.rotation.set((Math.random() - 0.5) * 0.6, Math.random() * TAU, (Math.random() - 0.5) * 0.6); m.renderOrder = 5;
+        const delay = d / r * 0.12;
+        addMesh(m, 1.1, k => {
+          const t = k * 1.1 - delay; const up = t <= 0 ? 0 : t < 0.09 ? t / 0.09 * 1.15 : t < 0.15 ? 1.15 - (t - 0.09) / 0.06 * 0.15 : 1;
+          m.scale.set(1, Math.max(0.001, up), 1); m.material.opacity = k < 0.8 ? 0.92 : (1 - k) / 0.2 * 0.92;
+          if (!m.userData.sh && k > 0.78) { m.userData.sh = 1; w.spawn('iceShard', m.position.clone().setY(h * 0.5), 6, { color: '#e8f6ff' }); }
+        });
+      }
+      w.spawn('frostMist', pos.clone().setY(0.3), 16, { color: '#bfe8ff', radius: r * 0.6, speed: r / 3 });
+      w.light?.(pos.clone().setY(1.5), '#9ad8ff', 10, 0.5, r * 3);
+    },
     /** 번개 줄기 (하늘 → 땅 등 임의 두 점) */
     bolt(a, b, color = '#fff4c0', dur = 0.25) {
       for (let rep = 0; rep < 2; rep++) { const m = boltMesh(a, b, rep ? '#ffffff' : color); m.material.toneMapped = false; m.material.color.multiplyScalar(rep ? 3 : 2.2); m.scale.set(1, 1, 1); addMesh(m, dur, k => { m.material.opacity = (1 - k) * (k < 0.3 && Math.random() < 0.3 ? 0.2 : 1); }); }
     },
     /** 바닥 마법진: 펼쳐지며 돌다가 사라짐 */
-    magicCircle(pos, r, color = '#ffe08a', dur = 0.9) {
-      const v = Math.floor(Math.random() * 4);
+    magicCircle(pos, r, color = '#ffe08a', dur = 0.9, variant) {
+      const v = variant ?? Math.floor(Math.random() * 4);
       api.flip('circle', pos, r * 2.4, color, { flat: true, from: v, count: 1, dur, spin: 1.6, grow: 1.25, fadeIn: 0.15, hold: 0.6, hdr: 2.2, y: 0.07 });
       api.flip('circle', pos, r * 1.4, '#ffffff', { flat: true, from: (v + 2) % 4, count: 1, dur: dur * 0.8, spin: -2.6, grow: 1.1, fadeIn: 0.2, hold: 0.5, hdr: 1.6, y: 0.08 });
     },
@@ -332,15 +350,17 @@ export function createDungeonFx(scene) {
     },
     /** 치명타 섬광: 별빛 스프라이트 + 흰 고리 2겹 + 불꽃 튀김 */
     critBurst(pos, color = '#ffd060', power = 1) {
-      const p = pos.clone().setY(1.1);
-      for (const [c, s0, s1, d, rot] of [['#ffffff', 0.6, 3.6, 0.22, 0], [color, 1.2, 5.2, 0.34, 0.4]]) {
-        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex(), color: hdrOf(c, 3.2), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, rotation: rot + Math.random() * 0.4 }));
+      const p = pos.clone().setY(1.1), nowT = performance.now();
+      if (nowT - (api._lastBurst || 0) < 140) { api.flip('divine', p, 2.2 * power, color, { from: 0, count: 16, dur: 0.35, hdr: 1.6 }); return; }   // 한꺼번에 여러 마리 치명타면 큰 섬광은 하나만
+      api._lastBurst = nowT;
+      for (const [c, s0, s1, d, rot] of [['#fff2c8', 0.5, 2.4, 0.18, 0], [color, 1.0, 3.6, 0.3, 0.4]]) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex(), color: hdrOf(c, 1.5), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, rotation: rot + Math.random() * 0.4 }));
         sp.position.copy(p); sp.renderOrder = 9;
         addMesh(sp, d, k => { const e = 1 - Math.pow(1 - k, 4); sp.scale.setScalar((s0 + (s1 - s0) * e) * power); sp.material.opacity = (1 - k) * (1 - k); sp.material.rotation += 0.02; });
       }
-      api.flip('burst', p, 3.4 * power, '#fff4c0', { from: 5, count: 5, dur: 0.26, hdr: 3, rot: Math.random() * TAU, depthTest: false });
-      api.flip('divine', p, 4.2 * power, color, { from: 0, count: 16, dur: 0.45, hdr: 2.6, depthTest: false, order: 9 });
-      api.shock(p, 2.6 * power, '#ffffff', { flat: false, inner: 0.9, dur: 0.24 });
+      api.flip('burst', p, 2.4 * power, color, { from: 5, count: 5, dur: 0.24, hdr: 1.5, rot: Math.random() * TAU, depthTest: false });
+      api.flip('divine', p, 2.8 * power, color, { from: 0, count: 16, dur: 0.4, hdr: 1.4, depthTest: false, order: 9 });
+      api.shock(p, 1.8 * power, '#fff0c0', { flat: false, inner: 0.92, dur: 0.22, hdr: 1.6 });
       api.shock(p, 1.8 * power, color, { flat: true, dur: 0.38 });
       w.spawn('spark', p, Math.round(26 * power), { color: '#fff0b0', speed: 3.2 });
       w.spawn('streak', p, Math.round(10 * power), { color });
@@ -367,8 +387,8 @@ export function createDungeonFx(scene) {
       const p = pos.clone().setY(1.0);
       fx.hit(p, color, Math.round(6 + power * 8));
       w.spawn('bone', p, Math.round(2 + power * 2), {});
-      api.shock(p, 0.9 + power * 0.35, color, { flat: false, inner: 0.86, dur: 0.18, hdr: 2 });
-      api.flip('burst', p, 1.4 + power * 0.5, color, { from: 0, count: 5, dur: 0.16, hdr: 2.2, rot: Math.random() * TAU });
+      api.shock(p, 0.9 + power * 0.35, color, { flat: false, inner: 0.86, dur: 0.18, hdr: 1.4 });
+      api.flip('burst', p, 1.4 + power * 0.5, color, { from: 0, count: 5, dur: 0.16, hdr: 1.4, rot: Math.random() * TAU });
       if (crit) { fx.impact(p, 1.1 + power * 0.3, '#ffd070'); w.spawn('spikes', p, 1, { exact: true, size: 1.2, color: '#ffe080' }); api.critBurst(pos, '#ffc040', 0.9 + Math.min(power, 2) * 0.25); }
     },
     groundSlam(pos, r, color = '#ffd27a') {
@@ -420,8 +440,12 @@ export function createDungeonFx(scene) {
       w.spawn('ringFlat', g, 1, { exact: true, size: r * 1.5, color: '#ffffff' }); w.spawn('ringFlat', g, 1, { exact: true, size: r * 2.3, color: col });
       w.spawn('ring', c, 1, { exact: true, size: r * 1.2, color: col });
       api.shock(g, r * 1.6, col, { dur: 0.45 }); api.shock(g, r * 1.1, '#ffffff', { dur: 0.28, inner: 0.9 });
-      api.magicCircle(pos, r, col, 0.7 + power * 0.3); api.flip('wave', g, r * 3, col, { flat: true, from: 0, count: 16, dur: 0.5, hdr: 1.5, y: 0.09 });
-      if (power >= 0.8) api.pillar(pos, Math.min(1.6, r * 0.45), 7 + power * 3, col, 0.55 + power * 0.15);
+      // 원소별 고유 연출 (빛기둥·마법진은 신성만)
+      if (elem === 'holy') { if (power >= 0.8) api.pillar(pos, Math.min(1.6, r * 0.45), 7 + power * 3, col, 0.55 + power * 0.15); api.magicCircle(pos, r, col, 0.7 + power * 0.3); }
+      else if (elem === 'fire') { api.flip('earth', g, r * 2.6, '#ff8a3a', { flat: true, from: 5, count: 5, dur: 0.6, hdr: 2, y: 0.09 }); w.spawn('fireBall', c.clone().setY(1.6), Math.round(10 * power), { size: r * 0.45, radius: r * 0.25 }); }
+      else if (elem === 'frost') api.iceSpikes(pos, r * 0.9, Math.round(7 + r * 2));
+      else if (elem === 'shock') { for (let i = 0; i < 3; i++) { const q = pos.clone().add(v3((Math.random() - 0.5) * r, 0, (Math.random() - 0.5) * r)); api.bolt(q.clone().add(v3((Math.random() - 0.5) * 3, 10, (Math.random() - 0.5) * 3)), q.clone().setY(0.1), '#d8b0ff', 0.22 + i * 0.05); } }
+      else if (elem === 'poison') { api.flip('wave', g, r * 2.6, col, { flat: true, from: 0, count: 16, dur: 0.7, hdr: 1.2, y: 0.09 }); w.spawn('magic', c, 24, { color: '#9aff6a', radius: r * 0.7 }); }
       // 3) 원소 입자
       if (elem === 'fire') { w.spawn('fireBall', c, Math.round(18 * power), { size: r * 0.5 }); w.spawn('emberUp', c, Math.round(50 * power), { color: '#ffb060', radius: r * 0.5 }); w.spawn('spark', c, Math.round(40 * power), { color: '#ffd080', speed: 2.2 }); }
       else if (elem === 'frost') { w.spawn('iceShard', c, Math.round(36 * power), { color: '#e8f6ff' }); w.spawn('frostMist', c, 18, { color: col, radius: r * 0.4, speed: r / 3 }); w.spawn('spark', c, 30, { color: '#c8f0ff', speed: 2 }); }
