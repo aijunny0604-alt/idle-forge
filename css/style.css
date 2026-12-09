@@ -8,7 +8,7 @@
   --spring:cubic-bezier(.34,1.56,.64,1);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:#f6dcb4;color:var(--ink);font-family:var(--fb);font-weight:500;font-size:15.5px;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#1a120c;color:var(--ink);font-family:var(--fb);font-weight:500;font-size:15.5px;user-select:none;-webkit-user-select:none}
 #gl{position:fixed;inset:0}
 #gl canvas{display:block}
 #ui{position:fixed;inset:0;pointer-events:none}

@@ -7,9 +7,10 @@ body.town.dg #ui > #panel:not(.hidden) { display: flex !important; }
 body.town.dg #ui > #modal:not(.hidden) { display: flex !important; }
 
 /* 로딩: 밤 묘실 대신 포근한 낮 */
-#dg.twMap .dgLoad { background: radial-gradient(60% 60% at 50% 50%, var(--cz-cream, #fff8ee), #f4dcc0); color: var(--cz-ink, #5b4036); }
-#dg.twMap .dgLoad b { color: var(--cz-ink, #5b4036); text-shadow: 0 2px 0 rgba(255, 255, 255, .8); }
-#dg.twMap .dgLoad small { color: var(--cz-ink2, #7d6055); }
+#dg.twMap .dgLoad { background: radial-gradient(60% 60% at 50% 50%, #3a2a22, #120c0a); color: #f6ead2; animation: twLoadIn .25s ease-out; }
+@keyframes twLoadIn { from { opacity: 0 } to { opacity: 1 } }
+#dg.twMap .dgLoad b { color: #ffe2a8; text-shadow: 0 2px 0 #4a1a0a; }
+#dg.twMap .dgLoad small { color: #cbb8a0; }
 #dg.twMap .dgRoom b { text-shadow: 0 2px 0 rgba(60, 35, 20, .55), 0 0 14px rgba(60, 35, 20, .35); }
 
 /* 이름표 (NPC · 가게 · 성문) — .dgLayer 안의 absolute 자식만 transform */
