@@ -24,3 +24,12 @@
 CC0 플립북 11장(OpenGameArt Cethiel·Calinou·Luke.RUSTLTD·System G6, GitHub RPicster). 파일별 원본 URL·제작자·라이선스·가공은 `assets/fx/scout/CREDITS_scout.md`.
 게임에서 쓰는 곳: `js/dungeon/vfx.js` 의 `flip()` / `magicCircle()` (치명타 별빛·신성 타격·마법진·충격파).
 코드로 그린 것: 3D 검기 초승달 셰이더, 빛기둥 셰이더, 8갈래 별빛 캔버스 텍스처 — 프로젝트 자체 제작.
+
+## 애니메 툰 이펙트 개편 (2026-12-10) — `js/dungeon/vfx_toon.js`
+| 파일/코드 | 원본 | 라이선스 | 가공 |
+|---|---|---|---|
+| `reeboo_noise_soft.png` (256px 회색 노이즈) | **REEBOO Stylized VFX Free Sample** v1.2.0 — REEBOO Labs, `addons/reeboo_vfx/textures/noise_soft.png` (https://github.com/REEBO0/reeboo-stylized-vfx-free, commit ffefd60, Godot Asset Library #5561) | **MIT** © 2026 REEBOO Labs (전문 `assets/fx/LICENSE_reeboo_vfx.txt`) | 그레이스케일(L) PNG로 다시 저장만 |
+| 툰 검기·별 폭발·빛 띠 셰이더 (`vfx_toon.js`) | 같은 팩의 `vfx_slash.gdshader`(스윕 거듭제곱 0.45, 꼬리가 얇아지는 몸통, 노이즈 깎기)·`vfx_particle.gdshaderinc`(Flare 4갈래, erosion + edge_color) **아이디어를 참고해 GLSL로 새로 작성** | MIT (참고·이식, 위와 같은 고지 포함) | 어두운 외곽선·밝은 코어 3단 밴드, 일반(알파) 블렌딩, 값 1.0 이하로 바꿈. 3단 툰 결정·툰 구체·카메라를 보는 지그재그 번개 띠는 자체 제작 |
+
+원본 다운로드 보관: `C:\ai\asset_scout\vfx\reeboo_free_ffefd60\` (실행한 것 없음, 데이터로만 읽음).
+검토했지만 쓰지 않음: verekia/tslfx (MIT 확인) — three.js TSL/WebGPU 노드 기반이라 현재 WebGL ShaderMaterial 파이프라인에 맞지 않아 미사용.

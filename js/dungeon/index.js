@@ -32,6 +32,7 @@ import { createHud } from './hud.js';
 import { preloadBestiary, makeCreature, bestiaryDefs, pickVariant } from './bestiary.js';
 import { buildLoadout, SPELLS } from './loadout.js';
 import { equipReady, dressPerson, undress, bossEquipDrops } from './equip_adapter.js';
+import { createCombatMotion } from './combatMotion.js';
 
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -112,12 +113,13 @@ function measureClips(root, clips, handObj, footRe) {
     if (!clip) continue;
     const a = mixer.clipAction(clip); a.play(); a.setEffectiveWeight(1);
     const N = 40, D = clip.duration; let best = 0, bestT = 0.4, have = false, runV = 0, runN = 0;
-    const fp = feet.map(() => v3()), fprev = feet.map(() => v3());
+    const fp = feet.map(() => v3()), fprev = feet.map(() => v3()), spd = [];
     for (let i = 0; i <= N; i++) {
       a.time = D * i / N; mixer.update(0); root.updateMatrixWorld(true);
       rootInv.copy(root.matrixWorld).invert();
       if (handObj) {
         handObj.getWorldPosition(p).applyMatrix4(rootInv);
+        if (have) spd[i] = p.distanceTo(prev);
         if (have && i / N > 0.12 && i / N < 0.9) { const s = p.distanceTo(prev); if (s > best) { best = s; bestT = (i - 0.5) / N; } }
         prev.copy(p); have = true;
       }
@@ -128,7 +130,11 @@ function measureClips(root, clips, handObj, footRe) {
       }
     }
     a.stop(); mixer.uncacheAction(clip);
-    out[name] = { dur: D, impact: clamp(bestT, 0.18, 0.8), stride: runN ? runV / runN : 0 };
+    const impact = clamp(bestT, 0.18, 0.8);
+    // 긴 연속기 클립(맞는 순간이 0.9초 넘게 뒤): 그 휘두름의 준비가 시작되는 '손이 가장 느린 순간'부터 재생 — 앞쪽 다른 휘두름은 건너뛴다
+    let calm = 0;
+    if (impact * D > 0.9) { let lo = Infinity; for (let i = 1; i <= N; i++) { const t = D * (i - 0.5) / N; if (t > impact * D - 0.8 && t < impact * D - 0.22 && spd[i] < lo) { lo = spd[i]; calm = t; } } }
+    out[name] = { dur: D, impact, stride: runN ? runV / runN : 0, calm };
   }
   mixer.stopAllAction(); mixer.uncacheRoot(root);
   return out;
@@ -275,8 +281,8 @@ export async function runDungeon(h, opt = {}) {
     anim = {
       has: n => R.has(n), dur: n => (CH.clips[n] || CH.clips[{ idle: 'Idle_Loop' }[n]])?.duration || 1, get busy() { return !!R.oneShot; },
       setBase: (n, speed = 1, fade = 0.2) => { R.setBase(n, fade); if (R.base) R.base.timeScale = speed; },
-      play: (n, { speed = 1, fade = 0.1, done = null } = {}) => R.play(n, { speed, fade, onDone: done }),
-      stopShot: () => R.stopOneShot?.(), update: dt => R.update(dt),
+      play: (n, { speed = 1, fade = 0.1, done = null, from = 0 } = {}) => R.play(n, { speed, fade, onDone: done, from }),
+      stopShot: (f) => R.stopOneShot?.(f ?? 0.2), update: dt => R.update(dt), rootFwd: (n, t) => R.rootFwd?.(n, t) ?? null,
     };
   } else if ((hero = makeHero(1.62))) {
     rigKind = 'kk';
@@ -344,6 +350,7 @@ export async function runDungeon(h, opt = {}) {
   };
   person.root.position.copy(P.pos);
   anim.setBase(IDLE, 1, 0.01);
+  const cmo = rigKind === 'ual' ? createCombatMotion(person, { getAct: () => P.act, comboLen: () => comboClips.length, twoHand }) : null;   // 상체 비틀기·예비동작·스프링본 반응 (js/dungeon/combatMotion.js)
 
   /* ---------- 적 ---------- */
   const enemies = [];
@@ -628,7 +635,7 @@ export async function runDungeon(h, opt = {}) {
     if (!(o.quiet && o.noCrit)) { combo.n++; combo.t = 2.2; hud.combo(combo.n); }
     if (crit && !o.quiet) {   // 화면 번쩍임은 '큰' 치명타에만, 1.2초에 한 번 (치명타 확률 높은 후반에 깜빡임 방지)
       const nowT = performance.now();
-      if ((big >= 0.12 || o.finisher) && nowT - lastCritFlash > 1200) { lastCritFlash = nowT; hud.critFlash(0.35 + big + (o.finisher ? 0.2 : 0)); }
+      if (o.bossKill && nowT - lastCritFlash > 1200) { lastCritFlash = nowT; hud.critFlash(0.35 + big + (o.finisher ? 0.2 : 0)); }
       if (!QUALITY.reduceMotion && nowT - lastCritPunch > 350) { lastCritPunch = nowT; camPunch = Math.min(camPunch, 0.95 - big * 0.05); }
     }
     if (e.breakable) { e.shake = 1; e.def.onHit?.(e, fx); }
@@ -749,13 +756,24 @@ export async function runDungeon(h, opt = {}) {
     P.face = dir; P.path = []; P.vel.multiplyScalar(0.3);
     const clip = extra.clip || MV[ab.anim] || MV.chop;
     const nat = anim.dur(clip), k = impactOf(clip);
-    let speed;
-    if (kind === 'basic') speed = clamp(nat * ab.rate * (P.buffs.cry > 0 ? 1 + L.guard.buff : 1) * 0.92 * (1 + Math.min(extra.step || 0, 3) * 0.07), 0.75, 3.4);   // 이어질수록 빨라진다   // 공격 속도(아이템) = 재생 속도
-    else speed = clamp((k * nat) / Math.max(0.12, (ab.windup || 0.2) + 0.12), 0.8, 2.6);
-    const hitAt = k * nat / speed, len = nat / speed;
-    P.act = { ab, kind, t: 0, hitAt, len, dir, hitsDone: 0, hits: kind === 'basic' ? 1 : (ab.hits || 1), start: P.pos.clone(), clip, speed,
-      cancelAt: kind === 'basic' ? Math.max(hitAt + 0.05, len * 0.62) : len * 0.85, ...extra };
-    anim.play(clip, { speed, fade: kind === 'basic' ? 0.08 : 0.1, fadeOut: 0.18 });
+    let speed, from = 0, hitAt, len, cancelAt;
+    if (kind === 'basic') {
+      // 한 타의 박자 T(공격 속도·연계 단계로 정함)는 그대로 두고, 재생 속도는 '준비~맞는 순간' 길이로 맞춘다
+      // (예전: 클립 전체 길이를 T에 욱여넣어 2~3초짜리 연속기는 3배속으로 허둥대고 짧은 클립은 0.75배로 늘어졌다)
+      const T = 1 / Math.max(0.2, ab.rate * (P.buffs.cry > 0 ? 1 + L.guard.buff : 1) * 0.92 * (1 + Math.min(extra.step || 0, 3) * 0.07));   // 이어질수록 빨라진다
+      from = rigKind === 'ual' ? (CLIPM[clip]?.calm || 0) : 0;
+      const wind = Math.max(0.05, k * nat - from);
+      speed = clamp(wind / (0.42 * T), 0.8, 2.3);
+      hitAt = wind / speed; len = (nat - from) / speed;
+      cancelAt = Math.min(len, Math.max(hitAt + 0.05, 0.62 * T));
+      len = Math.min(len, hitAt + Math.max(0.35, 0.75 * T));   // 긴 회복 동작은 자르고 기본 자세로 섞는다(끝날 때 stopShot)
+    } else {
+      speed = clamp((k * nat) / Math.max(0.12, (ab.windup || 0.2) + 0.12), 0.8, 2.6);
+      hitAt = k * nat / speed; len = nat / speed; cancelAt = len * 0.85;
+    }
+    P.act = { ab, kind, t: 0, hitAt, len, dir, hitsDone: 0, hits: kind === 'basic' ? 1 : (ab.hits || 1), start: P.pos.clone(), clip, speed, from,
+      cancelAt, ...extra };
+    anim.play(clip, { speed, fade: kind === 'basic' ? (from > 0 ? 0.14 : 0.1) : 0.1, fadeOut: 0.18, from });
     if (ab.dash || ab.leap) P.iframe = Math.max(P.iframe, hitAt + 0.2);
     if (kind !== 'basic' && wTip) { wTip.getWorldPosition(_v); P.act.charge = fx.loop('magic', _v.clone(), 40, { color: ab.color || trailCol, radius: 0.3 }); fx.light?.(_v.clone(), ab.color || trailCol, 4, Math.max(0.15, hitAt), 3); }   // 예비 동작: 손끝에 기운이 모인다
     if (SFX.swing) SFX.swing(kind === 'basic' && P.act?.step === comboClips.length - 1 ? 'slam' : comboClips.length >= 5 && P.act?.step === comboClips.length - 2 ? 'spin' : ['stab', 'pierce', 'thrust'].includes(ab.vfx) ? 'stab' : 'cleave', heavyW); else SFX.whoosh();   // 휘두르는 소리는 휘두를 때, 맞는 소리(clank)는 맞는 프레임에
@@ -773,8 +791,15 @@ export async function runDungeon(h, opt = {}) {
     const a = P.act; if (!a) return;
     a.t += dt;
     const ab = a.ab;
-    // 무게 이동: 맞기 직전 앞으로 살짝 밀고 들어감
-    if (a.kind === 'basic' && a.t < a.hitAt && a.t > a.hitAt * 0.4) { const to = P.pos.clone().addScaledVector(fwdOf(a.dir), (heavyW ? 0.6 : 0.35) * dt / Math.max(0.15, a.hitAt)); if (level.walkable(to.x, to.z, P.r) && !(a.target && dist2(to, a.target.pos) < a.target.r + P.r)) P.pos.copy(to); }
+    // 무게 이동: 루트 모션 클립(점프 내려찍기 등)은 클립의 앞 이동 곡선 그대로(발 고정), 아니면 맞기 직전 앞으로 밀고 들어감(이즈 인·아웃, 마무리는 크게)
+    if (a.kind === 'basic') {
+      const rf = anim.rootFwd?.(a.clip, (a.from || 0) + a.t * a.speed);
+      let inc = 0;
+      if (rf != null) { a.rmMax ??= 0; inc = Math.max(0, rf - a.rmMax); a.rmMax = Math.max(a.rmMax, rf); }
+      else { const fin = a.step === comboClips.length - 1, D = (fin ? 0.75 : 0.3 + Math.min(a.step || 0, 3) * 0.03) * (heavyW ? 1.5 : 1);
+        const k = (x => x * x * (3 - 2 * x))(clamp((a.t - a.hitAt * 0.3) / (a.hitAt * 0.72), 0, 1)); inc = D * (k - (a.lk || 0)); a.lk = k; }
+      if (inc > 0) { const to = P.pos.clone().addScaledVector(fwdOf(a.dir), inc); if (level.walkable(to.x, to.z, P.r) && !(a.target && dist2(to, a.target.pos) < a.target.r + P.r + 0.1)) P.pos.copy(to); }
+    }
     if (ab.dash && a.t <= a.hitAt + 0.12) {
       const k = clamp((a.t - a.hitAt * 0.3) / (a.hitAt * 0.7 + 0.12), 0, 1);
       const to = a.start.clone().addScaledVector(fwdOf(a.dir), ab.dash * (1 - Math.pow(1 - k, 2)));
@@ -792,7 +817,7 @@ export async function runDungeon(h, opt = {}) {
       if (a.kind === 'basic' || a.kind === 'q') meleeHit(ab, origin, a.dir, a);
     }
     if (a.charge && (a.t >= a.hitAt || a.t >= a.len)) { a.charge.stop(); a.charge = null; }
-    if (a.t >= a.len) { P.act = null; P.y = 0; }
+    if (a.t >= a.len) { P.act = null; P.y = 0; if (a.kind === 'basic' && anim.busy) anim.stopShot(0.25); }   // 잘린 회복 동작 → 기본 자세로 섞기
   }
   function meleeHit(ab, origin, dir, a) {
     rebuildHash();
@@ -810,7 +835,7 @@ export async function runDungeon(h, opt = {}) {
         const sz = pr.size || R * 0.98, col2 = a.step >= 2 ? '#ffffff' : trailCol;
         fx.arc(P.pos, dir, sz, trailCol, pr); fx.arc(P.pos, dir, sz * 0.8, col2, { ...pr, dur: (pr.dur || 0.24) * 0.7 });
         if (spinStep) { fx.shock(P.pos.clone().setY(1), R * 1.4, trailCol, { flat: true, y: 1.0, dur: 0.3 }); }
-        if (fin) { const c = origin.clone().addScaledVector(fwdOf(dir), R * 0.6); fx.flip('earth', c, R * 2.4, '#ffd8a0', { flat: true, from: 5, count: 5, dur: 0.7, hdr: 1.6 }); fx.shock(c, R * 1.8, '#ffffff', { dur: 0.35 }); fx.groundSlam(c, R, trailCol); shake(0.3); slowmo = Math.max(slowmo, 0.12); }
+        if (fin) { const c = origin.clone().addScaledVector(fwdOf(dir), R * 0.6); fx.flip('earth', c, R * 2.4, '#ffd8a0', { flat: true, from: 5, count: 5, dur: 0.7, hdr: 1.6 }); fx.shock(c, R * 1.8, '#ffe2b0', { dur: 0.35 }); fx.groundSlam(c, R, trailCol); shake(0.3); slowmo = Math.max(slowmo, 0.12); }
       }
       if (list.length) kick(fwdOf(dir), fin ? 0.06 : 0.025);   // 휘두른 방향으로 카메라가 살짝 끌려감(무게감)
       if (a.kind === 'q') { fx.skillImpact(origin.clone().addScaledVector(fwdOf(dir), ab.shape.off || 1.2), (ab.shape.r || ab.shape.w || 1.6) * 0.75, L.spell?.elem || 'holy', 0.8); shake(0.2); }
@@ -877,7 +902,7 @@ export async function runDungeon(h, opt = {}) {
     P.mp -= ab.mana || 0; cd.left = cd.max = ab.cd * (1 - L.cdr);
     hud.flashSkill(k); P.target = null; P.atkQueued = false;
     { const EC = { fire: '#ff7a2a', frost: '#7ad8ff', poison: '#6add4a', shock: '#b07aff', holy: '#ffe28a' };   // 발밑 마법진 (주문·궁극기·방어)
-      if (k === 'w') SFX.spellCast?.(ab.elem); if (k !== 'q') { fx.magicCircle(P.pos, k === 'r' ? 2.2 : 1.4, k === 'w' ? EC[ab.elem] || '#9ad8ff' : k === 'r' ? '#ffb040' : '#c8d8ff', k === 'r' ? 1.3 : 0.8, k === 'w' ? { fire: 3, frost: 1, shock: 0, poison: 2 }[ab.elem] : undefined); fx.flip('divine', P.pos.clone().setY(1.1), k === 'r' ? 4 : 2.6, '#ffffff', { from: 0, count: 16, dur: 0.4, hdr: 1.6 }); } }
+      if (k === 'w') SFX.spellCast?.(ab.elem); if (k !== 'q') { fx.magicCircle(P.pos, k === 'r' ? 2.2 : 1.4, k === 'w' ? EC[ab.elem] || '#9ad8ff' : k === 'r' ? '#ffb040' : '#c8d8ff', k === 'r' ? 1.3 : 0.8, k === 'w' ? { fire: 3, frost: 1, shock: 0, poison: 2 }[ab.elem] : undefined); fx.flip('divine', P.pos.clone().setY(1.1), k === 'r' ? 4 : 2.6, '#ffe2b0', { from: 0, count: 16, dur: 0.4, hdr: 1.6 }); } }
     if (k === 'q') {
       let dir = P.face;
       const tgt = touch ? nearestEnemy(P.pos, 8) : null;
@@ -1006,7 +1031,7 @@ export async function runDungeon(h, opt = {}) {
     const tgt = list[0];
     if (L.stunEvery && setHits % L.stunEvery === 0) {   // 방패 강타: 기절
       for (const e of list) hurtEnemy(e, L.atk * 0.5, { stun: 1.4, kb: 2.5, from: P.pos, color: '#cfe4ff', quiet: true });
-      fx.spawnFx('ringFlat', tgt.pos.clone().setY(0.1), 1, { exact: true, size: 2.2, color: '#cfe4ff' }); fx.spawnFx('spikes', tgt.pos.clone().setY(1), 1, { exact: true, size: 0.9, color: '#ffffff' });
+      fx.spawnFx('ringFlat', tgt.pos.clone().setY(0.1), 1, { exact: true, size: 2.2, color: '#cfe4ff' }); fx.spawnFx('spikes', tgt.pos.clone().setY(1), 1, { exact: true, size: 0.9, color: '#ffe2b0' });
       SFX.clank(1.5); shake(0.16); stop(0.07); hud.num(tgt.pos.clone().setY(2.2), '기절!', 'crit', 1.1); setLog.push({ f: 'stun3', n: setHits, stun: +tgt.st.stun.toFixed(2) });
     }
     if (L.burst3 && setHits % L.burst3.every === 0) {   // 3타마다 원소 폭발
@@ -1428,6 +1453,7 @@ export async function runDungeon(h, opt = {}) {
     else { const R = RM[curRoom]; const left = enemies.filter(e => !e.dead && e.room === curRoom).length;
     hud.room(R ? R.name : '', R?.boss ? (bossKilled ? '정복! 포탈로 귀환' : '두목의 방') : left ? `남은 적 ${left}` : '정리 완료'); }
     if (bossE && !bossE.dead && bossE.state !== 'dormant' && bossE.state !== 'patrol') hud.boss(bossE); else if (MAP && bossE) hud.boss(null);
+    window.__dgCamHook?.(camera, person, scene);   // 디버그: 애니 검수용 근접 카메라
     composer.render();
   }
 
@@ -1438,7 +1464,7 @@ export async function runDungeon(h, opt = {}) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.1, (t - last) / 1000); last = t;
     stats.frames++; fpsA += dt; fpsN++;
-    let simDt = dt;
+    let simDt = dt * (window.__dgTS ?? 1);   // __dgTS: 디버그 슬로모션(애니 검수용)
     if (hitStop > 0) { hitStop -= dt; simDt = dt * 0.06; }
     else if (slowmo > 0) { slowmo -= dt; simDt = dt * 0.3; }
     if (hud.modal) simDt = 0;          // 대화창이 떠 있는 동안 멈춤
@@ -1474,7 +1500,7 @@ export async function runDungeon(h, opt = {}) {
   MAP?.ready?.(MAPAPI);
   hud.feed(`⚔️ <b>${L.w ? L.w.name : '낡은 망치'}</b> — 초당 피해 ${G.fmt(Math.round(L.dps))}`);
   raf = requestAnimationFrame(frame);
-  window.__dg = { fx, setLog, person, moveTo, P, L, enemies, loots, level, nav, cds, castSkill, dodge, hurtEnemy, recall, portals, hitLog, rigKind, comboClips, CLIPM, runStride, mouse, refreshEquip, finish: r => finish(r), stats, camera, scene, project,
+  window.__dg = { composer, renderer, fx, setLog, person, moveTo, P, L, enemies, loots, level, nav, cds, castSkill, dodge, hurtEnemy, recall, portals, hitLog, rigKind, comboClips, CLIPM, runStride, mouse, refreshEquip, finish: r => finish(r), stats, camera, scene, project,
     kill: () => enemies.forEach(e => !e.dead && killEnemy(e)), tp: (x, z) => { P.pos.set(x, 0, z); P.path = []; P.vel.set(0, 0, 0); }, openGate, aggro, spawn: spawnEnemy, D };
 
   async function askLeave() {

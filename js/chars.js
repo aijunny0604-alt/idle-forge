@@ -110,8 +110,55 @@ for (const u of ['l', 'r']) MAP_KK.push(
     kind: 'kk' = KayKit Rig_Medium, 'ual1' = Quaternius UAL1(Rigify), 'ual2' = 변환 없이 그대로 */
 export function addRetargetClips(scene, clips, kind = 'kk', prefix = 'KKV_') {
   for (const c of clips) {
-    if (kind === 'ual2') { c.tracks = c.tracks.filter(t => !/^root\./.test(t.name)); CH.clips[c.name] = c; continue; }
-    const k = kind === 'ual1' ? convertClip(c, scene, CH.src) : convertClip(c, scene, CH.src, MAP_KK, 'hips'); k.name = kind === 'kk' ? prefix + c.name.replace(/^KK_/, '') : c.name; k.tracks = k.tracks.filter(t => !/^root\./.test(t.name)); CH.clips[k.name] = k; }
+    if (kind === 'ual2') { c.tracks = c.tracks.filter(t => !/^root\./.test(t.name)); CH.clips[c.name] = prepClip(c); continue; }
+    const k = kind === 'ual1' ? convertClip(c, scene, CH.src) : convertClip(c, scene, CH.src, MAP_KK, 'hips'); k.name = kind === 'kk' ? prefix + c.name.replace(/^KK_/, '') : c.name; k.tracks = k.tracks.filter(t => !/^root\./.test(t.name)); CH.clips[k.name] = prepClip(k); }
+}
+
+/** 클립 정리 (UAL2 소스 스켈레톤 기준, 한 번만)
+ *  루트 모션: 골반이 앞으로 크게(>0.6) 이동하는 클립(KayKit 점프 내려찍기 등 — 제자리 클립인데 착지 후 골반을
+ *     원점으로 미끄러뜨려 되돌림)은 앞 방향 이동을 골반에서 빼서 userData.rm 곡선으로 옮긴다.
+ *     게임이 그 곡선으로 실제 위치를 움직이면 발이 바닥에 붙는다(미끄러짐·되돌아감 없음). */
+function prepClip(c) {
+  if (!c || c.userData?.prepped || !CH.src) return c;
+  c.userData = { ...(c.userData || {}), prepped: true };
+  const tr = c.tracks.find(t => t.name === 'pelvis.position');
+  if (!tr || tr.times.length < 4) return c;
+  const pel = CH.src.getObjectByName('pelvis'); if (!pel) return c;
+  CH.src.updateMatrixWorld(true);
+  const pq = pel.parent.getWorldQuaternion(new THREE.Quaternion()), ps = pel.parent.getWorldScale(new THREE.Vector3()).x || 1;
+  const fwdL = new THREE.Vector3(0, 0, 1).applyQuaternion(pq.clone().invert()).normalize();   // 소스 정면(+Z) = 골반 부모 기준 축
+  const P = tr.values, N = tr.times.length, f = new Float32Array(N);
+  let mx = 0;
+  for (let i = 0; i < N; i++) { f[i] = ((P[i * 3] - P[0]) * fwdL.x + (P[i * 3 + 1] - P[1]) * fwdL.y + (P[i * 3 + 2] - P[2]) * fwdL.z) * ps; mx = Math.max(mx, Math.abs(f[i])); }
+  if (mx > 0.6) {
+    // 점프 높이도 55%로: KayKit 점프 내려찍기는 골반이 키만큼(≈1.4m) 솟아 머리카락이 하늘로 뻗고 화면 밖으로 나간다
+    const upL = new THREE.Vector3(0, 1, 0).applyQuaternion(pq.clone().invert()).normalize();
+    for (let i = 0; i < N; i++) {
+      const k = f[i] / ps; P[i * 3] -= fwdL.x * k; P[i * 3 + 1] -= fwdL.y * k; P[i * 3 + 2] -= fwdL.z * k;
+      const rise = (P[i * 3] - P[0]) * upL.x + (P[i * 3 + 1] - P[1]) * upL.y + (P[i * 3 + 2] - P[2]) * upL.z;
+      if (rise > 0) { const d = rise * 0.45; P[i * 3] -= upL.x * d; P[i * 3 + 1] -= upL.y * d; P[i * 3 + 2] -= upL.z * d; }
+    }
+    c.userData.rm = { times: Float32Array.from(tr.times), fwd: f };
+  }
+  return c;
+}
+/** 루트 모션 곡선 값(소스 단위) — 시간 t의 앞 방향 이동량 */
+function rmAt(rm, t) {
+  const T = rm.times, F = rm.fwd, n = T.length;
+  if (t <= T[0]) return F[0]; if (t >= T[n - 1]) return F[n - 1];
+  let i = 1; while (i < n && T[i] < t) i++;
+  const k = (t - T[i - 1]) / Math.max(1e-6, T[i] - T[i - 1]);
+  return F[i - 1] + (F[i] - F[i - 1]) * k;
+}
+/* 무기 쥔 손가락 자세: 손가락 키가 있는 검 클립 첫 프레임 (UAL1·KayKit 클립엔 손가락 키가 없어 펴진 손으로 무기를 든다) */
+const FINGER_RE = /^(thumb|index|middle|ring|pinky)_0[1-3]_([lr])$/;
+function gripPose() {
+  if (CH.grip !== undefined) return CH.grip;
+  const c = CH.clips.Sword_Regular_B || Object.values(CH.clips).find(x => x.tracks.some(t => /^index_01_r\.quaternion$/.test(t.name)));
+  CH.grip = null; if (!c) return null;
+  const g = {};
+  for (const t of c.tracks) { const m = /^(.+)\.quaternion$/.exec(t.name); if (m && FINGER_RE.test(m[1])) g[m[1]] = new THREE.Quaternion().fromArray(t.values, 0); }
+  return (CH.grip = Object.keys(g).length ? g : null);
 }
 
 /* 게임 상태 → 클립 */
@@ -203,7 +250,7 @@ async function preload() {
   CH.bgLoad = bgLoad;
   try { await Promise.all(jobs); } catch (e) { console.warn('[chars] anims failed', e); return; }
   if (A) for (const c of A.animations) CH.clips[c.name] = convertClip(c, A.scene, CH.src);
-  for (const c of Object.values(CH.clips)) c.tracks = c.tracks.filter(t => !/^root\./.test(t.name));
+  for (const c of Object.values(CH.clips)) { c.tracks = c.tracks.filter(t => !/^root\./.test(t.name)); prepClip(c); }
   try { CH.clips.Hammer_Strike = makeHammerClip(); } catch (e) { console.warn('[chars] hammer clip failed', e); }
   measureSwing();
   CH.ready = true;
@@ -223,6 +270,7 @@ function prepModel(scene) {
 
 /* ---------- 리타게팅 공통 ---------- */
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _s = new THREE.Vector3();
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _ax = new THREE.Vector3();
 function relQuat(o, rig, out) { o.updateWorldMatrix(true, false); o.matrixWorld.decompose(_v, out, _s); rig.getWorldQuaternion(_q2); return out.premultiply(_q2.invert()); }
 function relPos(o, rig, out) { o.updateWorldMatrix(true, false); o.getWorldPosition(out); return rig.worldToLocal(out); }
 
@@ -266,7 +314,7 @@ function calibrate(rig, src, tgt, map, hipsT, hipsS) {
   };
 }
 /** 보정 정보로 src 현재 포즈를 tgt 본에 적용. rq: 이름→리그 기준 월드 회전(출력) */
-function applyRetarget(C, rig, src, sb, tb, rq, hipK = 0.5) {
+function applyRetarget(C, rig, src, sb, tb, rq, hipK = 0.5, soft = 0) {
   rig.updateMatrixWorld(true);
   const rigInv = rig.getWorldQuaternion(new THREE.Quaternion()).invert();
   src.updateMatrixWorld(true);
@@ -280,6 +328,8 @@ function applyRetarget(C, rig, src, sb, tb, rq, hipK = 0.5) {
   const sh = sb[C.cal.find(c => c.t === C.hipsT).s];
   sh.getWorldPosition(_v); rig.worldToLocal(_v);
   _v.sub(C.hipsSrc0); _v.x *= hipK; _v.z *= hipK;
+  // 부드러운 한계: 작은 골반 이동(무게 싣기·런지)은 그대로 → 발이 안 미끄러짐, 큰 이동만 압축(캐릭터가 충돌 위치에서 멀어지지 않게)
+  if (soft > 0) { const h = Math.hypot(_v.x, _v.z); if (h > 1e-5) { const k = soft * Math.tanh(h / soft) / h; _v.x *= k; _v.z *= k; } }
   _v.applyQuaternion(_q.copy(C.hipsParentQ).invert());
   const th = tb[C.hipsT];
   th.parent.getWorldScale(_s); rig.getWorldScale(_v2);
@@ -470,6 +520,7 @@ export function buildCharPerson(name, opts = {}) {
     restDir[sd] = [pl.clone().sub(pu).normalize(), ph.clone().sub(pl).normalize()];
   }
   const qtOf = {}; for (const c of C.cal) qtOf[c.t] = c.qt;
+  const fingers = []; src.traverse(o => { const m = FINGER_RE.exec(o.name); if (m) fingers.push([o, m[2]]); });
   // 가중치는 직접 관리: 기본 루프들끼리 크로스페이드, 원샷은 기본 위에 덮어씀(기본 = 1 - 원샷)
   const W8 = new Map(); // action -> { w, target, rate, kind }
   const R = {
@@ -515,9 +566,41 @@ export function buildCharPerson(name, opts = {}) {
       if (o && o.loop === THREE.LoopOnce && o.time >= o.getClip().duration - 1e-3) {
         const f = R.onDone; R.onDone = null; R.stopOneShot(0.3); f && f();
       }
-      applyRetarget(C, rig, src, sb, tb, rq);
+      if (R.grip && (R.grip.r > 0 || R.grip.l > 0)) {   // 무기 쥔 손가락 (손가락 키 없는 클립에서도 주먹)
+        const g = gripPose();
+        if (g) for (const [b, side] of fingers) { const q = g[b.name], w = side === 'r' ? R.grip.r : R.grip.l; if (q && w > 0) b.quaternion.slerp(q, w); }
+      }
+      applyRetarget(C, rig, src, sb, tb, rq, 1, 0.3);
+      if (R.armOut) for (const sd of ['L', 'R']) {   // 팔 간격: 내린 팔을 몸 밖으로 살짝 벌려 치마·몸통 관통 방지(든 팔은 그대로)
+        const ua = tb[K('upperArm_' + sd)], la = tb[K('lowerArm_' + sd)]; if (!ua || !la) continue;
+        const d = relPos(la, rig, _v2).sub(relPos(ua, rig, _v)).normalize();
+        const down = Math.max(0, -d.y); if (down < 0.05) continue;
+        R.rotBone(ua, _ax.set(0, 0, 1), (sd === 'L' ? 1 : -1) * R.armOut * down);
+      }
+      R.post?.(dt);
       if (vrm) updateVRM(dt);
     },
+    /** 절차 레이어용: 타깃 본을 리그 기준 축으로 돌린다(자식은 따라감) */
+    rotBone(b, axis, ang) {
+      if (typeof b === 'string') b = tb[b] || tb[K(b)];
+      if (!b || !ang) return;
+      const P = relQuat(b.parent, rig, _qa);
+      _qb.setFromAxisAngle(axis, ang);
+      b.quaternion.premultiply(_qc.copy(P).invert().multiply(_qb).multiply(P));
+    },
+    /** 절차 레이어용: 골반을 리그 기준으로 밀기 */
+    hipShift(x, y, z) {
+      const th = tb[C.hipsT]; if (!th) return;
+      th.parent.getWorldScale(_s); rig.getWorldScale(_v2);
+      th.position.addScaledVector(_v.set(x, y, z).applyQuaternion(_qa.copy(C.hipsParentQ).invert()), _v2.x / _s.x);
+    },
+    bone: (k) => tb[k] || tb[K(k)],
+    /** 루트 모션 클립이면 시간 t의 앞 방향 이동(월드 단위), 아니면 null */
+    rootFwd(k, t) {
+      const c = CH.clips[CLIP[k] || k], rm = c?.userData?.rm; if (!rm) return null;
+      return rmAt(rm, t) * C.srcScale * rig.scale.x;
+    },
+    rig, vrm,
     /** 팔 방향 덮어쓰기(들고 가기 등). 방향 = 몸 기준 (+Z 앞, +Y 위, +X 캐릭터 왼쪽) */
     armPose(sd, upDir, loDir, w) {
       const ua = K('upperArm_' + sd), la = K('lowerArm_' + sd), pa = tb[ua]?.parent?.name;
