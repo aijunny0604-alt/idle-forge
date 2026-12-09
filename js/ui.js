@@ -26,7 +26,7 @@ const icon = (d, size = 96, sil = false) => `<img class="ico" src="${itemIcon(d,
 /* ---------- 알림 ---------- */
 // 가운데 창(제작·모달)이 열려 있으면 알림은 겹치지 않게 작은 칩 하나로 모아 두었다가, 닫힌 뒤에 보여 준다
 const held = [];
-const focusOpen = () => document.body.dataset.panel === 'craft' || !$('#modal').classList.contains('hidden');
+const focusOpen = () => document.body.dataset.panel === 'craft' || !$('#modal').classList.contains('hidden') || document.body.classList.contains('mgOn');   // 제작 미니게임 중엔 알림을 모아 뒀다가 끝나고
 const plain = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent.trim(); };
 function holdChip() {
   let c = $('#toastHold');
@@ -49,10 +49,20 @@ export function toast(html) {
   showToast(html);
 }
 function showToast(html) {
-  const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = html;
-  const box = $('#toasts'); box.appendChild(t);
+  const box = $('#toasts');
+  // 같은 알림이 아직 떠 있으면 새로 쌓지 않고 ×N 으로 합친다 (자동 판매 '룰렛 티켓 +1' 등이 줄줄이 쌓이던 것)
+  const same = [...box.children].find(x => x._html === html && !x.classList.contains('out'));
+  if (same) {
+    same._n = (same._n || 1) + 1;
+    let c = same.querySelector('.tN'); if (!c) { c = document.createElement('b'); c.className = 'tN'; same.appendChild(c); }
+    c.textContent = ' ×' + same._n;
+    clearTimeout(same._t); same._t = setTimeout(() => { same.classList.add('out'); setTimeout(() => same.remove(), 400); }, 3800);
+    return;
+  }
+  const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = html; t._html = html;
+  box.appendChild(t);
   while (box.children.length > 4) box.firstChild.remove();
-  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 400); }, 3800);
+  t._t = setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 400); }, 3800);
 }
 let bannerT;
 export function banner(text) {
@@ -64,17 +74,22 @@ export function floatText(x, y, text, cls = '') {
   e.style.left = x + 'px'; e.style.top = y + 'px'; $('#fx2d').appendChild(e);
   setTimeout(() => e.remove(), 1200);
 }
+// 화면에 동시에 떠 있는 동전 수 상한 (후반 자동 판매가 0.3초마다 동전 수십 개를 뿌려 화면을 덮던 것 — 피드백 mxbo5mva)
+const COIN_MAX = 36;
+let coinLive = 0;
 export function coinsFly(fromX, fromY, n = 10) {
   const tgt = $('#goldIcon').getBoundingClientRect();
+  n = Math.min(n, COIN_MAX - coinLive);
+  if (n <= 0) { bumpGold(); return; }
   for (let i = 0; i < n; i++) {
-    const c = document.createElement('div'); c.className = 'coin'; $('#fx2d').appendChild(c);
+    const c = document.createElement('div'); c.className = 'coin'; $('#fx2d').appendChild(c); coinLive++;
     const sx = fromX + (Math.random() - .5) * 60, sy = fromY + (Math.random() - .5) * 40;
     const mx = sx + (Math.random() - .5) * 160, my = sy - 80 - Math.random() * 80;
     c.animate([
       { transform: `translate(${sx}px,${sy}px) scale(.4)`, opacity: 0 },
       { transform: `translate(${mx}px,${my}px) scale(1.1)`, opacity: 1, offset: .35 },
       { transform: `translate(${tgt.x + tgt.width / 2}px,${tgt.y + tgt.height / 2}px) scale(.6)`, opacity: 1 },
-    ], { duration: 700 + i * 45, easing: 'cubic-bezier(.3,.1,.3,1)' }).onfinish = () => { c.remove(); bumpGold(); };
+    ], { duration: 700 + i * 45, easing: 'cubic-bezier(.3,.1,.3,1)' }).onfinish = () => { c.remove(); coinLive--; bumpGold(); };
   }
 }
 function bumpGold() { const g = $('#goldBox'); g.classList.remove('bump'); void g.offsetWidth; g.classList.add('bump'); }
@@ -675,15 +690,30 @@ export function haggleOffer(cid, itemId, msg, counter) {
 }
 
 /* ---------- 미니게임 (타이밍) ---------- */
+/* 미니게임 창은 항상 화면 한가운데, 손님 줄·알림보다 위 (피드백 mxbo661x: 오른쪽 아래 구석에 떠서 손님 카드에 가려짐)
+   - 예전엔 모루의 화면 좌표(카메라가 아직 움직이는 중일 때 잰 값) 기준이라 구석으로 밀려나곤 했다
+   - 미니게임 동안 body.mgOn: 손님 줄·알림·콤보 알약을 숨기고, 새 알림은 모아 뒀다가 끝난 뒤 보여 준다 (focusOpen) */
+let mgOffT = 0;
+function centerMg(box) {
+  const el = box.querySelector('.mg'); if (!el) return;
+  el.style.left = '50%';
+  if (el.classList.contains('ring')) { el.style.top = Math.round(innerHeight * 0.46) + 'px'; return; }   // 원 과녁: 중심 기준
+  const h = el.offsetHeight || 300;
+  el.style.top = Math.max(64, Math.round((innerHeight - h) / 2 - innerHeight * 0.03)) + 'px';
+}
 function miniLoop(setup) {
   return new Promise(res => {
     const box = $('#mini'); box.innerHTML = setup.html; box.classList.remove('hidden');
+    clearTimeout(mgOffT); document.body.classList.add('mgOn'); centerMg(box);
     const t0 = performance.now(); let done = false, raf;
     const finish = (score, label) => {
       if (done) return; done = true; cancelAnimationFrame(raf);
       removeEventListener('keydown', key); box.removeEventListener('pointerdown', ptr); removeEventListener('keyup', kup); removeEventListener('pointerup', pup);
       box.classList.add('judged');
-      setTimeout(() => { box.classList.add('hidden'); box.classList.remove('judged'); box.innerHTML = ''; res(score); }, setup.hold ?? 260);
+      setTimeout(() => {
+        box.classList.add('hidden'); box.classList.remove('judged'); box.innerHTML = ''; res(score);
+        clearTimeout(mgOffT); mgOffT = setTimeout(() => document.body.classList.remove('mgOn'), 900);   // 단계 사이 짧은 틈엔 손님 줄이 깜빡이지 않게
+      }, setup.hold ?? 260);
     };
     const press = e => { if (done) return; const t = (performance.now() - t0) / 1000; const r = setup.press(t, e); if (r) finish(r.score, r.label); };
     const rel = () => { if (done || !setup.release) return; const t = (performance.now() - t0) / 1000; const r = setup.release(t); if (r) finish(r.score, r.label); };
@@ -935,8 +965,40 @@ function emojiPng(ch) {
 
 /* ---------- 돈 버는 연출 (단계별: 0 보통 · 1 두둑 · 2 대박) ---------- */
 let comboEl = null, comboT = 0;
-export function moneyFx(x, y, price, tier, combo, bonus) {
+/* 소란 조절 (피드백 mxbo5mva: 후반엔 화면을 다 가리고 정신없다)
+   - 도제 자동 판매(auto)는 1.5초 동안 모아서 숫자 하나(합계)로, 동전도 몇 개만, 대박 도장·콤보 알약·화면 번쩍임 없음
+   - 내가 직접 판 것(손님·경매)은 예전처럼 크게. 단, '대박 판매!' 도장은 4초에 한 번까지
+   - 금고 밑 '+금액' 꼬리표는 하나로 합쳐 갱신 */
+const AUTO_WIN = 1500, BIG_GAP = 4000;
+let lastBig = -1e9, autoAcc = null, gTagEl = null, gTagSum = 0, gTagT = 0;
+function goldTag(amount) {
+  const fx = $('#fx2d'), gb = $('#goldBox');
+  gb.classList.remove('rich'); void gb.offsetWidth; gb.classList.add('rich');
+  const r = gb.getBoundingClientRect();
+  if (gTagEl && gTagEl.isConnected) { gTagSum += amount; gTagEl.style.animation = 'none'; void gTagEl.offsetWidth; gTagEl.style.animation = ''; }
+  else { gTagSum = amount; gTagEl = document.createElement('div'); gTagEl.className = 'gTag'; fx.appendChild(gTagEl); }
+  gTagEl.textContent = '+' + fmt(gTagSum); gTagEl.style.left = (r.left + r.width / 2) + 'px'; gTagEl.style.top = (r.bottom + 4) + 'px';
+  clearTimeout(gTagT); const el = gTagEl; gTagT = setTimeout(() => { el.remove(); if (gTagEl === el) gTagEl = null; }, 1600);
+}
+function flushAuto() {
+  const a = autoAcc; autoAcc = null; if (!a) return;
   const fx = $('#fx2d');
+  const p = document.createElement('div'); p.className = 'mPop auto';
+  p.style.left = a.x + 'px'; p.style.top = (a.y - 40) + 'px';
+  p.innerHTML = `<span>+${fmt(a.sum)}</span>${a.n > 1 ? `<small>도제 판매 ×${a.n}</small>` : ''}`;
+  fx.appendChild(p); setTimeout(() => p.remove(), 1500);
+  coinsFly(a.x, a.y, Math.min(6, 2 + a.n));
+  SFX.coin(Math.min(5, 2 + a.n));
+}
+export function moneyFx(x, y, price, tier, combo, bonus, auto = false) {
+  const fx = $('#fx2d');
+  if (auto) {   // 도제 자동 판매: 모아서 한 번에, 조용하게
+    const a = autoAcc || (autoAcc = { sum: 0, n: 0, x, y });
+    a.sum += price + bonus; a.n++; a.x = x; a.y = y;
+    if (a.n === 1) setTimeout(flushAuto, AUTO_WIN);
+    goldTag(price + bonus);
+    return;
+  }
   // 1) 숫자가 0부터 굴러 올라가는 큰 금액
   const p = document.createElement('div'); p.className = 'mPop t' + tier;
   p.style.left = x + 'px'; p.style.top = (y - 40) + 'px';
@@ -946,17 +1008,15 @@ export function moneyFx(x, y, price, tier, combo, bonus) {
   const roll = t => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); sp.textContent = '+' + fmt(Math.round(price * e)); if (k < 1) requestAnimationFrame(roll); else p.classList.add('done'); };
   requestAnimationFrame(roll);
   setTimeout(() => p.remove(), 1500 + tier * 500);
-  // 2) 동전: 튀어 오른 뒤 금고로 빨려 들어간다
-  coinsFly(x, y, [8, 18, 32][tier]);
+  // 2) 동전: 튀어 오른 뒤 금고로 빨려 들어간다 (동시 개수 상한 — coinsFly)
+  coinsFly(x, y, [8, 16, 24][tier]);
   // 3) 소리: 동전이 쏟아지는 소리, 콤보가 높을수록 길게
   SFX.coin(Math.min(12, 4 + tier * 3 + Math.min(4, combo)));
   if (tier >= 1) SFX.perfect();
-  if (tier >= 2) { SFX.fanfare(); bigWin(price); }
-  // 4) 금고(골드 칸) 반짝 + 들어온 금액 꼬리표
-  const gb = $('#goldBox'); gb.classList.remove('rich'); void gb.offsetWidth; gb.classList.add('rich');
-  const r = gb.getBoundingClientRect(), tag = document.createElement('div');
-  tag.className = 'gTag'; tag.textContent = '+' + fmt(price + bonus); tag.style.left = (r.left + r.width / 2) + 'px'; tag.style.top = (r.bottom + 4) + 'px';
-  fx.appendChild(tag); setTimeout(() => tag.remove(), 1600);
+  const now = performance.now();
+  if (tier >= 2 && now - lastBig > BIG_GAP) { lastBig = now; SFX.fanfare(); bigWin(price); }
+  // 4) 금고(골드 칸) 반짝 + 들어온 금액 꼬리표 (하나로 합쳐 갱신)
+  goldTag(price + bonus);
   // 5) 연속 판매 콤보
   if (combo >= 2) showCombo(combo, bonus);
 }
@@ -964,10 +1024,11 @@ function bigWin(price) {
   const fx = $('#fx2d');
   const fl = document.createElement('div'); fl.className = 'goldFlash'; fx.appendChild(fl); setTimeout(() => fl.remove(), 900);
   const st = document.createElement('div'); st.className = 'bigStamp'; st.innerHTML = `<b>💰 대박 판매!</b><span>${fmt(price)} 골드</span>`; fx.appendChild(st); setTimeout(() => st.remove(), 2200);
-  for (let i = 0; i < 40; i++) {   // 위에서 쏟아지는 동전 비
-    const c = document.createElement('div'); c.className = 'coin rain'; fx.appendChild(c);
+  const rain = Math.min(24, Math.max(0, COIN_MAX + 12 - coinLive));
+  for (let i = 0; i < rain; i++) {   // 위에서 쏟아지는 동전 비 (동전 상한 안에서)
+    const c = document.createElement('div'); c.className = 'coin rain'; fx.appendChild(c); coinLive++;
     const x0 = Math.random() * innerWidth, d = 900 + Math.random() * 900, rot = (Math.random() - 0.5) * 720;
-    c.animate([{ transform: `translate(${x0}px,-40px) rotate(0)` }, { transform: `translate(${x0 + (Math.random() - 0.5) * 120}px,${innerHeight + 40}px) rotate(${rot}deg)` }], { duration: d, delay: Math.random() * 500, easing: 'cubic-bezier(.4,0,.8,.6)', fill: 'both' }).onfinish = () => c.remove();
+    c.animate([{ transform: `translate(${x0}px,-40px) rotate(0)` }, { transform: `translate(${x0 + (Math.random() - 0.5) * 120}px,${innerHeight + 40}px) rotate(${rot}deg)` }], { duration: d, delay: Math.random() * 500, easing: 'cubic-bezier(.4,0,.8,.6)', fill: 'both' }).onfinish = () => { c.remove(); coinLive--; };
   }
 }
 function showCombo(n, bonus) {

@@ -75,6 +75,8 @@ export const SPELLS = {
   emerald: { id: 'w', name: '독안개', icon: '☠️', elem: 'poison', color: '#5fe07a', desc: '독구름이 5초 동안 피해를 주고 받는 피해 +20%', cd: 7, mana: 25, cast: 'target', range: 10, shape: { t: 'circle', r: 3.2 }, dmg: 0.4, cloud: { r: 3.2, dur: 5, dps: 0.75, vuln: 0.2 }, vfx: 'poison', anim: 'cast' },
   amethyst: { id: 'w', name: '연쇄 번개', icon: '⚡', elem: 'shock', color: '#c48bff', desc: '번개가 적 5명을 타고 튄다', cd: 3, mana: 20, cast: 'target', range: 10, shape: { t: 'chain', jumps: 5, r: 5 }, dmg: 1.6, falloff: 0.88, stun: 0.25, vfx: 'chain', anim: 'cast' },
   dragon: { id: 'w', name: '용의 숨결', icon: '🐉', elem: 'fire', color: '#ffb020', desc: '앞으로 불길을 뿜어 연속 피해 + 화상', cd: 9, mana: 40, cast: 'aim', shape: { t: 'cone', r: 6.5, a: deg(60) }, dmg: 0.8, hits: 6, hitGap: 0.14, burn: { dps: 0.5, dur: 3 }, vfx: 'breath', anim: 'cast' },
+  // 보석이 없을 때 기본 주문: 마법진 → 하늘에서 빛기둥 낙뢰가 연달아 꽂힌다
+  starfall: { id: 'w', name: '별빛 낙뢰', icon: '🌟', elem: 'holy', color: '#ffe08a', desc: '마법진을 펼치고 하늘에서 낙뢰 5줄기를 연달아 내리꽂는다', cd: 4, mana: 25, cast: 'target', range: 10, delay: 0.4, strikes: 5, shape: { t: 'circle', r: 3 }, dmg: 1.5, kb: 2.5, stun: 0.3, vfx: 'smite', anim: 'cast' },
 };
 /* ---------- 궁극기 (R): 대장장이의 망치 ---------- */
 export const ULT = { id: 'r', name: '불꽃 망치 강림', icon: '🔥', desc: '하늘에서 거대한 불꽃 망치를 내려친다', cd: 25, mana: 50, cast: 'target', range: 9, delay: 0.9, shape: { t: 'circle', r: 4.2 }, dmg: 6, kb: 7, stun: 1.2, burn: { dps: 0.3, dur: 3 }, vfx: 'ult', anim: 'slam' };
@@ -141,8 +143,8 @@ export function buildLoadout(w, a, lv = S.lv) {
   const gemId = w && w.gem !== 'none' ? w.gem : a && a.gem !== 'none' ? a.gem : null;
   const gem = gemId ? GM[gemId] : null;
   const spellPow = gem ? atk * (0.8 + gem.mult * 0.5) * (1 + (af.spell || 0)) : 0;
-  const spell = gemId && SPELLS[gemId] ? { ...SPELLS[gemId], gem: gemId, pow: spellPow } : null;
-  const guard = a && GUARDS[a.bp] ? { ...GUARDS[a.bp] } : null;
+  const spell = gemId && SPELLS[gemId] ? { ...SPELLS[gemId], gem: gemId, pow: spellPow } : { ...SPELLS.starfall, gem: null, pow: atk * 0.9 * (1 + (af.spell || 0)) };   // 보석이 없어도 기본 마법
+  const guard = a && GUARDS[a.bp] ? { ...GUARDS[a.bp] } : { ...GUARDS.helm };   // 테스트 기간: 방어구 없어도 방어 기술(전투의 함성)
   const aspects = [...aspectsOf(w), ...aspectsOf(a)];
   const L = {
     w, a, wk, weapon: W, cls: W.cls, atk, def, hp, mana: 100,

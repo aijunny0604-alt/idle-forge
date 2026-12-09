@@ -90,6 +90,23 @@ body.dg #fxUI{display:none}
 #dg .dgNum{position:absolute;left:0;top:0;white-space:nowrap;will-change:transform;font-family:var(--fd,'GmarketSans',sans-serif);font-weight:700;line-height:1;color:#fff;
   -webkit-text-stroke:4px #2a140c;paint-order:stroke fill;text-shadow:0 3px 0 rgba(0,0,0,.45)}
 #dg .dgNum.crit{color:#ffd23a;-webkit-text-stroke-color:#7a1a00;text-shadow:0 3px 0 #4a0a00,0 0 12px rgba(255,160,40,.9)}
+#dg .dgNum.critHit{color:#fff3b0;background:linear-gradient(180deg,#fffbe0 10%,#ffd23a 45%,#ff8a1a 80%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  -webkit-text-stroke:5px #6a1000;filter:drop-shadow(0 0 10px rgba(255,170,40,.95)) drop-shadow(0 4px 0 #3a0600);letter-spacing:-1px;font-style:italic;text-align:center}
+#dg .dgNum.critHit small{display:block;font-size:.36em;letter-spacing:3px;-webkit-text-stroke:3px #6a1000;margin-bottom:-2px;font-style:italic}
+#dg .dgCritFx{position:absolute;inset:0;pointer-events:none;opacity:0;
+  background:radial-gradient(circle at 50% 50%,rgba(255,255,255,0) 30%,rgba(255,236,180,.0) 46%,rgba(255,200,90,.5) 100%),
+    repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,255,255,0) 0deg 5deg,rgba(255,248,220,.55) 5.6deg 6.2deg,rgba(255,255,255,0) 7deg 11deg);
+  -webkit-mask:radial-gradient(circle at 50% 50%,transparent 38%,#000 75%);mask:radial-gradient(circle at 50% 50%,transparent 38%,#000 75%)}
+#dg .dgCritFx.on{animation:dgCrit .34s ease-out}
+@keyframes dgCrit{0%{opacity:calc(.95*var(--p,1));transform:scale(1.08)}100%{opacity:0;transform:scale(1)}}
+#dg .dgCombo{position:absolute;right:26px;top:42%;display:flex;align-items:baseline;gap:6px;pointer-events:none;opacity:0;transition:opacity .4s;font-family:var(--fd,'GmarketSans',sans-serif);font-style:italic}
+#dg .dgCombo.on{opacity:1}
+#dg .dgCombo b{font-size:54px;font-weight:900;color:#fff;-webkit-text-stroke:5px #2a140c;paint-order:stroke fill;text-shadow:0 0 14px rgba(255,190,80,.8)}
+#dg .dgCombo small{font-size:22px;font-weight:900;color:#ffd23a;-webkit-text-stroke:4px #2a140c;paint-order:stroke fill}
+#dg .dgCombo.hot b{color:#ffb040;text-shadow:0 0 18px rgba(255,90,30,.95)}
+#dg .dgCombo.bump b{animation:dgBump .18s ease-out}
+@keyframes dgBump{0%{transform:scale(1.45)}100%{transform:scale(1)}}
+#dg .dgNum.holy{color:#ffeea0;-webkit-text-stroke-color:#5a3a00}
 #dg .dgNum.fire{color:#ffa060}
 #dg .dgNum.frost{color:#a8e0ff}
 #dg .dgNum.poison{color:#8af08a}

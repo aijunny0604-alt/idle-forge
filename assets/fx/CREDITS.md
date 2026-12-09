@@ -19,3 +19,8 @@
 - AI 생성 텍스처·플립북은 **하나도 쓰지 않았다** (Juggernaut XL 등 상업 제한 모델 미사용). 위 에셋은 전부 CC0 / MIT 라서 상업 판매 가능.
 - 나중에 생성 에셋을 추가한다면: 이미지 = stabilityai/stable-diffusion-xl-base-1.0 (CreativeML Open RAIL++-M) 또는 Animagine XL 4.0, 영상 = 상업 허용 라이선스(예: Wan 2.x Apache-2.0)만 쓰고 이 표에 모델·라이선스·프롬프트를 적는다.
 - kenney_splat07.webp: Kenney Splat Pack (splat07), CC0 — https://kenney.nl/assets/splat-pack — used as the ground scorch decal in dungeon skill impacts.
+
+## 추가 이펙트 (2026-12-09) — `assets/fx/scout/`
+CC0 플립북 11장(OpenGameArt Cethiel·Calinou·Luke.RUSTLTD·System G6, GitHub RPicster). 파일별 원본 URL·제작자·라이선스·가공은 `assets/fx/scout/CREDITS_scout.md`.
+게임에서 쓰는 곳: `js/dungeon/vfx.js` 의 `flip()` / `magicCircle()` (치명타 별빛·신성 타격·마법진·충격파).
+코드로 그린 것: 3D 검기 초승달 셰이더, 빛기둥 셰이더, 8갈래 별빛 캔버스 텍스처 — 프로젝트 자체 제작.

@@ -566,9 +566,13 @@ function buildFieldMap(zid, from) {
       const packs = meadow
         ? [[-18, 8, 'minion,minion,rogue'], [-10, -14, 'minion,mage'], [0, 4, 'rogue,rogue,minion'], [8, -12, 'minion,mage,minion'], [14, 14, 'warrior'], [20, -2, 'rogue,minion,mage'], [27, 12, 'minion,minion'], [30, -14, 'warrior,mage'], [34, 2, 'boss']]
         : [[24, 8, 'minion,rogue'], [18, -12, 'mage,minion'], [10, 18, 'rogue,rogue'], [-12, 14, 'minion,minion,mage'], [-14, -8, 'warrior'], [-22, 10, 'rogue,minion,mage'], [-20, -16, 'warrior,minion'], [-32, -12, 'boss']];
+      // 잡몹 떼: 한 번에 몰아 패는 맛 (광역기·연타 콤보용)
+      packs.push(...(meadow
+        ? [[-24, -4, 'minion,minion,minion,minion,minion'], [-4, 14, 'minion,minion,minion,rogue,minion'], [4, -6, 'minion,minion,minion,minion'], [12, 4, 'minion,rogue,minion,minion,minion,minion'], [22, -18, 'minion,minion,minion,mage'], [24, 20, 'minion,minion,minion,minion,minion'], [-14, 20, 'rogue,minion,minion,minion']]
+        : [[16, 0, 'minion,minion,minion,minion,minion'], [4, -16, 'minion,minion,minion,rogue'], [-6, 2, 'minion,minion,minion,minion,mage'], [-26, 0, 'minion,minion,minion,minion'], [-28, 18, 'minion,rogue,minion,minion,minion']]));
       let si = 0;
       for (const [px, pz, list] of packs) list.split(',').forEach((k, j) => {
-        let x = px + Math.cos(j * 2.1) * 1.6 * (j > 0), z = pz + Math.sin(j * 2.1) * 1.6 * (j > 0);
+        const rr = j > 0 ? 1.5 + Math.floor((j - 1) / 3) * 1.1 : 0; let x = px + Math.cos(j * 2.1) * rr, z = pz + Math.sin(j * 2.1) * rr;
         for (let t = 0; t < 12 && !col.walkable(x, z, 0.7); t++) { x = px + (R() - 0.5) * 5; z = pz + (R() - 0.5) * 5; }
         const id = `${zid}:m${si++}`;
         const o = { id, lv, drop: e => mobDrop(Z, e), name: `${ZD.defs[k].name} Lv.${lv + (k === 'boss' ? 2 : k === 'warrior' ? 1 : 0)}` };
@@ -603,7 +607,7 @@ function buildFieldMap(zid, from) {
       const t = e.id && track.get(e.id); if (!t) return;
       const st = townState();
       if (e.breakable) { depositBroken(e.id, e.kind); }
-      else { t.at = Date.now() + (e.boss ? 300 : e.elite ? 120 : 60) * 1000; st.stats.kills++; G.gainXp?.(2 + (G.S.stage || 0) * 3 + (e.elite ? 4 : 0) + (e.boss ? 12 : 0)); }
+      else { t.at = Date.now() + (e.boss ? 300 : e.elite ? 120 : e.kind === 'minion' ? 25 : 45) * 1000; st.stats.kills++; G.gainXp?.(2 + (G.S.stage || 0) * 3 + (e.elite ? 4 : 0) + (e.boss ? 12 : 0)); }
       t.enemy = null;
     },
     update(dt, api) {

@@ -5,7 +5,7 @@
    - 대장간 문 → 공방 장면, 광산 굴 → 대장간의 🏹 모험 패널(던전)
    ========================================================= */
 import * as G from '../game.js';
-import { W } from '../world.js';
+import { W, camTo, render } from '../world.js';
 import * as U from '../ui.js';
 import { UI } from '../ui.js';
 import { setScene } from '../audio.js';
@@ -47,9 +47,26 @@ function leave(next) {
   active = false; W.town = false; W.mg = false;
   const st = townState(); st.at = 'forge'; st.map = null; G.save();
   document.body.classList.remove('town');
-  setScene(G.S.stage === 0 ? 'alley' : 'shop');
+  restoreForge();
+  try { setScene(G.S.stage === 0 ? 'alley' : 'shop'); } catch (e) { console.warn('[town] scene', e); }
   dispatchEvent(new Event('resize'));
   if (next === 'dungeon') setTimeout(() => { U.openPanel('hunt'); U.toast('🕳️ 바위골 굴 — 사냥터를 골라 던전으로 들어가요'); }, 300);
+}
+/** 공방 장면을 확실히 되살린다 — 던전 엔진은 마지막 프레임을 '리네를 뺀 마을'로 그리고 끝나므로,
+ *  메인 장면이 바로 다시 그려지지 않으면 그 장면이 화면에 남는다 (피드백 mxbo36ru: 복귀했는데 캐릭터만 사라짐) */
+function restoreForge() {
+  try {
+    document.getElementById('dg')?.remove(); document.body.classList.remove('dg');
+    const s = W.smith;
+    if (s?.root) {
+      if (s.root.parent !== W.scene) W.scene.add(s.root);
+      s.root.visible = true;
+    }
+    if (!UI.busy) camTo('home');
+    W.cam.pos.copy(W.cam.tPos); W.cam.look.copy(W.cam.tLook); W.cam.vel.set(0, 0, 0); W.cam.lvel.set(0, 0, 0);   // 카메라도 바로 공방 자리로
+    W.camera.position.copy(W.cam.pos); W.camera.lookAt(W.cam.look);
+    render();                             // 남아 있던 마을 프레임을 즉시 공방 장면으로 덮는다
+  } catch (e) { console.warn('[town] restore forge', e); }
 }
 export function exitTown() { window.__dg?.finish?.('retreat'); }
 window.__town = { enterTown, exitTown, get active() { return active; } };

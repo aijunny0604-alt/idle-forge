@@ -59,8 +59,19 @@ G.on('review', r => {
   if (UI.panel === 'rev') U.renderPanel();
 });
 G.on('custLeave', ({ c }) => { U.say(c.id, '오늘은 그냥 갈게요…', 2000); setTimeout(() => customerLeave(c.id, false), 900); U.toast(`😞 ${c.name}이(가) 원하던 ${G.josa(U.wantText(c), '을', '를')} 못 찾고 떠났어요`); });
-G.on('apprMade', it => { apprPop(it); if (it.g >= 2) U.toast(`🧑‍🏭 도제가 ${tagName(it)}을(를) 만들었어요!`); });
-G.on('apprSold', ({ it, p }) => { apprPop(it); });
+// 도제 작업 알림: 반짝임은 0.6초에 한 번, '좋은 물건 만들었어요' 알림은 4초 동안 모아 한 줄로
+let apprPopAt = 0, apprGood = [], apprGoodT = 0;
+const apprSpark = it => { const t = performance.now(); if (t - apprPopAt > 600 || it.g >= 3) { apprPopAt = t; apprPop(it); } };
+G.on('apprMade', it => {
+  apprSpark(it);
+  if (it.g < 2) return;
+  apprGood.push(it);
+  if (!apprGoodT) apprGoodT = setTimeout(() => {
+    const list = apprGood.splice(0), best = list.reduce((a, b) => b.g > a.g ? b : a, list[0]); apprGoodT = 0;
+    U.toast(`🧑‍🏭 도제가 ${tagName(best)}${list.length > 1 ? ` 외 ${list.length - 1}점` : ''}을(를) 만들었어요!`);
+  }, 4000);
+});
+G.on('apprSold', ({ it, p }) => { apprSpark(it); });
 G.on('codex', it => { const s = toScreen(v3(-1.5, 2.2, -0.7)); });
 G.on('news', n => { U.banner(`📰 ${n.text}`); });
 G.on('scav_old', got => {
@@ -70,6 +81,8 @@ G.on('scav_old', got => {
   if (UI.panel) U.renderPanel();
 });
 G.on('money', ({ price, how, combo = 0, bonus = 0 }) => {
+  // 도제 자동 판매(wholesale)는 조용하게: 숫자는 모아서 하나로, 3D 동전·흔들림·번쩍임 없음 (피드백 mxbo5mva)
+  if (how === 'wholesale') { const s = toScreen(v3(-1.5, 1.2, -0.7)); U.moneyFx(s.x, s.y, price, G.moneyTier(price + bonus), combo, bonus, true); return; }
   const from = how === 'customer' ? toScreen(v3(3.7, 1.3, 0.55)) : how === 'auction' ? (() => { const r = document.getElementById('auctionBox').getBoundingClientRect(); return { x: r.x + 40, y: r.y + 30 }; })() : toScreen(v3(-1.5, 1.2, -0.7));
   const tier = G.moneyTier(price + bonus);
   U.moneyFx(from.x, from.y, price, tier, combo, bonus);
@@ -118,7 +131,7 @@ function applyStageDeco() { for (const d of W.room.deco) d.obj.visible = S.stage
 
 /* ---------- 단조 연출 ---------- */
 async function forge() {
-  if (UI.busy) return;
+  if (UI.busy || W.town || W.mg) return;   // 마을·던전 중엔 공방 연출(대장장이 걷기·카메라)을 돌리지 않는다
   const job = G.startForge(S.sel); if (!job) return;
   UI.busy = true; U.closePanel(); document.body.classList.add('busy');
   const bp = BP[job.sel.bp], ham = EQ.hammerBonus(), diff = bp.diff * ham.win, smith = W.smith;   // 장착 망치: 판정 구간·품질 (js/equip)
@@ -198,7 +211,7 @@ async function forge() {
 /* ---------- 직접 사냥 ---------- */
 async function hunt(id) {
   const h = G.HUNTS.find(x => x.id === id);
-  if (!h || UI.busy || G.huntCDLeft() > 0 || !G.huntOpen(h)) return;
+  if (!h || UI.busy || W.town || W.mg || G.huntCDLeft() > 0 || !G.huntOpen(h)) return;   // 마을 안에서 던전을 하나 더 겹쳐 띄우지 않는다
   UI.busy = true; U.closePanel(); U.closeModal(); document.body.classList.add('busy');
   const smith = W.smith;
   camTo('shop'); SFX.whoosh();
@@ -222,7 +235,7 @@ async function hunt(id) {
 /* ---------- 광산 ---------- */
 async function mine(id) {
   const v = G.VEINS.find(x => x.id === id);
-  if (!v || UI.busy || G.mineCDLeft() > 0 || !G.mineOpen(v)) return;
+  if (!v || UI.busy || W.town || W.mg || G.mineCDLeft() > 0 || !G.mineOpen(v)) return;
   UI.busy = true; U.closePanel(); U.closeModal(); document.body.classList.add('busy');
   const smith = W.smith;
   camTo('shop'); SFX.whoosh();
@@ -260,7 +273,7 @@ async function scavengeRun() {
 }
 /* ---------- 숙련 제작 (미니게임 생략) ---------- */
 async function quickForge(count) {
-  if (UI.busy || !G.canQuick(S.sel)) return;
+  if (UI.busy || W.town || W.mg || !G.canQuick(S.sel)) return;
   UI.busy = true; U.closePanel(); document.body.classList.add('busy');
   const smith = W.smith, at = v3(-1.5, 0.95, -0.72);
   camTo('anvil'); await walkTo(smith, SPOT.anvil.p, SPOT.anvil.r);
@@ -428,20 +441,26 @@ function pressFx(e, el) {
 /* ---------- 루프 ---------- */
 let last = performance.now(), simAcc = 0, saveAcc = 0;
 const SPEED = Math.max(1, +(params.get('speed') || 1));
+// 한 단계가 예외를 던져도 루프는 계속 돈다 — 예전엔 requestAnimationFrame 이 맨 끝이라 예외 한 번에 메인 루프가 영영 멈췄고,
+// 마을·던전에서 돌아온 직후라면 캔버스에 '리네가 빠진 마을 마지막 장면'이 그대로 남았다 (피드백 mxbo36ru)
+let loopErrAt = 0;
+const loopErr = (where, e) => { const t = performance.now(); if (t - loopErrAt > 3000) { loopErrAt = t; console.error('[loop] ' + where, e); } };
 function frame(t) {
+  requestAnimationFrame(frame);
   const dt = Math.min(0.1, (t - last) / 1000); last = t;
-  simAcc += dt * SPEED;
-  while (simAcc > 0.05) { G.step(0.05); simAcc -= 0.05; }
+  try {
+    simAcc += dt * SPEED;
+    while (simAcc > 0.05) { G.step(0.05); simAcc -= 0.05; }
+  } catch (e) { simAcc = 0; loopErr('step', e); }
   G.setHold(UI.busy || W.town || (!!UI.modalCtx && UI.modalCtx.type !== 'item'));
-  updateWorld(dt);
-  fxTick(dt);
-  // 게임 상태 ↔ 손님 모델 동기화
-  for (const c of S.customers) if (!W.customers.has(c.id)) spawnCustomerModel(c);
-  U.hud(dt);
-  if (!W.mg) render();
+  try { updateWorld(dt); } catch (e) { loopErr('world', e); }
+  try { fxTick(dt); } catch (e) { loopErr('fx', e); }
+  // 게임 상태 ↔ 손님 모델 동기화 (한 명이 실패해도 다른 손님·그리기는 계속)
+  for (const c of S.customers) if (!W.customers.has(c.id)) { try { spawnCustomerModel(c); } catch (e) { loopErr('spawn ' + c.id, e); } }
+  try { U.hud(dt); } catch (e) { loopErr('hud', e); }
+  if (!W.mg) { try { render(); } catch (e) { loopErr('render', e); } }
   saveAcc += dt; if (saveAcc > 5) { saveAcc = 0; G.save(); }
   W.fps = W.fps ? W.fps * 0.95 + (1 / Math.max(dt, 1e-4)) * 0.05 : 60;
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 addEventListener('beforeunload', G.save);

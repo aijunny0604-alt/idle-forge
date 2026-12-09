@@ -127,8 +127,8 @@ const AMB = {
   firefly: { n: 130, size: 0.3, fall: -0.02, sway: 0.7, spin: 0, blend: 'add', cols: ['#d8ff70', '#fff090', '#b8ff88'], yMax: 2.6, glow: 1, blink: 1 },
   dust:    { n: 200, size: 0.09, fall: -0.03, sway: 0.35, spin: 0, blend: 'add', cols: ['#ffcf90', '#ffe6c0', '#9fd8ff'], yMax: 4, glow: 0.6, blink: 0.4 },
 };
-export function createAmbient(kind, { box = 34, tier = 1 } = {}) {
-  const C = AMB[kind]; if (!C) return null;
+export function createAmbient(kind, { box = 34, tier = 1, over = null } = {}) {
+  const C = over ? { ...(AMB[kind] || AMB.dust), ...over } : AMB[kind]; if (!C) return null;   // over: 던전 테마용 변형(물방울·불씨 등)
   const n = Math.round(C.n * (tier >= 2 ? 1 : tier === 1 ? 0.75 : 0.45));
   const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), ph = new Float32Array(n), c = new THREE.Color();
   for (let i = 0; i < n; i++) {

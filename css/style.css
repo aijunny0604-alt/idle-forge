@@ -387,6 +387,10 @@ kbd{font-family:var(--fd);font-weight:var(--fdw);background:#fff;border-radius:6
 .mPop.t2 span{font-size:60px;color:#fff3a0;text-shadow:0 4px 0 #c07a00,0 0 30px #ffb020,0 0 2px #000}
 .mPop.t2 small{font-size:26px;color:#ff5a3a;text-shadow:0 2px 0 #fff}
 .mPop.done span{animation:mPunch .3s var(--spring)}
+.mPop.auto{animation:mPopIn .4s var(--spring) both,mPopOut .4s ease .9s forwards;opacity:.92}
+.mPop.auto span{font-size:22px}
+.mPop.auto small{font-size:13px;color:#ffe9c0;text-shadow:0 1px 0 #6a4020}
+.toast .tN{margin-left:4px;color:#e0663a;font-weight:800}
 @keyframes mPopIn{from{transform:translate(-50%,-20%) scale(.3);opacity:0}to{transform:translate(-50%,-90%) scale(1);opacity:1}}
 @keyframes mPopOut{to{transform:translate(-50%,-200%) scale(.9);opacity:0}}
 @keyframes mPunch{50%{transform:scale(1.25)}}

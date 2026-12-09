@@ -967,3 +967,9 @@ body[data-panel=craft] #toasts,body:has(#modal:not(.hidden)) #toasts{top:96px!im
 /* 의뢰 손님 도안 바로가기 */
 .btn.questBp{margin:0 0 10px;background:linear-gradient(#FFF3C4,#FFE08A);color:var(--cz-ink);box-shadow:inset 0 0 0 2px #F2C14E,0 4px 0 #D9A53A;animation:czBreathQ 1.6s ease-in-out infinite}
 @keyframes czBreathQ{50%{box-shadow:inset 0 0 0 2px #F2C14E,0 4px 0 #D9A53A,0 0 18px rgba(255,200,80,.8)}}
+
+/* ---------- 제작 미니게임: 화면 한가운데 · 맨 위 (피드백 mxbo661x) ----------
+   #mini 는 transform 없는 position:fixed 컨테이너 — 안의 .mg(position:fixed)가 뷰포트 기준으로 놓인다 (컨테이닝 블록 함정 없음) */
+#mini{z-index:66}
+body.mgOn #custQ,body.mgOn #toasts,body.mgOn .comboPill,body.mgOn #bubbles{opacity:0!important;pointer-events:none!important;transition:opacity .2s}
+

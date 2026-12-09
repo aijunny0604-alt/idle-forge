@@ -14,7 +14,7 @@ export function createHud(L, h, { onSkill, onDodge, onPotion, onExit }) {
   const wName = L.w ? L.w.name : '낡은 망치';
   root.innerHTML = `
     <div class="dgView"></div>
-    <div class="dgLayer dgLabels"></div><div class="dgLayer dgBars"></div><div class="dgLayer dgNums"></div>
+    <div class="dgLayer dgLabels"></div><div class="dgLayer dgBars"></div><div class="dgLayer dgNums"></div><div class="dgCritFx"></div><div class="dgCombo"><b>0</b><small>HIT</small></div>
     <div class="dgTop"><div class="dgRoom"><b></b><small></small></div></div>
     <div class="dgBoss"><b></b><div class="bb"><i class="lag"></i><i class="cur"></i></div><small></small></div>
     <div class="dgGear">
@@ -37,7 +37,7 @@ export function createHud(L, h, { onSkill, onDodge, onPotion, onExit }) {
       </div>
       <div class="orb mp"><i></i><span></span></div>
     </div>
-    <div class="dgHint">${h.hint || `🖱️ 누르고 있기: 이동 · 적 클릭: 공격(누르고 있으면 연계) · <kbd>Shift</kbd>+클릭: 제자리 공격 · <kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd><kbd>R</kbd> 기술 · <kbd>Space</kbd> 구르기 · <kbd>1</kbd> 물약 · <kbd>T</kbd> 귀환`}</div>
+    <div class="dgHint">${h.hint || `🖱️ 누르고 있기: 이동 · 적 클릭: 공격(누르고 있으면 연계) · <kbd>Shift</kbd>+클릭: 제자리 공격 · <kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd><kbd>R</kbd> 기술 · <kbd>Space</kbd> 구르기 · <kbd>1</kbd> 물약 · <kbd>2</kbd>~<kbd>7</kbd> 마법 바꿔 쓰기(테스트) · <kbd>T</kbd> 귀환`}</div>
     <div class="dgEnd"></div>
     <div class="dgLoad"><div><b>${h.loadTitle || `${h.icon} ${esc(h.name)} — 지하 묘실`}</b><small>${h.loadSub || '횃불을 켜는 중…'}</small><i></i></div></div>`;
   document.body.appendChild(root);
@@ -56,10 +56,12 @@ export function createHud(L, h, { onSkill, onDodge, onPotion, onExit }) {
   /* --- 데미지 숫자: DOM 풀, 월드 좌표를 매 프레임 화면으로 투영 --- */
   const POOL = [], live = [];
   const getNum = () => { const e = POOL.pop() || document.createElement('div'); nums.appendChild(e); return e; };
-  function num(pos, text, kind, scale = 1) {
-    const e = getNum(); e.className = 'dgNum ' + kind; e.textContent = text;
-    e.style.fontSize = Math.round((kind === 'crit' ? 30 : kind === 'hurt' ? 26 : 22) * scale) + 'px';
-    live.push({ e, pos: pos.clone(), t: 0, dx: (Math.random() - 0.5) * 50, life: kind === 'crit' ? 1.15 : 0.9 });
+  function num(pos, text, kind, scale = 1, o = {}) {
+    const e = getNum(), big = o.critHit; e.className = 'dgNum ' + kind + (big ? ' critHit' : '');
+    if (big) e.innerHTML = `<small>CRITICAL</small>${esc(text)}`; else e.textContent = text;
+    e.style.fontSize = Math.round((big ? 40 : kind === 'crit' ? 30 : kind === 'hurt' ? 26 : 22) * scale) + 'px';
+    let stack = 0; for (const n of live) if (n.t < 0.3 && n.pos.distanceToSquared(pos) < 4) stack++;   // 같은 자리에 겹치면 위로 쌓기
+    live.push({ e, pos: pos.clone(), t: 0, sy: Math.min(stack, 6) * (big ? 34 : 22), dx: (Math.random() - 0.5) * (big ? 30 : 70) + (stack % 2 ? 1 : -1) * Math.min(stack, 4) * 14, life: big ? 1.35 : kind === 'crit' ? 1.15 : 0.85, big, rot: big ? (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 5) : 0 });
     if (live.length > 60) { const o = live.shift(); o.e.remove(); POOL.push(o.e); }
   }
   /* --- 적 체력바 (피해 입은 적만) --- */
@@ -131,13 +133,25 @@ export function createHud(L, h, { onSkill, onDodge, onPotion, onExit }) {
     },
     flashSkill(k) { const b = skBtn[k]; if (!b) return; b.classList.remove('fire'); void b.offsetWidth; b.classList.add('fire'); },
     num, enemyBar, dropBar, lootLabel, feed,
+    /** 치명타 화면 연출: 섬광 + 집중선 */
+    critFlash(power = 1) { const c = $('.dgCritFx'); c.style.setProperty('--p', Math.min(1, power).toFixed(2)); c.classList.remove('on'); void c.offsetWidth; c.classList.add('on'); },
+    /** 연타 카운터 */
+    combo(n) { const c = $('.dgCombo'); if (n < 3) { c.classList.remove('on'); return; } c.querySelector('b').textContent = n; c.classList.add('on'); c.classList.toggle('hot', n >= 20); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); },
     /** 매 프레임: 숫자·체력바·이름표 투영 */
     frame(dt, project, enemies, loots) {
       for (let i = live.length - 1; i >= 0; i--) {
         const n = live[i]; n.t += dt; const k = n.t / n.life;
         if (k >= 1) { n.e.remove(); POOL.push(n.e); live.splice(i, 1); continue; }
-        const s = project(n.pos); const pop = k < 0.12 ? 0.4 + k / 0.12 * 0.9 : k < 0.25 ? 1.3 - (k - 0.12) / 0.13 * 0.3 : 1;
-        n.e.style.transform = `translate(${(s.x + n.dx * k).toFixed(1)}px,${(s.y - 40 - k * 70).toFixed(1)}px) translate(-50%,-50%) scale(${pop.toFixed(2)})`;
+        const s = project(n.pos); let pop, y, x, r = 0;
+        if (n.big) {   // 치명타: 크게 쾅 박히고(3배→0.9) 튕긴 뒤 잠깐 머물렀다가 떠오름
+          const a = n.t;
+          pop = a < 0.07 ? 3 - a / 0.07 * 2.1 : a < 0.16 ? 0.9 + (a - 0.07) / 0.09 * 0.28 : a < 0.26 ? 1.18 - (a - 0.16) / 0.1 * 0.18 : 1;
+          r = n.rot * Math.max(0, 1 - a / 0.2); x = s.x + n.dx * k; y = s.y - 56 - n.sy - Math.max(0, k - 0.45) * 120;
+        } else {       // 일반: 톡 튀어 오르며 옆으로 포물선
+          pop = k < 0.08 ? 1.7 - k / 0.08 * 0.85 : k < 0.18 ? 0.85 + (k - 0.08) / 0.1 * 0.15 : 1;
+          x = s.x + n.dx * k; y = s.y - 40 - n.sy - (k * 150 - k * k * 90);
+        }
+        n.e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${pop.toFixed(2)}) rotate(${r.toFixed(1)}deg)`;
         n.e.style.opacity = k > 0.75 ? ((1 - k) / 0.25).toFixed(2) : '1';
       }
       for (const e of enemies) {

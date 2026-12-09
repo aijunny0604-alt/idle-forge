@@ -24,11 +24,13 @@ import { SFX, pushScene, popScene } from '../audio.js';
 import { QUALITY } from '../post.js';
 import { preloadDungeon, makeMonster, makeHero, partMesh, A as ASSETS } from './assets.js';
 import { buildLevel, ROOMS } from './level.js';
+import { themeFor, prepareTheme, CRYPT_ENV } from './themes.js';
 import { buildNav } from './nav.js';
 import { createDungeonFx } from './vfx.js';
 import { MoodGradeShader, setGrade, DUNGEON_GRADE, createAmbient } from '../mood.js';
 import { createHud } from './hud.js';
-import { buildLoadout } from './loadout.js';
+import { preloadBestiary, makeCreature, bestiaryDefs, pickVariant } from './bestiary.js';
+import { buildLoadout, SPELLS } from './loadout.js';
 import { equipReady, dressPerson, undress, bossEquipDrops } from './equip_adapter.js';
 
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -200,7 +202,11 @@ export async function runDungeon(h, opt = {}) {
   const hud = createHud(L, h, { onSkill: k => castSkill(k), onDodge: () => dodge(), onPotion: () => potion(), onExit: () => recall() });
   document.body.classList.add('dg');
   W.mg = true;
-  await Promise.all([preloadDungeon(), equipReady]);
+  const TH = MAP ? null : themeFor(h);   // 사냥터별 던전 테마 (js/dungeon/themes.js), null = 기본 지하 묘지
+  const TE = TH?.env || CRYPT_ENV;
+  await Promise.all([preloadDungeon(), preloadBestiary(), equipReady, prepareTheme(TH)]);
+  const VCTX = MAP ? 'field:' + MAP.id : h.id;   // 도감 변종 테마 (js/dungeon/bestiary.js)
+  Object.assign(D, bestiaryDefs(D, VCTX));
 
   /* ---------- 장면 ---------- */
   const renderer = W.renderer;
@@ -209,11 +215,11 @@ export async function runDungeon(h, opt = {}) {
   const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.1, 120);
   const env = MAP ? MAP.env(scene, camera) : null;   // 맵: 하늘·안개·해 (마을·들판)
   if (!env) {
-    scene.background = new THREE.Color('#0d0a12');
-    scene.fog = new THREE.Fog('#0d0a12', 17, 36);
-    scene.add(new THREE.HemisphereLight('#a99cd0', '#3a2418', 1.25));
+    scene.background = new THREE.Color(TE.bg);
+    scene.fog = new THREE.Fog(TE.bg, TE.fog[0], TE.fog[1]);
+    scene.add(new THREE.HemisphereLight(TE.hemi[0], TE.hemi[1], TE.hemi[2]));
   }
-  const moon = env?.sun || new THREE.DirectionalLight('#c8d0ff', 1.15);
+  const moon = env?.sun || new THREE.DirectionalLight(TE.moon[0], TE.moon[1]);
   if (!env) {
     moon.castShadow = true; moon.shadow.mapSize.setScalar(QUALITY.tier >= 2 ? 2048 : 1024);
     Object.assign(moon.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 50 });
@@ -221,15 +227,15 @@ export async function runDungeon(h, opt = {}) {
     scene.add(moon, moon.target);
   }
   const sunOff = env?.sunOff || v3(-6, 18, 8);
-  const pLight = new THREE.PointLight('#ffb878', env ? (env.pLight ?? 0) : 9, 10, 1.6); scene.add(pLight);
-  const torchLights = Array.from({ length: env ? (env.torchLights ?? 0) : QUALITY.tier >= 1 ? 4 : 2 }, () => { const l = new THREE.PointLight('#ff9a48', 0, 8, 1.8); scene.add(l); return l; });
+  const pLight = new THREE.PointLight(env ? '#ffb878' : TE.pLight[0], env ? (env.pLight ?? 0) : TE.pLight[1], 10, 1.6); scene.add(pLight);
+  const torchLights = Array.from({ length: env ? (env.torchLights ?? 0) : QUALITY.tier >= 1 ? 4 : 2 }, () => { const l = new THREE.PointLight(env ? '#ff9a48' : TE.torch, 0, 8, 1.8); scene.add(l); return l; });
 
   const MAPAPI = {};   // 맵 훅에 넘기는 엔진 손잡이 (아래에서 채움)
-  const level = MAP ? await MAP.build(scene, MAPAPI) : buildLevel(scene);
+  const level = MAP ? await MAP.build(scene, MAPAPI) : buildLevel(scene, TH);
   const RM = level.ROOMS || ROOMS;
   const nav = await buildNav(level);
-  const fx = createDungeonFx(scene);
-  for (const t of level.torches) fx.torch(t);
+  const fx = createDungeonFx(scene); scene.userData.cam = camera;
+  for (const t of level.torches) level.flame ? level.flame(fx, t) : fx.torch(t);
 
   // 후처리: 상점과 같은 공식 패스(블룸·색보정·비네트)
   const T0 = { pr: Math.min(devicePixelRatio, QUALITY.tier >= 2 ? 1.75 : QUALITY.tier === 1 ? 1.25 : 1) };
@@ -239,13 +245,13 @@ export async function runDungeon(h, opt = {}) {
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new Bloom160(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.55, 0.82); bloom.enabled = QUALITY.tier >= 1; composer.addPass(bloom);
   // 무드 색보정(js/mood.js): 마을·들판은 시간대×계절×날씨로, 던전은 청록 그림자+횃불빛
-  const PG = env?.post || { bloom: [0.5, 0.55, 0.82] };
+  const PG = env?.post || { bloom: TE.bloom };
   if (PG.bloom) { bloom.strength = PG.bloom[0]; bloom.radius = PG.bloom[1]; bloom.threshold = PG.bloom[2]; }
   const grade = new ShaderPass(MoodGradeShader); composer.addPass(grade);
-  const moodNow = () => env?.mood ? env.mood() : DUNGEON_GRADE;
+  const moodNow = () => env?.mood ? env.mood() : (TE.grade || DUNGEON_GRADE);
   setGrade(grade, moodNow());
-  const dust = env ? null : createAmbient('dust', { box: 26, tier: QUALITY.tier });
-  if (dust) scene.add(dust);
+  const dusts = env ? [] : TE.ambient.map(a => createAmbient(a.kind, { box: 26, tier: QUALITY.tier, over: a.over })).filter(Boolean);   // 공기 입자 (테마별: 물방울·불씨·눈·반딧불)
+  for (const d of dusts) scene.add(d);
   composer.addPass(new OutputPass());
   const resize = () => {
     grade.uniforms.uAspect.value = innerWidth / innerHeight;
@@ -360,8 +366,12 @@ export async function runDungeon(h, opt = {}) {
     return CH.clips[k] || CH.clips[MON_MAP[n]] || null;
   }
   function spawnEnemy(kind, pos, room, o = {}) {
-    const d = D[kind];
-    const m = d.make ? d.make(o) : makeMonster(d.model, { scale: d.scale || 1, tint: d.tint, weapons: d.weapons });
+    let d = D[kind];
+    if (!d.make && !o.noVariant) {   // 일반 종류 → 사냥터/구역 테마 변종 (e.kind 는 일반 종류 그대로: 재생성·보상 규칙 유지)
+      const vk = pickVariant(kind, D, VCTX);
+      if (vk !== kind && D[vk]) { if (o.name) o = { ...o, name: o.name.replace(d.name, D[vk].name) }; d = D[vk]; }
+    }
+    const m = d.make ? d.make(o) : d.creature ? makeCreature(d, o) : makeMonster(d.model, { scale: d.scale || 1, tint: d.tint, weapons: d.weapons });
     m.root.position.copy(pos); m.root.rotation.y = d.make ? (o.ry ?? rnd(0, 6.28)) : rnd(-0.6, 0.6) + Math.PI;
     scene.add(m.root);
     if (d.make) {   // 부술 수 있는 자원 덩이(광맥·결정·약초·통나무): AI·동작 없음, 일반 공격·기술로 부순다
@@ -370,17 +380,19 @@ export async function runDungeon(h, opt = {}) {
         elite: false, boss: false, path: [], pathT: 0, headPos: v3(), dead: false, phase: 1, scale: 1, home: pos.clone(), breakable: true, drop: o.drop, id: o.id, shake: 0 };
       e.play = () => {}; enemies.push(e); return e;
     }
-    if (!monStrides[d.model]) {
+    const mk = d.creature ? 'c:' + d.creature : d.model;
+    if (m.stride) monStrides[mk] ||= m.stride;
+    else if (!monStrides[mk]) {
       const get = m.ual ? monClip : n => ASSETS.clips[n];
       const r = measureClips(m.body, { Running_A: get('Running_A'), Walking_A: get('Walking_A') }, null, m.ual ? /^foot_[lr]$/ : /^foot\.[lr]$/);
       const sc = m.body.scale.x;
-      monStrides[d.model] = { run: (r.Running_A?.stride || 6 / sc) * sc, walk: (r.Walking_A?.stride || 2.5 / sc) * sc };
+      monStrides[mk] = { run: (r.Running_A?.stride || 6 / sc) * sc, walk: (r.Walking_A?.stride || 2.5 / sc) * sc };
     }
-    monStride = monStrides[d.model];
+    monStride = monStrides[mk];
     const e = {
       kind, name: d.name, def: d, foe: d.foe, pos: pos.clone(), vel: v3(), r: d.r * (d.scale || 1) * 0.9, face: m.root.rotation.y,
       hp: d.hp, max: d.hp, atk: d.atk, spd: d.spd * rnd(0.92, 1.08), room, state: o.state || 'dormant', t: o.state === 'wake' ? 0.9 : 0, cd: rnd(0.3, 1.2),
-      m, an: makeAnimator(m.mixer, m.ual ? monClip : n => ASSETS.clips[n]), flash: 0, st: { burn: null, freeze: 0, slow: 0, stun: 0, vuln: 0, bleed: null }, elite: !!d.elite, boss: !!d.boss,
+      m, an: makeAnimator(m.mixer, m.clipOf || (m.ual ? monClip : n => ASSETS.clips[n])), stride: monStride, flash: 0, st: { burn: null, freeze: 0, slow: 0, stun: 0, vuln: 0, bleed: null }, elite: !!d.elite, boss: !!d.boss,
       path: [], pathT: 0, headPos: v3(), dead: false, phase: 1, pattern: 0, tele: null, scale: d.scale || 1, home: pos.clone(), wander: null, wanderT: rnd(0, 3), idleT: 0,
       drop: o.drop, id: o.id, lv: o.lv,
     };
@@ -390,6 +402,7 @@ export async function runDungeon(h, opt = {}) {
     if (e.state === 'dormant') e.an.setBase('Skeletons_Inactive_Floor_Pose', 1, 0.01);
     else if (e.state === 'patrol') e.an.setBase('Idle', 1, 0.01);
     else { e.an.setBase('2H_Melee_Idle', 1, 0.01); e.play('Skeletons_Awaken_Standing', { speed: 1.2 }); }
+    if (d.aura && !d.boss) e.aura = fx.loop(d.aura[0], pos.clone(), d.aura[1], d.aura[2]);
     enemies.push(e);
     return e;
   }
@@ -494,10 +507,18 @@ export async function runDungeon(h, opt = {}) {
   const up = () => { mouse.down = false; mouse.onEnemy = null; if (P.atkQueued === 'here') P.atkQueued = false; };
   view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
   view.addEventListener('contextmenu', e => e.preventDefault());
+  // 테스트 기간: 숫자 2~7 = 마법 6종을 바로 바꿔서 시전 (보석 없이도). 정식 출시 땐 보석 장착으로만
+  const TEST_SPELLS = { Digit2: 'starfall', Digit3: 'ruby', Digit4: 'sapphire', Digit5: 'emerald', Digit6: 'amethyst', Digit7: 'dragon' };
+  function testSpell(id) {
+    const base = SPELLS[id]; if (!base) return;
+    if (L.spell?.name !== base.name) { L.spell = { ...base, gem: id, pow: L.spell?.pow || L.atk }; cds.w.left = 0; cds.w.max = base.cd; cds.w.mana = base.mana; hud.feed(`${base.icon} <b>${base.name}</b> 준비`); const ic = document.querySelector('#dg [data-sk="w"] em'); if (ic) ic.textContent = base.icon; }
+    castSkill('w');
+  }
   const onKey = e => {
     if (result || hud.modal) return;
     const k = e.code;
     if (k === 'KeyQ') castSkill('q'); else if (k === 'KeyW') castSkill('w'); else if (k === 'KeyE') castSkill('e'); else if (k === 'KeyR') castSkill('r');
+    else if (TEST_SPELLS[k]) testSpell(TEST_SPELLS[k]);
     else if (k === 'Space') dodge(); else if (k === 'Digit1') potion(); else if (k === 'KeyT') recall(); else if (k === 'Escape') askLeave(); else return;
     e.preventDefault();
   };
@@ -559,6 +580,7 @@ export async function runDungeon(h, opt = {}) {
 
   /* ---------- 타격 감각: 히트스톱 · 흔들림 · 슬로모션 ---------- */
   let hitStop = 0, shakeA = 0, slowmo = 0, camZoom = 1;
+  const combo = { n: 0, t: 0 }; let camPunch = 1;   // 연타 카운터 (2.2초 안에 다음 타격이 없으면 끊김)
   const camKick = v3(), camKickV = v3();
   let userZoom = 1;   // 마우스 휠 줌 (0.7 ~ 1.6)
   const onWheel = ev => { userZoom = clamp(userZoom * (ev.deltaY > 0 ? 1.08 : 1 / 1.08), 0.7, 1.6); };
@@ -601,7 +623,9 @@ export async function runDungeon(h, opt = {}) {
     e.hp -= dmg; e.flash = 1; e._lag = e._lag ?? 1;
     if (e.state === 'patrol') aggro(e);
     const big = clamp(dmg / e.max, 0, 1);
-    hud.num(e.pos.clone().setY(1.6 * e.scale), G.fmt(dmg) + (crit ? '!' : ''), crit ? 'crit' : o.elem || 'dmg', clamp(0.9 + big * 1.4 + (crit ? 0.35 : 0) + (o.finisher ? 0.2 : 0), 0.85, 2.4));
+    hud.num(e.pos.clone().setY(1.6 * e.scale), G.fmt(dmg) + (crit ? '!' : ''), crit ? 'crit' : o.elem || 'dmg', clamp(0.9 + big * 1.4 + (crit ? 0.35 : 0) + (o.finisher ? 0.2 : 0), 0.85, 2.4), { critHit: crit && !o.quiet });
+    if (!(o.quiet && o.noCrit)) { combo.n++; combo.t = 2.2; hud.combo(combo.n); }
+    if (crit && !o.quiet) { hud.critFlash(0.55 + big * 1.5 + (o.finisher ? 0.3 : 0)); if (!QUALITY.reduceMotion) camPunch = Math.min(camPunch, 0.93 - big * 0.05); }
     if (e.breakable) { e.shake = 1; e.def.onHit?.(e, fx); }
     if (o.kb && !e.boss && !e.breakable) { const k = o.kb * (1 - (e.def.kbRes || 0)); const dir = o.from ? e.pos.clone().sub(o.from).setY(0).normalize() : fwdOf(o.dir ?? P.face); e.vel.addScaledVector(dir, k * 2.4); }
     if (o.stun) e.st.stun = Math.max(e.st.stun, o.stun * (e.boss ? 0.3 : 1));
@@ -623,8 +647,8 @@ export async function runDungeon(h, opt = {}) {
       fx.hitAt(e.pos, o.color || trailCol, 0.7 + big * 2 + (o.finisher ? 0.6 : 0), crit);
       SFX.clank(crit ? 1.3 : 0.75 + big + (heavyW ? 0.2 : 0));
       if (crit) SFX.perfect();
-      stop(0.06 + (heavyW ? 0.02 : 0) + (crit ? 0.025 : 0) + (o.finisher ? 0.02 : 0) + big * 0.03);
-      shake(0.05 + big * 0.15 + (crit ? 0.06 : 0) + (heavyW ? 0.04 : 0));
+      stop(0.06 + (heavyW ? 0.02 : 0) + (crit ? 0.06 : 0) + (o.finisher ? 0.03 : 0) + big * 0.04);
+      shake(0.06 + big * 0.18 + (crit ? 0.1 : 0) + (heavyW ? 0.05 : 0));
     }
     // 피격 경직(맞는 동작 클립) — 공격 준비 중인 적·보스는 번쩍임만 (예고가 끊기지 않게)
     if (e.st.stun <= 0 && !e.boss && !e.breakable && e.state !== 'windup' && !o.quiet && e.hp > 0) { e.play(Math.random() < 0.5 ? 'Hit_A' : 'Hit_B', { fade: 0.05, speed: 1.3 }); e.hitAnim = 0.32; }
@@ -691,7 +715,7 @@ export async function runDungeon(h, opt = {}) {
   function openGate() {
     if (level.gate.open) return;
     level.gate.open = true; SFX.reveal(3); shake(0.15);
-    hud.feed('🔓 <b>망자의 왕좌</b>의 철창이 올라간다…');
+    hud.feed(`🔓 <b>${RM.find(r => r.boss)?.name || '망자의 왕좌'}</b>의 철창이 올라간다…`);
     const g = level.gate.mesh; let k = 0;
     const tick = () => { k += 0.02; g.position.y = -k * 2.6; if (k < 1) requestAnimationFrame(tick); else g.visible = false; };
     tick();
@@ -772,6 +796,8 @@ export async function runDungeon(h, opt = {}) {
     if (a.hitsDone === 1 || (ab.hits || 1) > 1) {
       const kind = ['stab', 'pierce', 'thrust', 'dash'].includes(ab.vfx) ? 'stab' : ab.vfx === 'slam' || fin ? 'slam' : 'cleave';
       if (!(a.kind === 'basic' && !fin && wTip)) fx.swing(P.pos, dir, trailCol, (ab.shape.r || ab.shape.len || 2) * (fin ? 1.1 : 0.9), kind);
+      else fx.arc(P.pos, dir, (ab.shape.r || ab.shape.len || 2) * 0.95, trailCol, kind === 'stab' ? { stab: true } : { flip: a.step % 2 === 1, roll: a.step % 2 ? 0.3 : -0.3, tilt: (a.step % 3 - 1) * 0.2 });   // 무기 궤적이 있어도 3D 검기는 겹쳐 보여준다
+      if (list.length) kick(fwdOf(dir), fin ? 0.06 : 0.025);   // 휘두른 방향으로 카메라가 살짝 끌려감(무게감)
       if (a.kind === 'q') { fx.skillImpact(origin.clone().addScaledVector(fwdOf(dir), ab.shape.off || 1.2), (ab.shape.r || ab.shape.w || 1.6) * 0.75, L.spell?.elem || 'holy', 0.8); shake(0.2); }
     }
     if ((ab.vfx === 'quake' && a.hitsDone === 1) || (fin && heavyW)) { const c = ab.shape.off ? origin.clone().addScaledVector(fwdOf(dir), ab.shape.off) : origin; fx.groundSlam(c, ab.shape.r || 2.5, trailCol); shake(0.22); SFX.clank(1.4); }
@@ -830,6 +856,8 @@ export async function runDungeon(h, opt = {}) {
     P.act = null; P.recall = 0;
     P.mp -= ab.mana || 0; cd.left = cd.max = ab.cd * (1 - L.cdr);
     hud.flashSkill(k); P.target = null; P.atkQueued = false;
+    { const EC = { fire: '#ff7a2a', frost: '#7ad8ff', poison: '#6add4a', shock: '#b07aff', holy: '#ffe28a' };   // 발밑 마법진 (주문·궁극기·방어)
+      if (k !== 'q') { fx.magicCircle(P.pos, k === 'r' ? 2.2 : 1.4, k === 'w' ? EC[ab.elem] || '#9ad8ff' : k === 'r' ? '#ffb040' : '#c8d8ff', k === 'r' ? 1.3 : 0.8); fx.flip('divine', P.pos.clone().setY(1.1), k === 'r' ? 4 : 2.6, '#ffffff', { from: 0, count: 16, dur: 0.4, hdr: 1.6 }); } }
     if (k === 'q') {
       let dir = P.face;
       const tgt = touch ? nearestEnemy(P.pos, 8) : null;
@@ -869,6 +897,17 @@ export async function runDungeon(h, opt = {}) {
         for (const e of inShape(ab.shape, tp, 0)) hurtEnemy(e, pow * ab.dmg, { elem: 'fire', from: tp, kb: ab.kb, burn: ab.burn, stun: ab.stun, color: col, quiet: true });
         fx.light(tp.clone().setY(2), col, 18, 0.5, ab.shape.r * 4);
       }, ab.delay);
+    } else if (ab.vfx === 'smite') {   // 별빛 낙뢰: 마법진 → 낙뢰 연타 (첫 줄기는 중심, 나머지는 주변 무작위)
+      const tp = point.clone(), R = ab.shape.r;
+      fx.tele.add(ab.shape, tp, null, ab.delay, col); fx.magicCircle(tp, R, col, ab.delay + 0.9);
+      for (let i = 0; i < (ab.strikes || 3); i++) at(() => {
+        const p = i === 0 ? tp.clone() : tp.clone().add(v3(rnd(-1, 1) * R * 0.65, 0, rnd(-1, 1) * R * 0.65));
+        fx.bolt(p.clone().add(v3(rnd(-1.5, 1.5), 11, rnd(-1.5, 1.5))), p.clone().setY(0.2), '#fff0b0', 0.28);
+        fx.pillar(p, i === 0 ? 0.9 : 0.55, 11, col, 0.5); fx.skillImpact(p, i === 0 ? R * 0.75 : 1.3, 'holy', i === 0 ? 1.3 : 0.7);
+        SFX.clank(i === 0 ? 1.5 : 1.1); shake(i === 0 ? 0.42 : 0.24); stop(i === 0 ? 0.08 : 0.04); kick(v3(0, -1, 0), i === 0 ? 0.1 : 0.05);
+        rebuildHash();
+        for (const e of inShape(i === 0 ? ab.shape : { t: 'circle', r: 1.7 }, p, 0)) hurtEnemy(e, pow * ab.dmg * (i === 0 ? 1 : 0.5), { elem: 'holy', from: p, kb: ab.kb, stun: ab.stun, color: col, quiet: true });
+      }, ab.delay + i * 0.17);
     } else if (ab.vfx === 'nova') {
       const c = P.pos.clone(); fx.nova(c, ab.shape.r, col); fx.skillImpact(c, ab.shape.r * 0.8, 'frost', 1); SFX.hiss(); shake(0.28); stop(0.07);
       rebuildHash();
@@ -1018,7 +1057,7 @@ export async function runDungeon(h, opt = {}) {
     e.atkShape = shape; e.atkAt = at; e.atkDir = dir; e.t = windup;
     if (shape) e.tele = fx.tele.add(shape.off ? { ...shape, off: 0 } : shape, shape.off ? at.clone().addScaledVector(fwdOf(dir), shape.off) : at, dir, windup, color);
     // 적도 클립의 맞는 순간이 예고 끝에 오도록 재생 속도를 맞춘다
-    const c = ASSETS.clips[clip];
+    const c = e.m.clipOf ? e.m.clipOf(clip) : ASSETS.clips[clip];
     e.play(clip, { fade: 0.1, speed: c ? clamp(c.duration * 0.45 / windup, 0.4, 2.5) : 1 });
     e.an.setBase('2H_Melee_Idle', 1, 0.2);
     if (e.boss && e.move === 'summon') hud.feed(`💀 ${e.name}이(가) 망자를 부른다!`);
@@ -1062,7 +1101,7 @@ export async function runDungeon(h, opt = {}) {
     dir.multiplyScalar(Math.min(l, sp * dt) / l); const to = e.pos.clone().add(dir);
     if (level.walkable(to.x, to.z, e.r * 0.6)) e.pos.copy(to);
     e.face = Math.atan2(dir.x, dir.z);
-    const nat = (walk ? monStride.walk : monStride.run) * e.scale;
+    const ms = e.stride || monStride, nat = (walk ? ms.walk : ms.run) * e.scale;
     e.an.setBase(walk ? 'Walking_A' : 'Running_A', clamp(sp / Math.max(0.5, nat), 0.5, 2.2), 0.2);
   }
   function thinkEnemy(e, dt) {
@@ -1294,7 +1333,8 @@ export async function runDungeon(h, opt = {}) {
     pLight.position.set(P.pos.x, 2.6, P.pos.z + 0.6);
     { const g = moodNow(); setGrade(grade, g, Math.min(1, dt * 1.5)); if (bloom.enabled && g.bloom != null) bloom.strength += (g.bloom - bloom.strength) * Math.min(1, dt * 1.5);
       if (env && g.night != null) pLight.intensity = g.night * 5.5;   // 밤: 주인공 주변 따뜻한 등불빛
-      dust?.userData.tick(dt, P.pos); }
+      for (const d of dusts) d.userData.tick(dt, P.pos);
+      level.tick?.(dt, P.pos); }
     for (const e of enemies) {
       if (e.gone) continue;
       const m = e.m;
@@ -1308,6 +1348,7 @@ export async function runDungeon(h, opt = {}) {
       if (mouse.hover === e && !e.dead) for (const mt of m.mats) mt.emissive.offsetHSL(0, 0, 0.08);
       if (!e.frozen && e.state !== 'dormant' || e.an.busy) e.an.update(simDt * (e.st.slow > 0 ? 0.6 : 1));
       else if (!e._posed) { e.an.update(0.01); e._posed = true; }
+      m.tick?.(simDt, e);   // 도감 몬스터 절차 애니 (말랑·깡총·떠다니기)
       e.headPos.copy(e.pos).setY((e.def.barH || 2.05) * e.scale);
       if (e.breakable && e.shake > 0) { e.shake = Math.max(0, e.shake - dt * 5); m.root.position.x += Math.sin(tAll * 70) * 0.07 * e.shake; m.root.scale.setScalar(1 - e.shake * 0.06); }
       if (e.aura) e.aura.move(e.pos.clone());
@@ -1316,12 +1357,13 @@ export async function runDungeon(h, opt = {}) {
     for (const p of portals) { p.t += dt; p.ring.rotation.set(Math.PI / 2 + Math.sin(p.t) * 0.1, p.t * 1.5, 0); p.disc.rotation.x = -Math.PI / 2; p.disc.material.opacity = 0.35 + Math.sin(p.t * 4) * 0.12; }
     if ((draw._tl = (draw._tl || 0) - dt) <= 0) {
       draw._tl = 0.4;
-      const near = [...level.torches].sort((a, b) => a.distanceToSquared(P.pos) - b.distanceToSquared(P.pos)).slice(0, torchLights.length);
+      const near = [...level.torches, ...(level.glows || [])].sort((a, b) => a.distanceToSquared(P.pos) - b.distanceToSquared(P.pos)).slice(0, torchLights.length);
       torchLights.forEach((l, i) => { if (near[i]) { l.position.copy(near[i]).add(v3(0, 0.2, 0.3)); l.userData.on = true; } });
     }
     torchLights.forEach((l, i) => { l.intensity = l.userData.on ? 6 + Math.sin(tAll * 11 + i * 2) * 0.9 + Math.sin(tAll * 23 + i) * 0.5 : 0; });
-    camZoom += (1 - camZoom) * (1 - Math.exp(-0.6 * dt));
-    const k = 1 - Math.exp(-7 * dt), off = camOff.clone().multiplyScalar(camZoom * userZoom * (innerWidth < innerHeight ? 1.3 : 1));
+    camZoom += (1 - camZoom) * (1 - Math.exp(-0.6 * dt)); camPunch += (1 - camPunch) * (1 - Math.exp(-6 * dt));
+    if (combo.t > 0 && (combo.t -= dt) <= 0) { combo.n = 0; hud.combo(0); }
+    const k = 1 - Math.exp(-7 * dt), off = camOff.clone().multiplyScalar(camZoom * camPunch * userZoom * (innerWidth < innerHeight ? 1.3 : 1));
     if (camYaw || camTilt) {   // 휠 버튼 드래그 시점: 같은 거리에서 방위각·고각만 바꾼다
       const r = off.length(), el = clamp(Math.atan2(off.y, Math.hypot(off.x, off.z)) + camTilt, 0.32, 1.35), az = Math.atan2(off.x, off.z) + camYaw;
       off.set(Math.sin(az) * Math.cos(el) * r, Math.sin(el) * r, Math.cos(az) * Math.cos(el) * r);
@@ -1329,8 +1371,16 @@ export async function runDungeon(h, opt = {}) {
     camLook.lerp(_ep.copy(RP).setY(0.6), k); camPos.copy(camLook).add(off);
     camKickV.addScaledVector(camKick, -180 * dt).multiplyScalar(Math.exp(-14 * dt)); camKick.addScaledVector(camKickV, dt);
     camera.position.copy(camPos).add(camKick);
-    if (shakeA > 0.001) { camera.position.x += rnd(-1, 1) * shakeA; camera.position.y += rnd(-1, 1) * shakeA * 0.6; shakeA *= Math.exp(-9 * dt); }
-    camera.lookAt(camLook);
+    // 충격량(트라우마) 흔들림: 제곱으로 세기 → 큰 타격만 확 흔들리고, 부드러운 진동 + 살짝 기울기(롤)
+    let roll = 0;
+    if (shakeA > 0.001) {
+      const tr = Math.min(1, shakeA / 0.42), a = tr * tr * 0.85, q = tAll * 38;
+      camera.position.x += a * (Math.sin(q * 1.0) * 0.6 + Math.sin(q * 2.3 + 1.7) * 0.4);
+      camera.position.y += a * 0.7 * (Math.sin(q * 1.3 + 0.5) * 0.6 + Math.sin(q * 2.9 + 2.1) * 0.4);
+      roll = tr * tr * 0.045 * Math.sin(q * 0.9 + 0.3);
+      shakeA *= Math.exp(-7 * dt);
+    }
+    camera.lookAt(camLook); if (roll) camera.rotateZ(roll);
     moon.position.set(RP.x + sunOff.x, sunOff.y, RP.z + sunOff.z); moon.target.position.set(RP.x, 0, RP.z);
     if (MAP) {
       MAP.update?.(simDt, MAPAPI, dt);
@@ -1397,8 +1447,8 @@ export async function runDungeon(h, opt = {}) {
   MAP?.ready?.(MAPAPI);
   hud.feed(`⚔️ <b>${L.w ? L.w.name : '낡은 망치'}</b> — 초당 피해 ${G.fmt(Math.round(L.dps))}`);
   raf = requestAnimationFrame(frame);
-  window.__dg = { setLog, person, moveTo, P, L, enemies, loots, level, nav, cds, castSkill, dodge, hurtEnemy, recall, portals, hitLog, rigKind, comboClips, CLIPM, runStride, mouse, refreshEquip, finish: r => finish(r), stats, camera, scene, project,
-    kill: () => enemies.forEach(e => !e.dead && killEnemy(e)), tp: (x, z) => { P.pos.set(x, 0, z); P.path = []; P.vel.set(0, 0, 0); }, openGate, aggro };
+  window.__dg = { fx, setLog, person, moveTo, P, L, enemies, loots, level, nav, cds, castSkill, dodge, hurtEnemy, recall, portals, hitLog, rigKind, comboClips, CLIPM, runStride, mouse, refreshEquip, finish: r => finish(r), stats, camera, scene, project,
+    kill: () => enemies.forEach(e => !e.dead && killEnemy(e)), tp: (x, z) => { P.pos.set(x, 0, z); P.path = []; P.vel.set(0, 0, 0); }, openGate, aggro, spawn: spawnEnemy, D };
 
   async function askLeave() {
     if (result) return;
@@ -1434,7 +1484,7 @@ export async function runDungeon(h, opt = {}) {
     aura?.stop(); gemAura?.stop(); legAura?.stop();
     for (const p of portals) p.loops.forEach(l => l.stop());
     for (const it of level.interact || []) it.el = null;
-    fx.dispose(); nav.dispose(); composer.dispose?.(); rt.dispose();
+    fx.dispose(); nav.dispose(); composer.dispose?.(); rt.dispose(); level.dispose?.();
     scene.traverse(o => { if (o.isMesh && o.geometry && !o.isSkinnedMesh) o.geometry.dispose(); });
     hud.dispose();
     scene.remove(person.root);   // VRM 을 풀로 돌려보냄 (다음 맵·던전에서 다시 씀)

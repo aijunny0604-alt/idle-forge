@@ -110,7 +110,7 @@ export function preloadDungeon() {
 
 /** 부품 목록 [{n, x, y, z, ry, s}] → 재질별로 합친 메쉬 그룹 (드로우콜 최소) */
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
-export function bakeParts(parts, { cast = true, receive = true } = {}) {
+export function bakeParts(parts, { cast = true, receive = true, matOf = null } = {}) {
   const buckets = new Map();
   for (const p of parts) {
     const src = A.kit.get(p.n); if (!src) { console.warn('[dungeon] missing part', p.n); continue; }
@@ -125,17 +125,17 @@ export function bakeParts(parts, { cast = true, receive = true } = {}) {
   for (const [mat, geos] of buckets) {
     const g = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
     if (g !== geos[0]) geos.forEach(x => x.dispose());
-    const mesh = new THREE.Mesh(g, A.mats.get(mat));
+    const mesh = new THREE.Mesh(g, (matOf && matOf(mat, A.mats.get(mat))) || A.mats.get(mat));   // matOf: 던전 테마 재질(색조·이끼·서리·용암 균열)
     mesh.castShadow = cast; mesh.receiveShadow = receive; mesh.matrixAutoUpdate = false;
     grp.add(mesh);
   }
   return grp;
 }
 /** 부품 하나를 독립 메쉬로 (무기·상자처럼 움직이는 것) */
-export function partMesh(name, scale = 1) {
+export function partMesh(name, scale = 1, matOf = null) {
   const src = A.kit.get(name); const g = new THREE.Group();
   if (!src) return g;
-  for (const { geo, mat } of src) { const m = new THREE.Mesh(geo, A.mats.get(mat)); m.castShadow = true; g.add(m); }
+  for (const { geo, mat } of src) { const m = new THREE.Mesh(geo, (matOf && matOf(mat, A.mats.get(mat))) || A.mats.get(mat)); m.castShadow = true; g.add(m); }
   g.scale.setScalar(scale); return g;
 }
 
