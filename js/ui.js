@@ -41,12 +41,24 @@ function flushHeld() {
   // 같은 사건의 짧은 알림·긴 알림이 함께 있으면 긴 것만
   if (list.some(h => /손님이 왔어요\s*—/.test(plain(h)))) list = list.filter(h => !/^\S*\s*손님이 왔어요!?$/.test(plain(h)));
   list = list.filter((h, i) => list.indexOf(h) === i).slice(-3);
-  holdChip(); list.forEach(showToast);
+  holdChip(); list.forEach(h => toast(h));
 }
 setInterval(flushHeld, 400);
+/* 릴렉스 박자: 알림은 최소 2초 간격으로 하나씩. 몰리면 사소한 알림(룰렛 티켓 등)은 생략하고 최근 3개만 */
+const TOAST_GAP = 2000, MINOR = /룰렛 티켓|판매 \d+건마다/;
+let toastQ = [], lastToastAt = -1e9;
+function pumpToast() {
+  if (!toastQ.length || performance.now() - lastToastAt < TOAST_GAP) return;
+  lastToastAt = performance.now(); showToast(toastQ.shift());
+}
+setInterval(pumpToast, 250);
 export function toast(html) {
   if (focusOpen()) { if (!held.includes(html)) held.push(html); holdChip(); return; }
-  showToast(html);
+  if (toastQ.includes(html)) return;
+  if (toastQ.length && MINOR.test(plain(html))) return;          // 이미 줄 서 있으면 사소한 알림은 버림
+  toastQ.push(html);
+  if (toastQ.length > 3) { const i = toastQ.findIndex(h => MINOR.test(plain(h))); toastQ.splice(i >= 0 ? i : 0, 1); }
+  pumpToast();
 }
 function showToast(html) {
   const box = $('#toasts');
@@ -56,13 +68,13 @@ function showToast(html) {
     same._n = (same._n || 1) + 1;
     let c = same.querySelector('.tN'); if (!c) { c = document.createElement('b'); c.className = 'tN'; same.appendChild(c); }
     c.textContent = ' ×' + same._n;
-    clearTimeout(same._t); same._t = setTimeout(() => { same.classList.add('out'); setTimeout(() => same.remove(), 400); }, 3800);
+    clearTimeout(same._t); same._t = setTimeout(() => { same.classList.add('out'); setTimeout(() => same.remove(), 400); }, 5000);
     return;
   }
   const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = html; t._html = html;
   box.appendChild(t);
-  while (box.children.length > 4) box.firstChild.remove();
-  t._t = setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 400); }, 3800);
+  while (box.children.length > 3) box.firstChild.remove();
+  t._t = setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 400); }, 5000);
 }
 let bannerT;
 export function banner(text) {
@@ -969,7 +981,7 @@ let comboEl = null, comboT = 0;
    - 도제 자동 판매(auto)는 1.5초 동안 모아서 숫자 하나(합계)로, 동전도 몇 개만, 대박 도장·콤보 알약·화면 번쩍임 없음
    - 내가 직접 판 것(손님·경매)은 예전처럼 크게. 단, '대박 판매!' 도장은 4초에 한 번까지
    - 금고 밑 '+금액' 꼬리표는 하나로 합쳐 갱신 */
-const AUTO_WIN = 1500, BIG_GAP = 4000;
+const AUTO_WIN = 6000, BIG_GAP = 6000;   // 릴렉스 박자: 도제 판매는 6초에 한 번만 표시
 let lastBig = -1e9, autoAcc = null, gTagEl = null, gTagSum = 0, gTagT = 0;
 function goldTag(amount) {
   const fx = $('#fx2d'), gb = $('#goldBox');
@@ -986,9 +998,9 @@ function flushAuto() {
   const p = document.createElement('div'); p.className = 'mPop auto';
   p.style.left = a.x + 'px'; p.style.top = (a.y - 40) + 'px';
   p.innerHTML = `<span>+${fmt(a.sum)}</span>${a.n > 1 ? `<small>도제 판매 ×${a.n}</small>` : ''}`;
-  fx.appendChild(p); setTimeout(() => p.remove(), 1500);
-  coinsFly(a.x, a.y, Math.min(6, 2 + a.n));
-  SFX.coin(Math.min(5, 2 + a.n));
+  fx.appendChild(p); setTimeout(() => p.remove(), 2200);
+  coinsFly(a.x, a.y, Math.min(3, 1 + (a.n >> 1)));
+  SFX.coin(Math.min(3, 1 + (a.n >> 1)));
 }
 export function moneyFx(x, y, price, tier, combo, bonus, auto = false) {
   const fx = $('#fx2d');

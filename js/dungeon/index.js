@@ -252,7 +252,12 @@ export async function runDungeon(h, opt = {}) {
   const bloom = new Bloom160(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.55, 0.82); bloom.enabled = QUALITY.tier >= 1; composer.addPass(bloom);
   // 무드 색보정(js/mood.js): 마을·들판은 시간대×계절×날씨로, 던전은 청록 그림자+횃불빛
   const PG = env?.post || { bloom: TE.bloom };
-  if (PG.bloom) { bloom.strength = PG.bloom[0]; bloom.radius = PG.bloom[1]; bloom.threshold = PG.bloom[2]; }
+  // 눈부심 지적(2026-12-17): 세기 상한 0.3(r160 기준) · 임계값 0.88 이상 → 진짜 하이라이트(코어·불씨)만 번진다.
+  // bloomN = r160 기준 세기(공칭값). Bloom160 의 getter 는 환산값을 돌려주므로 거기에 += 하면 매 프레임 두 번 환산돼 0으로 꺼져 버렸다.
+  const BLOOM_MAX = 0.3;
+  let bloomN = Math.min(BLOOM_MAX, PG.bloom?.[0] ?? BLOOM_MAX);
+  if (PG.bloom) { bloom.radius = Math.min(0.5, PG.bloom[1]); bloom.threshold = Math.max(0.88, PG.bloom[2]); }
+  bloom.strength = bloomN;
   const grade = new ShaderPass(MoodGradeShader); composer.addPass(grade);
   const moodNow = () => env?.mood ? env.mood() : (TE.grade || DUNGEON_GRADE);
   setGrade(grade, moodNow());
@@ -838,7 +843,7 @@ export async function runDungeon(h, opt = {}) {
         if (fin) { const c = origin.clone().addScaledVector(fwdOf(dir), R * 0.6); fx.flip('earth', c, R * 2.4, '#ffd8a0', { flat: true, from: 5, count: 5, dur: 0.7, hdr: 1.6 }); fx.shock(c, R * 1.8, '#ffe2b0', { dur: 0.35 }); fx.groundSlam(c, R, trailCol); shake(0.3); slowmo = Math.max(slowmo, 0.12); }
       }
       if (list.length) kick(fwdOf(dir), fin ? 0.06 : 0.025);   // 휘두른 방향으로 카메라가 살짝 끌려감(무게감)
-      if (a.kind === 'q') { fx.skillImpact(origin.clone().addScaledVector(fwdOf(dir), ab.shape.off || 1.2), (ab.shape.r || ab.shape.w || 1.6) * 0.75, L.spell?.elem || 'holy', 0.8); shake(0.2); }
+      if (a.kind === 'q') { fx.groundCrack(origin, ab.shape.off || ab.shape.t !== 'circle' ? dir : null, (ab.shape.off || 0.6) + (ab.shape.r || ab.shape.len || 1.6) * 0.9, L.spell?.elem || 'holy'); shake(0.2); }   // Q: 앞으로 갈라지는 균열(운석·궁극기와 다른 실루엣)
     }
     if ((ab.vfx === 'quake' && a.hitsDone === 1) || (fin && heavyW)) { const c = ab.shape.off ? origin.clone().addScaledVector(fwdOf(dir), ab.shape.off) : origin; fx.groundSlam(c, ab.shape.r || 2.5, trailCol); shake(0.22); SFX.clank(1.4); }
     if (ab.vfx === 'whirl' && a.hitsDone === 1) { fx.spawnFx('ringFlat', P.pos.clone().setY(0.1), 1, { exact: true, size: ab.shape.r * 1.3, color: trailCol }); fx.spawnFx('slash', P.pos.clone().setY(1), 2, { exact: true, size: ab.shape.r * 1.3, color: trailCol }); }
@@ -938,11 +943,11 @@ export async function runDungeon(h, opt = {}) {
       if (ab.vfx === 'meteor') for (let i = 0; i < 4; i++) {   // 뒤따르는 작은 운석 4개 (유성우)
         const q = tp.clone().add(v3(rnd(-1, 1) * ab.shape.r * 1.1, 0, rnd(-1, 1) * ab.shape.r * 1.1)), dl = ab.delay + 0.18 + i * 0.16;
         at(() => fx.meteor(q, 0.45, 1.1), dl - 0.45);
-        at(() => { fx.explode(q, 1.4); fx.skillImpact(q, 1.2, 'fire', 0.6); SFX.explosion?.(0.6); shake(0.18); rebuildHash(); for (const e of inShape({ t: 'circle', r: 1.6 }, q, 0)) hurtEnemy(e, pow * ab.dmg * 0.3, { elem: 'fire', from: q, kb: 2, color: col, quiet: true }); }, dl);
+        at(() => { fx.meteorImpact(q, 1.2, 0.6); SFX.explosion?.(0.6); shake(0.18); rebuildHash(); for (const e of inShape({ t: 'circle', r: 1.6 }, q, 0)) hurtEnemy(e, pow * ab.dmg * 0.3, { elem: 'fire', from: q, kb: 2, color: col, quiet: true }); }, dl);
       }
       at(() => {
-        fx.explode(tp, ab.shape.r); fx.skillImpact(tp, ab.shape.r, 'fire', ab.vfx === 'ult' ? 1.7 : 1.25); SFX.fire(); (SFX.explosion ? SFX.explosion(ab.vfx === 'ult' ? 1.6 : 1.2) : SFX.clank(1.5)); shake(ab.vfx === 'ult' ? 0.75 : 0.45); stop(0.1); kick(v3(0, -1, 0), 0.12);
-        if (ab.vfx === 'ult') { fx.groundSlam(tp, ab.shape.r, '#ffb040'); fx.field('fire', tp, ab.shape.r * 0.8, 3); }
+        if (ab.vfx === 'ult') fx.ultImpact(tp, ab.shape.r); else fx.meteorImpact(tp, ab.shape.r, 1.25); SFX.fire(); (SFX.explosion ? SFX.explosion(ab.vfx === 'ult' ? 1.6 : 1.2) : SFX.clank(1.5)); shake(ab.vfx === 'ult' ? 0.75 : 0.45); stop(0.1); kick(v3(0, -1, 0), 0.12);
+        if (ab.vfx === 'ult') fx.field('fire', tp, ab.shape.r * 0.8, 3);
         rebuildHash();
         for (const e of inShape(ab.shape, tp, 0)) hurtEnemy(e, pow * ab.dmg, { elem: 'fire', from: tp, kb: ab.kb, burn: ab.burn, stun: ab.stun, color: col, quiet: true });
         fx.light(tp.clone().setY(2), col, 18, 0.5, ab.shape.r * 4);
@@ -978,7 +983,7 @@ export async function runDungeon(h, opt = {}) {
       hurtEnemy(cur, dmg, { elem: 'shock', stun: ab.stun, color: col, quiet: true });
       for (let i = 1; i < n; i++) { const nx = nearestEnemy(cur.pos, ab.shape.r, hit); if (!nx) break; hit.add(nx); dmg *= ab.falloff; pts.push(nx.pos); hurtEnemy(nx, dmg, { elem: 'shock', stun: ab.stun, color: col, quiet: true }); cur = nx; }
       fx.chain(pts, col); (SFX.thunder ? SFX.thunder(1.2) : SFX.clank(1.2)); shake(0.22); stop(0.05);
-      pts.slice(1).forEach((q, i) => at(() => { const g = q.clone(); fx.bolt(g.clone().add(v3(rnd(-2, 2), 11, rnd(-2, 2))), g.clone().setY(0.1), '#e8d0ff', 0.26); fx.skillImpact(g, 1.1, 'shock', 0.7); fx.light(g.clone().setY(2), '#c48bff', 14, 0.15, 6); shake(0.12); if (i % 2 === 0) SFX.thunder?.(0.6); }, i * 0.07));   // 대상마다 하늘에서 낙뢰
+      pts.slice(1, 3).forEach((q, i) => at(() => { const g = q.clone(); fx.skillImpact(g, 1.1, 'shock', 0.7); fx.light(g.clone().setY(2), '#c48bff', 14, 0.15, 6); shake(0.12); SFX.thunder?.(0.6); }, i * 0.07));   // 하늘 낙뢰는 처음 2명만 (나머지는 연쇄 줄기만 — 많이 맞으면 보라 벽이 됨)
     } else if (ab.vfx === 'breath') {
       SFX.breath?.();
       for (let i = 0; i < ab.hits; i++) at(() => {
@@ -1383,7 +1388,7 @@ export async function runDungeon(h, opt = {}) {
     if (wTip) { wTip.getWorldPosition(_v); aura?.move(_v.clone()); gemAura?.move(_v.clone()); }
     legAura?.move(P.pos.clone().setY(0.1));
     pLight.position.set(P.pos.x, 2.6, P.pos.z + 0.6);
-    { const g = moodNow(); setGrade(grade, g, Math.min(1, dt * 1.5)); if (bloom.enabled && g.bloom != null) bloom.strength += (g.bloom - bloom.strength) * Math.min(1, dt * 1.5);
+    { const g = moodNow(); setGrade(grade, g, Math.min(1, dt * 1.5)); if (bloom.enabled && g.bloom != null) { bloomN += (Math.min(BLOOM_MAX, g.bloom * 0.6) - bloomN) * Math.min(1, dt * 1.5); bloom.strength = bloomN; }
       if (env && g.night != null) pLight.intensity = g.night * 5.5;   // 밤: 주인공 주변 따뜻한 등불빛
       for (const d of dusts) d.userData.tick(dt, P.pos);
       level.tick?.(dt, P.pos); }

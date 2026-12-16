@@ -111,7 +111,10 @@ for (const u of ['l', 'r']) MAP_KK.push(
 export function addRetargetClips(scene, clips, kind = 'kk', prefix = 'KKV_') {
   for (const c of clips) {
     if (kind === 'ual2') { c.tracks = c.tracks.filter(t => !/^root\./.test(t.name)); CH.clips[c.name] = prepClip(c); continue; }
-    const k = kind === 'ual1' ? convertClip(c, scene, CH.src) : convertClip(c, scene, CH.src, MAP_KK, 'hips'); k.name = kind === 'kk' ? prefix + c.name.replace(/^KK_/, '') : c.name; k.tracks = k.tracks.filter(t => !/^root\./.test(t.name)); CH.clips[k.name] = prepClip(k); }
+    const k = kind === 'ual1' ? convertClip(c, scene, CH.src) : convertClip(c, scene, CH.src, MAP_KK, 'hips'); k.name = kind === 'kk' ? prefix + c.name.replace(/^KK_/, '') : c.name; k.tracks = k.tracks.filter(t => !/^root\./.test(t.name));
+    // KayKit 공격: 막대 다리 → 무릎 굽힘, 옆으로 뻗은 팔 → 몸 쪽으로 (한손: 빈손을 더, 양손: 둘 다 조금)
+    if (kind === 'kk' && /Melee_.*Attack/.test(c.name)) { try { bakeFix(k, { knee: 0.95, maxDrop: 0.07, armIn: /2H/.test(c.name) ? [0.22, 0.22] : /Dualwield/.test(c.name) ? [0.35, 0.3] : [0.45, 0.28] }); } catch (e) { console.warn('[chars] bakeFix', k.name, e); } }
+    CH.clips[k.name] = prepClip(k); }
 }
 
 /** 클립 정리 (UAL2 소스 스켈레톤 기준, 한 번만)
@@ -250,7 +253,10 @@ async function preload() {
   CH.bgLoad = bgLoad;
   try { await Promise.all(jobs); } catch (e) { console.warn('[chars] anims failed', e); return; }
   if (A) for (const c of A.animations) CH.clips[c.name] = convertClip(c, A.scene, CH.src);
-  for (const c of Object.values(CH.clips)) { c.tracks = c.tracks.filter(t => !/^root\./.test(t.name)); prepClip(c); }
+  for (const c of Object.values(CH.clips)) c.tracks = c.tracks.filter(t => !/^root\./.test(t.name));
+  // Sword_Regular_A: 무릎 키가 없어 막대 다리 런지 → 굽힘 보정
+  try { bakeFix(CH.clips.Sword_Regular_A, { knee: 0.96, maxDrop: 0.06 }); } catch (e) { console.warn('[chars] bakeFix Sword_Regular_A', e); }
+  for (const c of Object.values(CH.clips)) prepClip(c);
   try { CH.clips.Hammer_Strike = makeHammerClip(); } catch (e) { console.warn('[chars] hammer clip failed', e); }
   measureSwing();
   CH.ready = true;
@@ -273,6 +279,43 @@ const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _ax = new THREE.Vector3();
 function relQuat(o, rig, out) { o.updateWorldMatrix(true, false); o.matrixWorld.decompose(_v, out, _s); rig.getWorldQuaternion(_q2); return out.premultiply(_q2.invert()); }
 function relPos(o, rig, out) { o.updateWorldMatrix(true, false); o.getWorldPosition(out); return rig.worldToLocal(out); }
+
+/* ---------- 2본 다리 IK (월드 공간, 아무 스켈레톤: UAL2 소스·VRM 정규화 본 공용) ---------- */
+const _ikH = new THREE.Vector3(), _ikK = new THREE.Vector3(), _ikA = new THREE.Vector3(), _ikD = new THREE.Vector3(), _ikP = new THREE.Vector3(), _ikX = new THREE.Vector3(), _ikY = new THREE.Vector3();
+const _ikQ = new THREE.Quaternion(), _ikPQ = new THREE.Quaternion(), _ikF = new THREE.Quaternion(), _ikR = new THREE.Quaternion();
+/** 본 b의 월드 회전 앞에 q를 곱한다 (자식 행렬까지 갱신) */
+function rotWorld(b, q) {
+  b.parent.getWorldQuaternion(_ikPQ);
+  b.quaternion.premultiply(_ikR.copy(_ikPQ).invert().multiply(q).multiply(_ikPQ));
+  b.updateWorldMatrix(false, true);
+}
+/** 허벅지 th · 정강이 ca · 발 ft 를 발목이 T(월드)에 오도록 굽힌다. pole = 무릎이 향할 방향(월드, 수평 앞).
+ *  발의 월드 회전은 그대로 유지(발바닥이 바닥에 붙은 채). 반환: 실제로 닿은 거리 비율(1 = 닿음) */
+function legIK(th, ca, ft, T, pole) {
+  ft.getWorldQuaternion(_ikF);
+  th.getWorldPosition(_ikH); ca.getWorldPosition(_ikK); ft.getWorldPosition(_ikA);
+  const a = _ikH.distanceTo(_ikK), b = _ikK.distanceTo(_ikA);
+  _ikD.subVectors(T, _ikH); const c0 = _ikD.length(); if (c0 < 1e-5 || a < 1e-5 || b < 1e-5) return 1;
+  const c = Math.min(Math.max(c0, Math.abs(a - b) + 1e-4), (a + b) * 0.9995); _ikD.divideScalar(c0);
+  // 무릎 방향: 지금 무릎이 엉덩이–발목 선에서 앞으로 나와 있으면 그대로, 거의 펴졌거나 뒤로 꺾였으면 pole(발끝 방향)
+  _ikX.subVectors(_ikA, _ikH).normalize();
+  _ikP.subVectors(_ikK, _ikH); _ikP.addScaledVector(_ikX, -_ikP.dot(_ikX));
+  const pl = _ikP.length();
+  if (pl < a * 0.06 || _ikP.dot(pole) < pl * 0.25) _ikP.copy(pole); else _ikP.divideScalar(pl).lerp(pole, 0.25);
+  _ikP.addScaledVector(_ikD, -_ikP.dot(_ikD));
+  if (_ikP.lengthSq() < 1e-8) return c / c0;
+  _ikP.normalize();
+  const ca2 = (a * a + c * c - b * b) / (2 * a * c), sa = Math.sqrt(Math.max(0, 1 - ca2 * ca2));
+  _ikY.copy(_ikH).addScaledVector(_ikD, a * ca2).addScaledVector(_ikP, a * sa);   // 새 무릎 위치
+  _ikQ.setFromUnitVectors(_ikX.subVectors(_ikK, _ikH).normalize(), _ikY.sub(_ikH).normalize());
+  rotWorld(th, _ikQ);
+  ca.getWorldPosition(_ikK); ft.getWorldPosition(_ikA);
+  _ikY.copy(_ikH).addScaledVector(_ikD, c).sub(_ikK).normalize();
+  _ikQ.setFromUnitVectors(_ikX.subVectors(_ikA, _ikK).normalize(), _ikY);
+  rotWorld(ca, _ikQ);
+  ft.parent.getWorldQuaternion(_ikPQ); ft.quaternion.copy(_ikPQ.invert().multiply(_ikF)); ft.updateWorldMatrix(false, true);
+  return c / c0;
+}
 
 /**
  * src 스켈레톤을 tgt 레스트 포즈 방향에 맞춘 "보정 포즈"를 만들고 회전 델타 정보를 돌려준다.
@@ -361,6 +404,84 @@ function convertClip(clip, aScene, bScene, map = MAP_AB, rootS = 'DEF-hips') {
   const tracks = C.cal.map(c => new THREE.QuaternionKeyframeTrack(`${c.t}.quaternion`, times, qv[c.t]));
   tracks.push(new THREE.VectorKeyframeTrack('pelvis.position', times, pv));
   return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+}
+
+/* 클립 굽기 보정 (UAL2 소스 스켈레톤에서 30fps로 다시 샘플, 한 번만)
+   knee : 디딘 다리의 엉덩이–발목 거리를 다리 길이의 knee배 이하로 — 골반을 낮추고 발은 원래 자리(2본 IK) → 무릎이 발끝 쪽으로 굽는다
+          (KayKit·Sword_Regular_A는 다리가 막대처럼 펴진 채 런지/찍기)
+   armIn: [왼, 오른] 옆으로 뻗은 팔(땅딸막한 KayKit 몸통용 팔 벌림)을 몸 쪽으로 모으는 비율. 머리 위로 든 팔은 그대로 */
+function bakeFix(clip, { knee = 0.95, maxDrop = 0.09, armIn = null } = {}) {
+  if (!clip || clip.userData?.baked || !CH.src) return clip;
+  const s = skClone(CH.src); s.updateMatrixWorld(true);
+  const B = n => s.getObjectByName(n), W = (o, v = new THREE.Vector3()) => o.getWorldPosition(v);
+  const pel = B('pelvis'), sp = B('spine_03'), nk = B('neck_01') || B('Head');
+  const L = ['l', 'r'].map(u => ({ th: B('thigh_' + u), ca: B('calf_' + u), ft: B('foot_' + u), toe: B('ball_' + u), ua: B('upperarm_' + u), la: B('lowerarm_' + u) }));
+  if (!pel || L.some(l => !l.th || !l.ca || !l.ft)) return clip;
+  const legLen = W(L[0].th).distanceTo(W(L[0].ca)) + W(L[0].ca).distanceTo(W(L[0].ft));
+  const footRest = Math.min(W(L[0].ft).y, W(L[1].ft).y);
+  const bones = [pel, ...L.flatMap(l => armIn ? [l.th, l.ca, l.ft, l.ua] : [l.th, l.ca, l.ft])].filter(Boolean);
+  const rest = bones.map(b => [b, b.quaternion.clone(), b.position.clone()]);
+  const mix = new THREE.AnimationMixer(s), act = mix.clipAction(clip);
+  act.setLoop(THREE.LoopOnce); act.clampWhenFinished = true; act.play();
+  const fps = 30, n = Math.max(2, Math.round(clip.duration * fps) + 1), times = new Float32Array(n);
+  const at = i => Math.min(clip.duration - 1e-4, i / fps);
+  // 1) 프레임마다 골반 높이 보정: 바닥 아래로 꺼진 발(무릎 키 없이 골반만 내려간 클립)은 바닥으로 올리되 그 절반은 골반을 올려 흡수,
+  //    디딘 다리가 너무 펴졌으면 골반을 낮춘다 (발은 IK로 제자리 → 무릎이 굽음)
+  let drop = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    times[i] = Math.min(clip.duration, i / fps); mix.setTime(at(i)); s.updateMatrixWorld(true);
+    let u = 0; for (const l of L) u = Math.max(u, footRest - W(l.ft).y);
+    const raise = Math.max(0, u) * 0.5;
+    let d = 0;
+    for (const l of L) {
+      const h = W(l.th), f = W(l.ft); h.y += raise; f.y = Math.max(f.y, footRest);
+      if (f.y - footRest > 0.15 * legLen) continue;                 // 든 발은 제외
+      const c = h.distanceTo(f), over = c - knee * legLen; if (over <= 0) continue;
+      d = Math.max(d, over / Math.max(0.5, (h.y - f.y) / c));
+    }
+    drop[i] = Math.min(d, maxDrop * legLen) - raise;
+  }
+  for (let p = 0; p < 2; p++) { const o = drop.slice(); for (let i = 0; i < n; i++) { let a = 0, w = 0; for (let j = -3; j <= 3; j++) { const k = i + j; if (k < 0 || k >= n) continue; const ww = 4 - Math.abs(j); a += o[k] * ww; w += ww; } drop[i] = a / w; } }
+  // 2) 다시 돌며 적용·기록
+  const qv = new Map(bones.map(b => [b, new Float32Array(n * 4)])), pv = new Float32Array(n * 3);
+  const F = [new THREE.Vector3(), new THREE.Vector3()], pole = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(), fw = new THREE.Vector3(), d = new THREE.Vector3(), q = new THREE.Quaternion();
+  for (let i = 0; i < n; i++) {
+    for (const [b, rq, rp] of rest) { b.quaternion.copy(rq); b.position.copy(rp); }   // 키 없는 본(예: 무릎)에 지난 프레임 IK가 남지 않게
+    mix.setTime(at(i)); s.updateMatrixWorld(true);
+    L.forEach((l, k) => { W(l.ft, F[k]); F[k].y = Math.max(F[k].y, footRest); });
+    if (Math.abs(drop[i]) > 1e-5 || L.some(l => W(l.ft).y < footRest - 1e-4)) {
+      const wp = W(pel); wp.y -= drop[i]; pel.position.copy(pel.parent.worldToLocal(wp)); pel.updateWorldMatrix(false, true);
+      L.forEach((l, k) => {
+        if (l.toe) pole.subVectors(W(l.toe), F[k]).setY(0); else pole.set(0, 0, 0);
+        if (pole.lengthSq() < 1e-6) pole.set(0, 0, 1); pole.normalize();
+        legIK(l.th, l.ca, l.ft, F[k], pole);
+      });
+    }
+    if (armIn && sp && nk && L[0].ua && L[1].ua) {
+      side.subVectors(W(L[0].ua), W(L[1].ua)).normalize();          // 캐릭터 왼쪽
+      up.subVectors(W(nk), W(sp)); up.addScaledVector(side, -up.dot(side)).normalize();
+      fw.crossVectors(side, up).normalize();
+      L.forEach((l, k) => {
+        if (!l.la || !armIn[k]) return;
+        const o = k === 0 ? 1 : -1;
+        d.subVectors(W(l.la), W(l.ua)).normalize();
+        const out = d.dot(side) * o; if (out <= 0.05) return;
+        const th = Math.atan2(out, -d.dot(up));                       // 0 = 아래로, π/2 = 옆으로, π = 위로
+        const t = Math.min(1, Math.max(0, (th - 1.65) / (2.6 - 1.65))), w = 1 - t * t * (3 - 2 * t);
+        const r = Math.min(armIn[k] * w * th, Math.max(0, th - 0.18));
+        if (r > 1e-3) rotWorld(l.ua, q.setFromAxisAngle(fw, -o * r));
+      });
+    }
+    for (const [b, a] of qv) b.quaternion.toArray(a, i * 4);
+    pel.position.toArray(pv, i * 3);
+  }
+  const names = new Set(bones.map(b => b.name + '.quaternion').concat('pelvis.position'));
+  clip.tracks = clip.tracks.filter(t => !names.has(t.name));
+  for (const [b, a] of qv) clip.tracks.push(new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', times, a));
+  clip.tracks.push(new THREE.VectorKeyframeTrack('pelvis.position', times, pv));
+  mix.stopAllAction(); mix.uncacheRoot(s);
+  clip.userData = { ...(clip.userData || {}), baked: true, maxDrop: Math.max(...drop) };
+  return clip;
 }
 
 /* 모루 망치질 클립 (라이브러리에 위→아래 내려치기가 없어 UAL2 스켈레톤에 키프레임으로 제작)
@@ -521,6 +642,60 @@ export function buildCharPerson(name, opts = {}) {
   }
   const qtOf = {}; for (const c of C.cal) qtOf[c.t] = c.qt;
   const fingers = []; src.traverse(o => { const m = FINGER_RE.exec(o.name); if (m) fingers.push([o, m[2]]); });
+  // ---- 발 IK: 디딘 발을 바닥에 고정(공격 중 미끄러짐 제거) + 발이 바닥 아래로 꺼지지 않게. R.ik = { lock: 0|1, maxD } 로 켠다 ----
+  const IKL = (isVRM ? [['N_leftUpperLeg', 'N_leftLowerLeg', 'N_leftFoot', 'N_leftToes'], ['N_rightUpperLeg', 'N_rightLowerLeg', 'N_rightFoot', 'N_rightToes']]
+    : [['upperLeg_L', 'lowerLeg_L', 'foot_L', null], ['upperLeg_R', 'lowerLeg_R', 'foot_R', null]]).map(l => l.map(x => x && tgt.getObjectByName(x)));
+  const ikOK = IKL.every(l => l[0] && l[1] && l[2]);
+  try { vrm?.humanoid?.resetNormalizedPose?.(); } catch (e) {}   // 풀에서 다시 쓰는 VRM은 지난 자세가 남아 있음
+  root.updateMatrixWorld(true);
+  const ankH = IKL.map(l => l[2] ? l[2].getWorldPosition(new THREE.Vector3()).y : 0.1);         // 레스트 자세 발목 높이(루트 기준)
+  const toeH = IKL.map(l => l[3] ? l[3].getWorldPosition(new THREE.Vector3()).y : 0.03);
+  const IKS = IKL.map(() => ({ on: false, w: 0, ph: null, cool: 0, lock: new THREE.Vector3(), cur: new THREE.Vector3() }));
+  let ikRaise = 0;
+  const _fA = new THREE.Vector3(), _fT = new THREE.Vector3(), _fP = new THREE.Vector3(), _fV = new THREE.Vector3(), _fQ = new THREE.Quaternion();
+  function footIK(dt) {
+    if (!ikOK) return;
+    root.updateWorldMatrix(true, false);
+    const ik = R.ik, gy = root.matrixWorld.elements[13], want = ik.lock > 0.5, maxD = ik.maxD || 0.45;
+    root.getWorldQuaternion(_fQ);
+    // 리타깃 비율 차이·골반 내리기로 발이 바닥 아래로 들어가면: 모자란 높이의 60%는 골반을 올려 흡수(무릎 꿇듯 과하게 굽지 않게), 나머지는 다리 IK
+    let lift = 0;
+    for (let k = 0; k < 2; k++) lift = Math.max(lift, gy + ankH[k] * 0.92 - IKL[k][2].getWorldPosition(_fA).y);
+    const rw = Math.max(0, lift - 0.02) * 0.6;
+    if (dt > 0) ikRaise += (rw - ikRaise) * Math.min(1, dt * (rw > ikRaise ? 25 : 10));
+    if (ikRaise > 1e-4) R.hipShift(0, ikRaise / (rig.scale.x || 1), 0);
+    for (let k = 0; k < 2; k++) {
+      const [th, ca, ft, toe] = IKL[k], st = IKS[k];
+      ft.getWorldPosition(_fA);
+      const h = _fA.y - gy - ankH[k];
+      if (dt > 0) {
+        const vy = st.ph == null ? 0 : (h - st.ph) / dt; st.ph = h; st.vy = vy; st.h = h; st.cool = Math.max(0, st.cool - dt);
+        if (st.on && (h > 0.07 || !want)) st.on = false;                                  // 발을 들었다 / 공격 끝
+        if (st.on && Math.hypot(_fA.x - st.lock.x, _fA.z - st.lock.z) > maxD) { st.on = false; st.cool = 0.15; st.step = true; }   // 몸이 너무 멀어짐 → 한 발 따라감
+        if (!st.on && want && st.cool <= 0 && h < 0.035 && Math.abs(vy) < 0.6) { st.on = true; st.step = false; st.lock.copy(st.w > 0.01 ? st.cur : _fA); st.w = 1; }   // 지금 보이는 자리에서 바로 고정(튐 없음)
+        if (!st.on) st.w = Math.max(0, st.w - dt / 0.14);
+        if (st.w < 1e-3) st.w = 0;
+      }
+      _fT.copy(_fA);
+      if (st.w > 0) { _fT.x += (st.lock.x - _fA.x) * st.w; _fT.z += (st.lock.z - _fA.z) * st.w; }
+      if (st.step && st.w > 0) _fT.y += 0.07 * Math.sin(Math.PI * st.w);   // 멀어져서 뗀 발은 미끄러지지 않고 살짝 들어 한 걸음 옮김
+      const minY = gy + ankH[k] * 0.92;
+      if (_fT.y < minY) _fT.y = minY;
+      st.cur.copy(_fT);
+      if (_fT.distanceToSquared(_fA) > 1e-8) {
+        if (toe) _fP.subVectors(toe.getWorldPosition(_fV), _fA).setY(0); else _fP.set(0, 0, 0);
+        if (_fP.lengthSq() < 1e-6) _fP.set(0, 0, 1).applyQuaternion(_fQ).setY(0);
+        legIK(th, ca, ft, _fT, _fP.normalize());
+      }
+      if (toe) {   // 발끝이 바닥 아래면 발을 들어 올림(발목 피치)
+        toe.getWorldPosition(_fV); const lim = gy + toeH[k] * 0.8;
+        if (_fV.y < lim) {
+          ft.getWorldPosition(_fA); _fP.subVectors(_fV, _fA); const L = _fP.length(), ny = lim - _fA.y;
+          if (L > 1e-4 && Math.abs(ny) < L) { const hz = Math.hypot(_fP.x, _fP.z), s = Math.sqrt(L * L - ny * ny) / Math.max(1e-5, hz); _fV.set(_fP.x * s, ny, _fP.z * s); rotWorld(ft, _ikQ.setFromUnitVectors(_fP.normalize(), _fV.normalize())); }
+        }
+      }
+    }
+  }
   // 가중치는 직접 관리: 기본 루프들끼리 크로스페이드, 원샷은 기본 위에 덮어씀(기본 = 1 - 원샷)
   const W8 = new Map(); // action -> { w, target, rate, kind }
   const R = {
@@ -578,6 +753,7 @@ export function buildCharPerson(name, opts = {}) {
         R.rotBone(ua, _ax.set(0, 0, 1), (sd === 'L' ? 1 : -1) * R.armOut * down);
       }
       R.post?.(dt);
+      if (R.ik) footIK(dt);
       if (vrm) updateVRM(dt);
     },
     /** 절차 레이어용: 타깃 본을 리그 기준 축으로 돌린다(자식은 따라감) */
@@ -600,7 +776,7 @@ export function buildCharPerson(name, opts = {}) {
       const c = CH.clips[CLIP[k] || k], rm = c?.userData?.rm; if (!rm) return null;
       return rmAt(rm, t) * C.srcScale * rig.scale.x;
     },
-    rig, vrm,
+    rig, vrm, _iks: IKS,
     /** 팔 방향 덮어쓰기(들고 가기 등). 방향 = 몸 기준 (+Z 앞, +Y 위, +X 캐릭터 왼쪽) */
     armPose(sd, upDir, loDir, w) {
       const ua = K('upperArm_' + sd), la = K('lowerArm_' + sd), pa = tb[ua]?.parent?.name;

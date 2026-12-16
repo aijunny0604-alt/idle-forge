@@ -33,3 +33,6 @@ CC0 플립북 11장(OpenGameArt Cethiel·Calinou·Luke.RUSTLTD·System G6, GitHu
 
 원본 다운로드 보관: `C:\ai\asset_scout\vfx\reeboo_free_ffefd60\` (실행한 것 없음, 데이터로만 읽음).
 검토했지만 쓰지 않음: verekia/tslfx (MIT 확인) — three.js TSL/WebGPU 노드 기반이라 현재 WebGL ShaderMaterial 파이프라인에 맞지 않아 미사용.
+
+## 불 계열 실루엣 분리·서리/독 정리 (2026-12-17) — 새 외부 에셋 없음
+운석 구덩이·바위 파편·바닥 균열(`crackGeo`)·불꽃 망치(궁극기)·독 웅덩이/거품/해골 연기 뭉치·옅은 서리 팔레트(`frostLite`)는 전부 `js/dungeon/vfx.js`·`vfx_toon.js` 코드로 그린 프로젝트 자체 제작. 기존 REEBOO 노이즈(MIT)·Kenney(CC0) 텍스처만 재사용.

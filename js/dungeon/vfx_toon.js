@@ -23,6 +23,12 @@ export const PAL = {
   shock:  ['#eedcff', '#9a5cff', '#24084e'],
   poison: ['#dcff9e', '#4cc83a', '#10340c'],
   steel:  ['#fff4d8', '#ffc864', '#5a2e08'],
+  // 2026-12-17: 서리 폭발용 옅은 결정 팔레트(눈밭에서 남색 외곽선이 무겁게 보이지 않게), 운석 구덩이·독 웅덩이·망치
+  frostLite: ['#f4fcff', '#a8dcff', '#5a96d0'],
+  crater: ['#8a5a3a', '#4a2a1a', '#1e0e08'],
+  ember:  ['#ffd890', '#ff6a1a', '#4a0e04'],
+  pool:   ['#94d85c', '#3e9a2a', '#143a0e'],
+  hammer: ['#ffc878', '#e8701e', '#5a1606'],
 };
 const _c = new THREE.Color(), _h = { h: 0, s: 0, l: 0 };
 /** 임의 색 → [코어, 몸통, 외곽선] (코어는 같은 색조의 아주 밝은 파스텔, 외곽선은 같은 색조의 진한 어둠) */
@@ -188,6 +194,20 @@ export function orbMaterial(pal = PAL.meteor) {
 /** 뒤집은 껍질 외곽선 재질 */
 export function hullMaterial(color, opacity = 1) {
   return new THREE.MeshBasicMaterial({ color, side: THREE.BackSide, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
+}
+
+/** 바닥에 눕힌 갈라짐 띠(균열·지면 파동): pts = 바닥 위 꺾은선(Vector3), 폭은 시작→끝으로 가늘어짐. uv.x 가로, uv.y 길이 → beamMaterial(top=1) 과 함께 */
+export function crackGeo(pts, width = 0.2) {
+  const pos = [], uv = [], idx = [], n = pts.length - 1;
+  pts.forEach((p, i) => {
+    const t = pts[Math.min(n, i + 1)].clone().sub(pts[Math.max(0, i - 1)]); t.y = 0; t.normalize();
+    const sx = -t.z * width, sz = t.x * width;
+    pos.push(p.x + sx, p.y, p.z + sz, p.x - sx, p.y, p.z - sz);
+    uv.push(0, i / n, 1, i / n);
+    if (i) { const o = (i - 1) * 2; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
+  });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  return g;
 }
 
 export const ease = {

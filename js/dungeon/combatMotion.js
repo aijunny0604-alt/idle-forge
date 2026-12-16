@@ -30,15 +30,18 @@ export function createCombatMotion(person, { getAct, comboLen, twoHand = false }
   let prevX = null, vx = 0, w = 0;
   // 스프링본 원래 값
   const joints = vrm?.springBoneManager ? [...(vrm.springBoneManager.joints || [])] : [];
-  const base = joints.map(j => ({ p: j.settings.gravityPower || 0, d: j.settings.gravityDir.clone() }));
+  const base = joints.map(j => ({ p: j.settings.gravityPower || 0, d: j.settings.gravityDir.clone(), drag: j.settings.dragForce ?? 0.4, stiff: j.settings.stiffness ?? 1 }));
   const hp = { prev: null, vel: new THREE.Vector3(), acc: new THREE.Vector3() };
   const imp = new THREE.Vector3();
+  let landT = 0, fallV = 0, damp = 0;            // 착지 감쇠: 빠르게 떨어지다 멈추면 잠깐 스프링본 저항·강성을 올려 머리카락이 위로 튀어 오르지 않게
+  R.ik = { lock: 0, maxD: 0.45 };                // 발 IK (chars.js footIK): 공격 중 디딘 발 고정 + 바닥 아래로 꺼짐 방지
 
   function post(dt) {
     if (!(dt > 0)) { apply(); return; }   // 정지(대화창·0배속): 적분 없이 현재 오프셋만 다시 얹는다(포즈 튐 방지)
     const a = getAct?.();
     const on = !!a && (a.kind === 'basic' || a.kind === 'q');
     w += ((on ? 1 : 0) - w) * Math.min(1, dt * (on ? 14 : 6));
+    if (R.ik) R.ik.lock = on && !a.ab?.dash && !a.ab?.leap ? 1 : 0;   // 돌진·도약 기술은 몸이 크게 움직이므로 발 고정 안 함
     // 무기 손의 몸 기준(루트 로컬: +Z 앞, +X 왼쪽) 좌우 속도
     if (hand) {
       hand.getWorldPosition(_p); person.root.worldToLocal(_p);
@@ -86,9 +89,23 @@ export function createCombatMotion(person, { getAct, comboLen, twoHand = false }
         if (imp.length() > 1.2) imp.setLength(1.2);
       } else if (hp.prev) imp.multiplyScalar(0.98);
       hp.prev = (hp.prev || new THREE.Vector3()).copy(_h);
+      // 착지 감지: 골반이 빠르게(>1.1m/s) 떨어지다 거의 멈춤 → 0.5초 동안 저항·강성 올림(처졌다 튀어 오르는 반동 억제)
+      if (dt > 0.0015) {
+        const vy = hp.vel.y;
+        fallV = vy < 0 ? Math.max(fallV * Math.exp(-dt * 3), -vy) : fallV * Math.exp(-dt * 8);
+        if (fallV > 1.1 && vy > -0.35) { landT = 0.5; fallV = 0; }
+        landT = Math.max(0, landT - dt);
+        const want = landT > 0 ? sstep(0, 0.2, landT) : 0;
+        damp += (want - damp) * Math.min(1, dt * (want > damp ? 30 : 6));
+        // 빠른 위아래 이동(점프·낙하)은 머리카락 꼬리도 그만큼 같이 옮겨 관성 지연을 줄인다 → 떨어질 때 위로 뻗고, 착지 때 처졌다 튀어 오르는 것 방지
+        const kV = clamp((Math.abs(vy) - 0.4) / 1.2, 0, 0.8), dy = vy * dt * kV;
+        if (Math.abs(dy) > 1e-5) for (const j of joints) { if (j._currentTail) { j._currentTail.y += dy; j._prevTail.y += dy; } }
+      }
       const on2 = imp.lengthSq() > 1e-4;
       for (let i = 0; i < joints.length; i++) {
         const s = joints[i].settings, b = base[i];
+        if (damp > 0.01) { s.dragForce = b.drag + (Math.max(b.drag, 0.85) - b.drag) * damp; s.stiffness = b.stiff * (1 + 1.5 * damp); }
+        else if (s.dragForce !== b.drag) { s.dragForce = b.drag; s.stiffness = b.stiff; }
         if (!on2) { if (s.gravityPower !== b.p) { s.gravityPower = b.p; s.gravityDir.copy(b.d); } continue; }
         _g.copy(b.d).multiplyScalar(b.p).add(imp);
         const L = _g.length(); s.gravityPower = L; if (L > 1e-5) s.gravityDir.copy(_g).divideScalar(L);
@@ -96,5 +113,5 @@ export function createCombatMotion(person, { getAct, comboLen, twoHand = false }
     }
   }
   R.post = post;
-  return (R.cmo = { post, state: () => ({ tw: tw.x, lean: lean.x, hy: hy.x, hz: hz.x, imp: imp.length(), w }), dispose() { R.post = null; joints.forEach((j, i) => { j.settings.gravityPower = base[i].p; j.settings.gravityDir.copy(base[i].d); }); } });
+  return (R.cmo = { post, state: () => ({ tw: tw.x, lean: lean.x, hy: hy.x, hz: hz.x, imp: imp.length(), w }), dispose() { R.post = null; R.ik = null; joints.forEach((j, i) => { const s = j.settings, b = base[i]; s.gravityPower = b.p; s.gravityDir.copy(b.d); s.dragForce = b.drag; s.stiffness = b.stiff; }); } });
 }

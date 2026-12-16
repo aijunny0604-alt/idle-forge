@@ -11,7 +11,7 @@ import {
 } from '../../vendor/three.quarks/three.quarks.module.js';
 import { createFx } from '../fx.js';
 import { QUALITY } from '../post.js';
-import { PAL, palOf, arcMaterial, burstMesh, beamMaterial, zigzagGeo, crystalMaterial, orbMaterial, hullMaterial, ease } from './vfx_toon.js';
+import { PAL, palOf, arcMaterial, burstMesh, beamMaterial, zigzagGeo, crackGeo, crystalMaterial, orbMaterial, hullMaterial, ease } from './vfx_toon.js';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2;
@@ -177,7 +177,16 @@ function spikeGeo(rad, h) {   // 5각 원뿔(밑면이 y=0), 크기별로 재사
   if (!_spikeGeo.has(key)) { const g = new THREE.ConeGeometry(rad, h, 5, 1); g.translate(0, h / 2, 0); _spikeGeo.set(key, g); }
   return _spikeGeo.get(key);
 }
-const _hullIce = hullMaterial('#0a2356'), _hullMeteor = hullMaterial('#3a0a04');
+const _hullIce = hullMaterial('#2c5c9a'), _hullMeteor = hullMaterial('#3a0a04');   // 얼음 외곽선은 남색 대신 옅은 청색(눈밭에서 무겁지 않게)
+/* 바위 파편·망치: 공유 지오메트리/재질 (면마다 3단 툰 음영 + 껍질 외곽선) */
+const _rockGeo = new THREE.IcosahedronGeometry(1, 0);
+let _rockMats = null;
+function rockMats() {
+  return _rockMats || (_rockMats = {
+    dirt: crystalMaterial(['#d8a878', '#8a5a36', '#3a1e10'], 9), hot: crystalMaterial(['#ffd890', '#ff6a1a', '#5a1206'], 9),
+    hull: hullMaterial('#1e0e08'),
+  });
+}
 
 /* ---------- CC0 플립북 아틀라스 (assets/fx/scout, 출처 CREDITS_scout.md): 흰색+밝기=알파 → 색은 곱해서 ---------- */
 const _atl = new Map();
@@ -284,7 +293,7 @@ export function createDungeonFx(scene) {
         const h = (i === 0 ? 2.2 : 0.9 + Math.random() * 0.9) * (0.75 + r * 0.06), rad = i === 0 ? 0.34 : 0.17 + Math.random() * 0.13;
         const g = spikeGeo(rad, h);
         const m = new THREE.Mesh(g, mat); m.userData.keepGeo = true; m.userData.keepMat = true;
-        const hull = new THREE.Mesh(g, _hullIce); hull.scale.set(1.28, 1.06, 1.28); hull.position.y = -0.02; m.add(hull);
+        const hull = new THREE.Mesh(g, _hullIce); hull.scale.set(1.16, 1.04, 1.16); hull.position.y = -0.02; m.add(hull);
         m.position.set(pos.x + Math.cos(a) * d, 0, pos.z + Math.sin(a) * d);
         const lean = i === 0 ? 0.05 : 0.25 + (d / r) * 0.45;   // 가장자리일수록 바깥으로 눕는다
         m.rotation.set(0, 0, 0); m.rotateOnWorldAxis(v3(-Math.sin(a), 0, Math.cos(a)), -lean); m.rotateY(Math.random() * TAU);
@@ -299,7 +308,7 @@ export function createDungeonFx(scene) {
           if (k >= 1) m.remove(hull);
         });
       }
-      ring(pos, r * 0.95, PAL.frost, { dur: 0.32, hole0: 0.8 });
+      ring(pos, r * 0.7, PAL.frostLite, { dur: 0.3, hole0: 0.93, rimW: 0.16 });
       w.spawn('frostMist', pos.clone().setY(0.3), 5, { color: '#cfeaff', radius: r * 0.5, speed: r / 4 });
       light(pos.clone().setY(1.5), '#9ad8ff', 10, 0.4, r * 3);
     },
@@ -444,7 +453,9 @@ export function createDungeonFx(scene) {
       const pal = PAL[elem] || PAL.fire, col = pal[1], g = pos.clone().setY(0.05), c = pos.clone().setY(0.9);
       const [pts, sharp, inner] = ELEM_PTS[elem] || ELEM_PTS.fire;
       const sz = Math.min(3.6, r * (0.9 + power * 0.25));
-      if (elem !== 'fire' || !dup('boom', g, 60, 0.8)) {   // 폭발(explode)이 방금 같은 자리에 별·고리를 냈으면 겹치지 않게
+      if (elem === 'frost') {   // 서리: 크고 진한 별 대신 작고 가는 눈꽃 (nova 가 방금 같은 자리에 그렸으면 생략)
+        if (!dup('frostStar', g, 150, 1.5)) { burst(c, Math.min(2.2, sz * 0.6), PAL.frostLite, { pts: 6, sharp: 6, inner: 0.1, jit: 0.15, dur: 0.32, g0: 0.3, pop: 0.2, holeAt: 0.3, hole1: 0.5, rimW: 0.12, order: 8 }); ring(g, r * 0.6, PAL.frostLite, { dur: 0.3, hole0: 0.93, rimW: 0.16 }); }
+      } else if (elem !== 'fire' || !dup('boom', g, 60, 0.8)) {   // 폭발(explode)이 방금 같은 자리에 별·고리를 냈으면 겹치지 않게
         burst(c, sz, pal, { pts, sharp, inner, jit: 0.65, dur: 0.3 + power * 0.04, g0: 0.25, pop: 0.25, holeAt: 0.28, order: 8 });
         ring(g, r * 0.85, pal, { dur: 0.32 + power * 0.04 });
       }
@@ -457,14 +468,18 @@ export function createDungeonFx(scene) {
       w.spawn('debris', c.clone().setY(0.4), Math.round(4 + r * 2 * power), { color: '#6a5a4e', speed: 1.5 });
       w.spawn('dustPuff', g, Math.round(4 + r * 2), { color: '#9a8a7a', size: 2.0, speed: 2.0, radius: r * 0.5 });
       // 잔상: 그을린 자국(Kenney splat 데칼, 서서히 사라짐)
-      const scorch = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: splatTex(), color: elem === 'frost' ? '#5a7ea8' : elem === 'poison' ? '#1e3a16' : elem === 'holy' ? '#6a4a14' : '#120806', transparent: true, depthWrite: false, opacity: 0.5 }));
+      const scorch = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: splatTex(), color: elem === 'frost' ? '#a8d0f0' : elem === 'poison' ? '#1e3a16' : elem === 'holy' ? '#6a4a14' : '#120806', transparent: true, depthWrite: false, opacity: 0.5 }));
       scorch.rotation.set(-Math.PI / 2, 0, Math.random() * TAU); scorch.position.copy(pos).setY(0.03); scorch.scale.setScalar(r * 1.5); scorch.renderOrder = 1;
-      addMesh(scorch, 4, k => { scorch.material.opacity = 0.5 * (k < 0.7 ? 1 : (1 - k) / 0.3); });
+      const so = elem === 'frost' ? 0.3 : 0.5;
+      addMesh(scorch, 4, k => { scorch.material.opacity = so * (k < 0.7 ? 1 : (1 - k) / 0.3); });
     },
     nova(pos, r, color = '#9ad8ff') {   // 냉기 폭발: 바닥에 퍼지는 툰 고리 2겹 + 눈꽃 별 + 결정 파편
+      // 2026-12-17: 판정 반경만 한 진한 남색 고리 → 가는 옅은 결정 고리 + 가느다란 6갈래 눈꽃(화면을 덜 덮게)
       const p = pos.clone().setY(0.4);
-      ring(p, r * 0.9, PAL.frost, { dur: 0.3, hole0: 0.95, rimW: 0.22 });
-      burst(p.clone().setY(0.08), r * 1.2, PAL.frost, { flat: true, y: 0.08, pts: 8, sharp: 3.4, inner: 0.18, jit: 0.4, dur: 0.36, g0: 0.2, pop: 0.2, holeAt: 0.25, order: 4 });
+      dup('frostStar', p.clone().setY(0.05), 150, 1.5);   // skillImpact(frost) 가 같은 자리에 별을 또 찍지 않게
+      ring(p, r * 0.72, PAL.frostLite, { dur: 0.34, hole0: 0.96, rimW: 0.14 });
+      burst(p.clone().setY(0.08), r * 0.95, PAL.frostLite, { flat: true, y: 0.08, pts: 6, sharp: 7, inner: 0.07, jit: 0.12, dur: 0.42, g0: 0.25, pop: 0.18, holeAt: 0.3, hole1: 0.35, rimW: 0.1, order: 4 });
+      burst(p.clone().setY(1.0), 1.5, PAL.frostLite, { pts: 6, sharp: 5, inner: 0.12, jit: 0.1, dur: 0.3, g0: 0.3, pop: 0.2, holeAt: 0.3, hole1: 0.5, rimW: 0.12, order: 9 });
       w.spawn('iceShard', p, 14, { color: '#bfe6ff' });
       w.spawn('frostMist', p, 6, { color: '#cfeaff', radius: 0.5, speed: r / 4 });
       light(p.clone().setY(1.2), color, 10, 0.5, r * 3);
@@ -475,13 +490,15 @@ export function createDungeonFx(scene) {
       const color = kind === 'ice' ? '#6ab8f0' : kind === 'poison' ? '#2e8a24' : '#e0501a';
       const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshBasicMaterial({ map: groundTex(), color, transparent: true, opacity: 0, depthWrite: false }));
       disc.rotation.x = -Math.PI / 2; disc.position.copy(p); disc.renderOrder = 1;
-      addMesh(disc, dur, k => { disc.material.opacity = (k < 0.1 ? k / 0.1 : k > 0.85 ? (1 - k) / 0.15 : 1) * 0.6; });
+      const dOp = kind === 'ice' ? 0.42 : kind === 'poison' ? 0.35 : 0.6;
+      addMesh(disc, dur, k => { disc.material.opacity = (k < 0.1 ? k / 0.1 : k > 0.85 ? (1 - k) / 0.15 : 1) * dOp; });
       // 장판 가장자리: 진한 외곽선이 있는 얇은 툰 고리 (범위가 또렷하게 보이게), 끝날 때 노이즈로 깎여 사라짐
-      const edge = burstMesh(PAL[kind === 'ice' ? 'frost' : kind] || PAL.fire, { pts: 0, hole0: 0.9, rimW: 0.3, order: 2 });
+      // (얼음 지대는 가장자리 고리 생략: 반경 4m 고리가 화면을 크게 가로질러 무거웠음 — 옅은 바닥+눈송이로만)
+      if (kind !== 'ice') { const edge = burstMesh(PAL[kind] || PAL.fire, { pts: 0, hole0: 0.9, rimW: 0.3, order: 2 });
       edge.rotation.x = -Math.PI / 2; edge.position.copy(p).setY(0.06); const eu = edge.material.uniforms; eu.uHole.value = 0.92;
-      addMesh(edge, dur, k => { const t = k * dur; edge.scale.setScalar(2 * r * (0.6 + 0.4 * ease.outExpo(Math.min(1, t / 0.25)))); eu.uAge.value = t < dur - 0.5 ? 0.3 * Math.min(1, t / 0.2) : 0.55 + 0.45 * (t - (dur - 0.5)) / 0.5; });
+      addMesh(edge, dur, k => { const t = k * dur; edge.scale.setScalar(2 * r * (0.6 + 0.4 * ease.outExpo(Math.min(1, t / 0.25)))); eu.uAge.value = t < dur - 0.5 ? 0.3 * Math.min(1, t / 0.2) : 0.55 + 0.45 * (t - (dur - 0.5)) / 0.5; }); }
       if (kind === 'ice') hs.push(w.loop('snow', p.clone().setY(0.6), 14, { radius: r * 0.9 }), w.loop('frostMist', p.clone().setY(0.2), 3, { color: '#cfeaff', radius: r * 0.7, size: 0.7 }));
-      if (kind === 'poison') hs.push(w.loop('poisonFog', p.clone().setY(0.6), 7, { color: '#3a8a3a', radius: r * 0.8 }), w.loop('bubble', p.clone().setY(0.2), 8, { color: '#7adf4a', radius: r * 0.8 }));
+      if (kind === 'poison') { hs.push(w.loop('poisonFog', p.clone().setY(0.6), 4, { color: '#3a8a3a', radius: r * 0.8 })); api.poisonPool(p, r, dur); }
       if (kind === 'fire') hs.push(w.loop('fireBall', p.clone().setY(0.3), 9, { radius: r * 0.7, size: 0.45 }));
       setTimeout(() => hs.forEach(h => h.stop()), dur * 1000);
       return { stop: () => hs.forEach(h => h.stop()) };
@@ -497,9 +514,9 @@ export function createDungeonFx(scene) {
           u.uAge.value += dt; u.uDiss.value = Math.max(0, (k - 0.4) / 0.6);
           if (k > 0.3 * (flick + 1) && flick < 2) { flick++; m.geometry.dispose(); m.geometry = zigzagGeo(a, b, cam(), 0.14, 0.8); }
         });
-        burst(b, 1.0, pal, { pts: 6, sharp: 2.4, inner: 0.25, dur: 0.2, depthTest: false, order: 9 });
-        w.spawn('spark', b, 5, { color: pal[1], speed: 0.9 });
-        light(b, color, 6, 0.2, 4);
+        burst(b, 0.8, pal, { pts: 6, sharp: 2.4, inner: 0.25, dur: 0.2, depthTest: false, order: 9 });
+        w.spawn('spark', b, 4, { color: pal[1], speed: 0.9 });
+        if (i <= 2) light(b, color, 6, 0.2, 4);
       }
     },
     breath(pos, dir, r) {
@@ -507,12 +524,204 @@ export function createDungeonFx(scene) {
       w.spawn('fireJet', p, 20, { dir: d, speed: r / 6.5 });
       w.spawn('emberUp', p.clone().addScaledVector(d, r * 0.5), 4, {});
     },
-    ult(target, dur, r) {
-      // 하늘에서 떨어지는 불꽃 망치: 운석 + 가늘게 조여드는 예고 기둥
-      api.meteor(target, dur, r);
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.4, r * 0.4, 16, 16, 1, true), new THREE.MeshBasicMaterial({ color: '#ff9a30', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-      col.position.copy(target).setY(8);
-      addMesh(col, dur, k => { col.material.opacity = 0.14 * k; col.scale.x = col.scale.z = 1 - k * 0.6; });
+    ult(target, dur, r) { api.hammer(target, dur, r); },
+    /* ===== 2026-12-17: 불 계열 실루엣 분리 — 운석=구덩이+파편+불씨 고리 / Q=앞으로 갈라지는 균열 / 궁극기=하늘에서 내리꽂히는 불꽃 망치 ===== */
+    /** 바위 파편: 포물선으로 튀었다가 바닥에서 한 번 튀고 쪼그라든다. o: up, out, size, hot(달군 비율), dir(각도: 앞쪽 치우침), spread, delay, life */
+    chunks(pos, n, o = {}) {
+      const M = rockMats(), life = o.life ?? 1.1;
+      for (let i = 0; i < n; i++) {
+        const a = o.dir != null ? o.dir + (Math.random() - 0.5) * (o.spread ?? 1.2) : Math.random() * TAU;
+        const sp = (o.out ?? 4) * (0.5 + Math.random() * 0.7), vy = (o.up ?? 6) * (0.6 + Math.random() * 0.6);
+        const vel = v3(Math.sin(a) * sp, vy, Math.cos(a) * sp), s = (o.size ?? 0.22) * (0.6 + Math.random() * 0.8);
+        const m = new THREE.Mesh(_rockGeo, Math.random() < (o.hot ?? 0.4) ? M.hot : M.dirt); m.userData.keepGeo = m.userData.keepMat = true;
+        const hull = new THREE.Mesh(_rockGeo, M.hull); hull.scale.setScalar(1.22); m.add(hull);
+        m.position.copy(pos).setY(Math.max(0.2, pos.y)); m.scale.setScalar(0.001); m.rotation.set(Math.random() * 3, Math.random() * 3, 0); m.renderOrder = 5;
+        const spin = v3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), delay = (o.delay ?? 0) + (o.stagger ?? 0) * i;
+        let t = 0, rest = false;
+        addMesh(m, life + delay, (k, dt) => {
+          t += dt; if (t < delay) return;
+          const lk = (t - delay) / life;
+          if (!rest) {
+            vel.y -= 18 * dt; m.position.addScaledVector(vel, dt); m.rotation.x += spin.x * dt; m.rotation.y += spin.y * dt; m.rotation.z += spin.z * dt;
+            if (m.position.y < s * 0.6 && vel.y < 0) { m.position.y = s * 0.6; if (vel.y < -3) { vel.y *= -0.3; vel.x *= 0.5; vel.z *= 0.5; } else rest = true; }
+          }
+          m.scale.setScalar(Math.max(0.001, s * (lk < 0.75 ? 1 : 1 - (lk - 0.75) / 0.25)));
+          if (k >= 1) m.remove(hull);
+        });
+      }
+    },
+    /** 바닥 균열: from 에서 ang 방향으로 지그재그로 뻗는 띠(가운데 달아오른 코어 + 진한 가장자리). 끝이 뾰족, 노이즈로 깎여 사라짐 */
+    crack(from, ang, len, pal, o = {}) {
+      const seg = Math.max(3, Math.round(len / 0.45)), pts = [v3(0, 0, 0)];
+      let a = ang, q = v3(0, 0, 0);
+      for (let i = 1; i <= seg; i++) { a += (Math.random() - 0.5) * (o.jag ?? 0.8); q = q.clone().add(v3(Math.sin(a) * len / seg, 0, Math.cos(a) * len / seg)); pts.push(q); }
+      const dur = o.dur ?? 1.3, delay = o.delay ?? 0, grow = o.grow ?? 0.12;
+      // 아래: 넓고 어두운 틈(흙이 갈라진 자국, 더 오래 남음) / 위: 가운데 달아오른 코어
+      for (const [wk, pl, dk, yo] of [[1.9, ['#3a2214', '#2a160c', '#140a04'], 1.5, 0], [1, pal, 1, 0.004]]) {
+        const m = new THREE.Mesh(crackGeo(pts, (o.width ?? 0.2) * wk), beamMaterial(pl, { top: 1, scroll: 0.5 }));
+        m.position.copy(from).setY((o.y ?? 0.06) + yo); m.renderOrder = (o.order ?? 3) + (yo ? 1 : 0); m.scale.setScalar(0.001);
+        const u = m.material.uniforms, D = dur * dk;
+        addMesh(m, D, (k, dt) => {
+          const t = k * D - delay; u.uAge.value += dt * 0.3;
+          m.scale.setScalar(t <= 0 ? 0.001 : ease.outCubic(Math.min(1, t / grow)));
+          u.uDiss.value = Math.max(0, (k - 0.5) / 0.5);
+        });
+      }
+      // 가지: 중간쯤에서 짧게 갈라져 나감
+      if (o.branch && len > 1.2) for (const sgn of [-1, 1]) if (Math.random() < 0.8) {
+        const at = pts[Math.round(seg * (0.35 + Math.random() * 0.3))];
+        api.crack(from.clone().add(at), a + sgn * (0.5 + Math.random() * 0.4), len * (0.25 + Math.random() * 0.2), pal, { ...o, branch: false, width: (o.width ?? 0.2) * 0.7, delay: delay + grow * 0.5 });
+      }
+      return pts[pts.length - 1].clone().add(from);
+    },
+    /** 운석 착탄: 둥글게 부푼 불덩이(뾰족 별 아님) → 진흙 구덩이(+가운데 녹은 용암) → 튀는 바위 파편 → 바깥으로 퍼지는 불씨 고리 */
+    meteorImpact(pos, r = 2.5, power = 1) {
+      const g = pos.clone().setY(0.05), c = pos.clone().setY(0.8);
+      if (dup('boom', g, 60, 0.8)) return;
+      burst(c, r * (0.85 + power * 0.15), PAL.fire, { pts: 7, sharp: 0.45, inner: 0.74, jit: 0.3, dur: 0.3, g0: 0.3, pop: 0.22, holeAt: 0.3, order: 8 });   // 뭉게 불덩이
+      // 구덩이: 바깥 테두리(흙 둔덕) + 어두운 바닥, 천천히 사라짐
+      burst(g, r * 1.25, ['#2a1208', '#8a5a36', '#24100a'], { flat: true, y: 0.045, pts: 17, sharp: 0.8, inner: 0.86, jit: 0.55, dur: 2.4, g0: 0.6, pop: 0.06, hole0: 0, hole1: 0, rimW: 0.1, drift: 0, order: 2 });
+      burst(g, r * 0.5, ['#ffa040', '#d8400c', '#3a0c04'], { flat: true, y: 0.055, pts: 9, sharp: 0.5, inner: 0.78, jit: 0.5, dur: 1.0, g0: 0.5, pop: 0.1, hole0: 0, hole1: 0, rimW: 0.22, drift: 0, order: 3 });
+      // 불씨 고리: 얇은 주황 고리가 바닥을 훑고 퍼지며 불씨를 흩뿌림
+      ring(g, r * 1.05, PAL.ember, { dur: 0.42, hole0: 0.9, rimW: 0.3 });
+      w.spawn('emberUp', g.clone().setY(0.3), Math.round(10 * power), { radius: r * 0.9 });
+      api.chunks(c.clone().setY(0.5), Math.round(5 + 3 * power), { up: 5 + power * 1.5, out: 2.2 + r * 0.8, size: 0.07 + r * 0.025, hot: 0.45 });
+      w.spawn('fireBall', c, Math.round(3 + r * 1.5 * power), { radius: r * 0.25, size: Math.min(1.2, r * 0.4) });
+      w.spawn('soot', c.clone().setY(1.0), Math.round(2 + r), {});
+      w.spawn('dustPuff', g, Math.round(3 + r * 1.5), { color: '#9a8a7a', size: 2.0, speed: 2.0, radius: r * 0.5 });
+      light(c.clone().setY(2), '#ff7a2a', 12 * power, 0.4, r * 3.5);
+    },
+    /** Q 기술: 발밑에서 앞으로 갈라지는 균열 + 균열을 따라 차례로 튀어오르는 흙·돌 + 끝에서 작은 흙먼지 고리 (방향이 읽히게) */
+    groundCrack(origin, dir, len = 3, elem = 'holy') {
+      const ep = PAL[elem] || PAL.holy, pal = [ep[0], ep[1], '#1e1008'];
+      if (dir == null) {   // 제자리 원형 기술(회전·난무): 발밑에서 사방으로 짧은 균열 + 흙먼지 고리
+        const n = 5, a0 = Math.random() * TAU;
+        for (let i = 0; i < n; i++) api.crack(origin, a0 + (i / n) * TAU + (Math.random() - 0.5) * 0.5, len * (0.45 + Math.random() * 0.25), pal, { width: 0.18, dur: 0.9, grow: 0.1, jag: 0.7 });
+        ring(origin.clone().setY(0.07), len * 0.8, ['#fff0d8', '#d8b890', '#4a2a14'], { dur: 0.34, hole0: 0.86, rimW: 0.26 });
+        api.chunks(origin.clone().setY(0.4), 5, { up: 4, out: 2.5, size: 0.12, hot: 0.1, life: 0.8 });
+        light(origin.clone().setY(1.2), ep[1], 6, 0.25, len * 1.5);
+        return;
+      }
+      const tip = api.crack(origin.clone().addScaledVector(v3(Math.sin(dir), 0, Math.cos(dir)), 0.4), dir, len, pal, { width: 0.24, dur: 1.1, grow: 0.14, jag: 0.6, branch: true });
+      for (let i = 0; i < 4; i++) {   // 균열을 따라 흙이 차례로 튀어오름(앞으로 밀려나는 파동)
+        const k = (i + 1) / 4, q = origin.clone().addScaledVector(v3(Math.sin(dir), 0, Math.cos(dir)), 0.4 + len * k);
+        api.chunks(q, 2, { up: 4.5, out: 1.6, size: 0.09 + k * 0.04, hot: 0.15, dir, spread: 1.6, delay: 0.03 + k * 0.1, life: 0.8 });
+        w.spawn('dustPuff', q.clone().setY(0.1), 2, { color: '#a89880', size: 1.4, speed: 1.4 });
+      }
+      ring(tip.setY(0.07), 0.9, pal, { dur: 0.3, hole0: 0.86, rimW: 0.3 });
+      w.spawn('spark', tip.clone().setY(0.5), 6, { color: ep[1], speed: 1.4, dir: v3(Math.sin(dir), 0.6, Math.cos(dir)) });
+      light(tip.clone().setY(1.2), ep[1], 8, 0.25, len * 1.5);
+    },
+    /** 궁극기 '불꽃 망치 강림': 하늘에서 거대한 툰 망치가 호를 그리며 내리꽂힌다 (그림자 원이 점점 진해짐) → 박힌 채 잠깐 버티다 가라앉음 */
+    hammer(target, dur, r) {
+      const s = Math.max(0.7, r / 4.2) * 0.95, M = rockMats();
+      const headM = crystalMaterial(PAL.hammer, 99), woodM = crystalMaterial(['#e0a870', '#8a5430', '#2e1408'], 99);
+      const hullM = hullMaterial('#3a0c04');
+      const head = new THREE.Mesh(new THREE.BoxGeometry(2.4 * s, 1.3 * s, 1.3 * s), headM);
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * s, 0.24 * s, 3.4 * s, 6), woodM);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.5 * s, 1.45 * s, 1.45 * s), M.hot);
+      handle.position.y = 0.65 * s + 1.7 * s;
+      for (const p of [head, handle, band]) { const h = new THREE.Mesh(p.geometry, hullM); h.scale.setScalar(p === handle ? 1.25 : 1.08); p.add(h); }
+      const hm = new THREE.Group(); hm.add(head, handle, band); head.position.y = band.position.y = 0;
+      // 피벗(손잡이 끝) 기준으로 휘두름: 피벗은 대상 위 높이 L, 망치 머리는 아래로 L
+      const L = 0.65 * s + 3.4 * s, pivot = new THREE.Group(); pivot.add(hm); hm.position.y = -L;
+      const side = (Math.random() < 0.5 ? -1 : 1);
+      const camY = (() => { const c = cam(); return c ? Math.atan2(c.position.x - target.x, c.position.z - target.z) : 0; })();
+      pivot.rotation.order = 'YXZ'; pivot.rotation.y = camY + side * 1.2;   // 카메라 옆쪽에서 휘둘러 실루엣이 보이게
+      hm.rotation.y = Math.PI / 2;
+      const shadow = new THREE.Mesh(new THREE.CircleGeometry(1.3 * s, 28), new THREE.MeshBasicMaterial({ color: '#1a0804', transparent: true, opacity: 0, depthWrite: false }));
+      shadow.rotation.x = -Math.PI / 2; shadow.position.copy(target).setY(0.05); shadow.renderOrder = 1;
+      const trail = w.loop('fireBall', target.clone().setY(8), 30, { size: 0.7 });
+      const hold = 0.5, sink = 0.35, life = dur + hold + sink;
+      pivot.renderOrder = 6; head.renderOrder = handle.renderOrder = band.renderOrder = 6;
+      const _hp = v3();
+      addMesh(shadow, life, k => { const t = k * life; shadow.material.opacity = t < dur ? 0.4 * (t / dur) : 0.4 * Math.max(0, 1 - (t - dur) / (hold + sink)); shadow.scale.setScalar(t < dur ? 0.5 + 0.5 * t / dur : 1); });
+      pivot.userData.keepGeo = pivot.userData.keepMat = true;
+      addMesh(pivot, life, k => {
+        const t = k * life;
+        if (t < dur) {
+          const f = t / dur, fall = f * f;   // 가속
+          pivot.position.set(target.x, L + 0.45 * s + 9 * (1 - fall), target.z);
+          pivot.rotation.x = -2.1 * (1 - ease.outCubic(Math.min(1, f * 1.05))) * (1 - fall * 0.3);
+          pivot.scale.setScalar(0.7 + 0.3 * f);
+          head.getWorldPosition(_hp); trail.move(_hp);
+        } else {
+          if (!pivot.userData.hit) { pivot.userData.hit = 1; trail.stop(); }
+          const h = t - dur;
+          pivot.rotation.x = 0; pivot.scale.setScalar(1);
+          const sq = h < 0.12 ? 1 - 0.18 * Math.sin(h / 0.12 * Math.PI) : 1;   // 쾅: 살짝 찌그러짐
+          hm.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
+          pivot.position.set(target.x, L + 0.3 * s - (h > hold ? (h - hold) / sink * 1.6 * s : 0), target.z);
+          if (h > hold) { const q = 1 - (h - hold) / sink; hm.scale.multiplyScalar(Math.max(0.001, 0.4 + 0.6 * q)); }
+        }
+        if (k >= 1) { trail.stop(); for (const o of [head, handle, band]) o.geometry.dispose(); headM.dispose(); woodM.dispose(); hullM.dispose(); }
+      });
+    },
+    /** 궁극기 착탄: 사방으로 갈라지는 용암 균열 + 균열 끝에서 치솟는 불기둥 왕관 + 두꺼운 흙먼지 고리 + 큰 파편 */
+    ultImpact(pos, r = 4) {
+      const g = pos.clone().setY(0.05);
+      dup('boom', g, 0, 0);
+      const n = 7, a0 = Math.random() * TAU;
+      for (let i = 0; i < n; i++) {
+        const a = a0 + (i / n) * TAU + (Math.random() - 0.5) * 0.4, len = r * (0.75 + Math.random() * 0.4);
+        const tip = api.crack(g, a, len, PAL.ember, { width: 0.26, dur: 1.8, grow: 0.16, jag: 0.7, branch: i % 2 === 0, order: 3 });
+        w.spawn('fireJet', tip.clone().setY(0.1), 4, { dir: v3(0, 1, 0), speed: 0.55 });   // 균열 끝: 위로 솟는 불꽃 혀
+      }
+      burst(g, r * 0.9, ['#2a1208', '#8a5a36', '#24100a'], { flat: true, y: 0.045, pts: 11, sharp: 0.6, inner: 0.82, jit: 0.4, dur: 2.0, g0: 0.7, pop: 0.06, hole0: 0, hole1: 0, rimW: 0.1, drift: 0, order: 2 });
+      ring(g, r * 0.95, ['#fff0d8', '#d8b890', '#4a2a14'], { dur: 0.45, hole0: 0.84, rimW: 0.26 });   // 흙먼지 충격파 (불 색이 아니라 흙 색)
+      ring(g, r * 0.75, PAL.ember, { dur: 0.36, hole0: 0.9, rimW: 0.3 });
+      api.chunks(g.clone().setY(0.6), 10, { up: 7.5, out: 3 + r * 0.6, size: 0.16, hot: 0.5 });
+      w.spawn('dustPuff', g, Math.round(8 + r * 3), { color: '#bba892', size: 2.4, speed: 2.6, radius: r * 0.6 });
+      w.spawn('emberUp', g.clone().setY(0.4), 16, { radius: r * 0.8 });
+      w.spawn('soot', g.clone().setY(1.2), 5, {});
+      light(g.clone().setY(2), '#ff7a2a', 16, 0.5, r * 3.5);
+    },
+    /** 독 웅덩이: 꿀렁이는 툰 웅덩이 + 수면에서 올라와 터지는 거품 + 이따금 해골 눈을 가진 독 연기 뭉치 (빛 번짐 없음) */
+    poisonPool(pos, r, dur) {
+      const pool = burstMesh(PAL.pool, { pts: 10, sharp: 0.45, inner: 0.84, jit: 0.35, rimW: 0.12, order: 2 });
+      pool.rotation.set(-Math.PI / 2, 0, Math.random() * TAU); pool.position.copy(pos).setY(0.055);
+      const pu = pool.material.uniforms; let bt = 0, st = 0.2, n = 0;
+      addMesh(pool, dur, (k, dt) => {
+        const t = k * dur, grow = ease.outCubic(Math.min(1, t / 0.35)), wob = 1 + 0.03 * Math.sin(t * 5);
+        pool.scale.set(2 * r * 0.88 * grow * wob, 2 * r * 0.88 * grow / wob, 1);
+        pu.uAge.value = t < dur - 0.6 ? 0.25 : 0.55 + 0.45 * (t - (dur - 0.6)) / 0.6;
+        pu.uSeed.value += dt * 0.08;   // 가장자리가 천천히 꿀렁
+        if (t > dur - 0.5) return;
+        if ((bt -= dt) <= 0) { bt = 0.06 + Math.random() * 0.06; api._bubble(pos, r * 0.78); }
+        if ((st -= dt) <= 0) { st = 0.4 + Math.random() * 0.3; api._puff(pos, r * 0.6, (n++ % 2) === 0); }
+      });
+    },
+    _bubble(c, R) {
+      const a = Math.random() * TAU, d = Math.sqrt(Math.random()) * R, s = 0.22 + Math.random() * 0.26;
+      const m = burstMesh(PAL.pool, { pts: 0, rimW: 0.32, order: 4 }), u = m.material.uniforms;
+      const p0 = v3(c.x + Math.cos(a) * d, 0.1, c.z + Math.sin(a) * d), rise = 0.35 + Math.random() * 0.6, dur = 0.55 + Math.random() * 0.3;
+      m.position.copy(p0);
+      addMesh(m, dur, k => {
+        const cm = cam(); if (cm) m.quaternion.copy(cm.quaternion);
+        m.position.y = p0.y + rise * ease.outCubic(k);
+        const pop = k > 0.8 ? (k - 0.8) / 0.2 : 0;
+        m.scale.setScalar(s * (0.3 + 0.7 * ease.outBack(Math.min(1, k / 0.3))) * (1 + pop * 0.5));
+        u.uHole.value = pop * 0.95; u.uAge.value = 0.2;
+      });
+    },
+    _puff(c, R, skull) {
+      const a = Math.random() * TAU, d = Math.random() * R, s = 0.9 + Math.random() * 0.5;
+      const m = burstMesh(['#a8e07a', '#4e9a3a', '#163a10'], { pts: 6, sharp: 0.4, inner: 0.8, jit: 0.3, rimW: 0.16, order: 5 }), u = m.material.uniforms;
+      const p0 = v3(c.x + Math.cos(a) * d, 0.5, c.z + Math.sin(a) * d), dur = 1.4;
+      m.position.copy(p0);
+      const eyes = [];
+      if (skull) for (const ex of [-0.17, 0.17]) {   // 해골 눈: 진한 초록 구멍 두 개
+        const e = burstMesh(['#0e2a0a', '#0e2a0a', '#0e2a0a'], { pts: 0, rimW: 0, order: 6 });
+        e.position.set(ex, 0.04, 0.01); e.scale.set(0.2, 0.24, 1); m.add(e); eyes.push(e);
+      }
+      addMesh(m, dur, k => {
+        const cm = cam(); if (cm) m.quaternion.copy(cm.quaternion);
+        m.position.y = p0.y + 1.4 * ease.outCubic(k);
+        m.scale.setScalar(s * (0.4 + 0.6 * ease.outCubic(Math.min(1, k / 0.35))));
+        u.uAge.value = k < 0.5 ? 0.2 : 0.2 + (k - 0.5) * 1.6;
+        for (const e of eyes) { e.material.uniforms.uAge.value = u.uAge.value; e.visible = k < 0.75; }
+        if (k >= 1) for (const e of eyes) { m.remove(e); e.material.dispose(); }
+      });
     },
     torch(pos) { return w.loop('torch', pos, 18); },
     lootBeam(pos, color) { return w.loop('lootRise', pos.clone().setY(0.1), 6, { color }); },

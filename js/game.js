@@ -306,7 +306,7 @@ function spawnCustomer() {
     id: S.uid++, role: role.id, name: `${role.name} ${pick(GIVEN)}`, kind,
     minGrade: role.minGrade, minMetal: Math.min(role.minMetal, maxMetal),
     budget: rnd(...role.budget) * (1 + showBoost), will: rnd(1.0, 1.6), fails: 0,
-    patience: 100, born: now(), life: 170000,
+    patience: 100, born: now(), life: 240000,
   };
   S.customers.push(c);
   emitEv('custIn', c);
@@ -856,7 +856,7 @@ export function step(dt) {
   const t = now();
   // 손님
   // 노숙 단계: 지나가는 사람이 가끔 한 명씩. 가게가 커질수록 손님 줄이 길어짐
-  const base = [32000, 28000, 24000, 21000, 20000][S.stage];
+  const base = [32000, 28000, 24000, 21000, 20000][S.stage] * 1.4;   // 릴렉스 박자(사용자 요청 2026-12-17)
   const interval = base * Math.pow(0.85, S.up.sign) / (1 + S.show.length * 0.08) / SPEED;
   const maxQ = [2, 2, 3, 3, 3][S.stage];
   if (!S.nextCustAt) S.nextCustAt = t + 3000;
