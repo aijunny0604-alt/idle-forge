@@ -4,10 +4,10 @@ import { buildTextures, buildSprites, SPR, toon } from './toon.js';
 import { buildRoom, buildPerson, buildHammer, buildItem, buildCat } from './models.js';
 import { initFx, updateFx, FX, emit } from './fx.js';
 import { GRADES, ROLES, MT, REGULARS } from './data.js';
-import { charsReady, hasChar, buildCharPerson, CH, charPending, whenChar } from './chars.js';
+import { charsReady, hasChar, buildCharPerson, CH, charPending, whenChar, prioritizeChars } from './chars.js';
 import { buildRoomV2 } from './env.js';
 import { equipReady, equipPerson, setEquipFx, iconModel } from './equip/visual.js';
-import { on as onGame } from './game.js';
+import { on as onGame, S as gameS } from './game.js';
 
 // 리깅 캐릭터(GLB) 로딩을 잠깐 기다린다 (실패·지연 시 절차 모델로 폴백)
 await Promise.race([charsReady, new Promise(r => setTimeout(r, 12000))]);
@@ -326,15 +326,28 @@ export async function customerLeave(cid, happy, item) {
 
 /* ---------- 도제 ---------- */
 const APPR_SPOTS = [[0.9, -2.75, 0], [1.55, -2.35, -1.2], [0.25, -2.35, 1.2]];
+const APPR_GLB = i => i === 1 ? 'appr_girl' : i === 2 && CH.vrmNames?.has('appr_boy2') && !CH.vrmFailed?.has('appr_boy2') ? 'appr_boy2' : 'appr_boy';
+let apprWant = 0, apprWaiting = false;
 export function syncApprentices(n) {
-  const want = Math.min(3, n);
-  while (W.apprentices.length < want) {
-    const i = W.apprentices.length;
-    const p = makePerson(i % 2 ? 'appr_girl' : i && hasChar('appr_boy2') ? 'appr_boy2' : 'appr_boy', { female: i % 2 === 1, height: 1.38, skin: SKINS[i + 1], hair: ['#5a3a20', '#2a2a3a', '#e8c46a'][i], hairStyle: i % 2 ? 'ponytail' : 'short', eye: '#5a8fd8', top: '#c8a070', bottom: '#5a4a3a', apron: '#6a4a2a', boots: '#4a3020' }, 1.38);
+  apprWant = Math.min(3, n);
+  while (W.apprentices.length < apprWant) {
+    const i = W.apprentices.length, glb = APPR_GLB(i);
+    // VRM이 아직 백그라운드 로딩 중이면 나무인형 폴백 대신 준비될 때까지 등장을 미룬다
+    if (charPending(glb)) {
+      if (!apprWaiting) { apprWaiting = true; prioritizeChars([glb]); whenChar(glb).then(() => { apprWaiting = false; syncApprentices(apprWant); }); }
+      return;
+    }
+    const p = makePerson(glb, { female: i % 2 === 1, height: 1.38, skin: SKINS[i + 1], hair: ['#5a3a20', '#2a2a3a', '#e8c46a'][i], hairStyle: i % 2 ? 'ponytail' : 'short', eye: '#5a8fd8', top: '#c8a070', bottom: '#5a4a3a', apron: '#6a4a2a', boots: '#4a3020' }, 1.38);
     setupAnimator(p);
     const [x, z, r] = APPR_SPOTS[i]; p.root.position.set(x, 0, z); p.anim.faceR = r; p.root.rotation.y = r;
-    const h = buildHammer(); h.scale.setScalar(0.8); h.rotation.x = Math.PI / 2; p.P.arms[0].hand.add(h);
-    p.nextSwing = R(0.3, 1.5);
+    const h = buildHammer(); h.scale.setScalar(0.8);
+    if (p.rig) {   // 리그 손: equip/visual.js 망치와 같은 축(자루 앞-아래, 타격면 아래) → 내려칠 때 머리가 모루를 친다
+      const up = v3(-0.39, -0.914, 0.089).normalize(), face = v3(0.487, -0.29, -0.826); face.addScaledVector(up, -face.dot(up)).normalize();
+      h.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(face, up, v3(0, 0, 0).crossVectors(face, up))); h.position.set(0, -0.01, 0.01);
+    } else h.rotation.x = Math.PI / 2;
+    p.P.arms[0].hand.add(h);
+    if (p.rig) p.root.traverse(o => { if (o.isMesh) o.castShadow = false; });   // 배경 인물: 그림자 맵 패스 생략(발밑 원형 그림자는 있음) → 3명 추가 비용 절감
+    p.nextSwing = R(0.3, 1.5); p.working = !!gameS.work?.on;
     W.scene.add(p.root); W.apprentices.push(p);
   }
 }
@@ -393,8 +406,14 @@ export function updateWorld(dt) {
   for (let i = waiters.length - 1; i >= 0; i--) if (clockT >= waiters[i].at) { waiters[i].res(); waiters.splice(i, 1); }
   updatePerson(W.smith, dt);
   for (const [, p] of W.customers) updatePerson(p, dt);
+  // 도제: 화면 밖(대장일 클로즈업 컷 등)이면 4프레임에 한 번만 리그·VRM 갱신(dt 누적)
+  _apF.setFromProjectionMatrix(_apM.multiplyMatrices(W.camera.projectionMatrix, W.camera.matrixWorldInverse));
   for (const p of W.apprentices) {
-    updatePerson(p, dt);
+    _apS.center.copy(p.root.position); _apS.center.y += 0.8; _apS.radius = 1.4;
+    const vis = !p.rig || _apF.intersectsSphere(_apS);
+    if (p.rig) { p.root.visible = vis; p.root.matrixWorldAutoUpdate = vis; }   // 화면 밖이면 뼈 행렬 계산·그리기(그림자 포함) 생략 — 마을 NPC와 같은 방식
+    p._acc = (p._acc || 0) + dt;
+    if (vis || (p._skip = (p._skip || 0) + 1) >= 4) { updatePerson(p, p._acc); p._acc = 0; p._skip = 0; }
     if (p.working) { p.nextSwing -= dt; if (p.nextSwing <= 0) { p.nextSwing = R(0.8, 1.4); swing(p).then(() => { FX.sparks(W.room.subAnvil.position.clone().add(v3(0, 0.5, 0)), 6, 0.6); }); } }
   }
   // 불꽃
@@ -455,6 +474,7 @@ export function updateWorld(dt) {
   updateFx(dt);
 }
 const _cd = new THREE.Vector3(), _cl = new THREE.Vector3();
+const _apF = new THREE.Frustum(), _apM = new THREE.Matrix4(), _apS = new THREE.Sphere();
 /** 큰 소리(망치질 등)에 고양이·손님이 돌아본다 */
 export function startle(a = 1) { W.startle = Math.max(W.startle || 0, a); }
 export function render() { W.composer.render(); }

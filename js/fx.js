@@ -434,6 +434,8 @@ export const FX = {
   hit: M((w, pos, color, n) => C.hit(w, pos, color, n)),
   rockBreak: M((w, pos, color, gem) => C.rockBreak(w, pos, color, gem)),
   shatter: M((w, pos, color) => C.shatter(w, pos, color)),
+  /** 불똥만(섬광·글로우·점광 없음) — 단조 망치질용, 눈부심 없이 */
+  sparksOnly: M((w, pos, n = 16, speed = 1, color) => w.spawn('spark', pos, n, color ? { speed, color } : { speed })),
   shockwave: M((w, pos, color = '#ffd27a', size = 1.5) => w.spawn('ringFlat', pos, 1, { exact: true, size, color })),
   footstep: M((w, pos, color = '#e6d3b8') => w.spawn('dustPuff', pos, 3, { exact: true, color, size: 1.25, speed: 0.7, alpha: 0.9 })),
   fire: M((w, pos, n = 1, boost = 1) => w.spawn('fire', pos, n, { exact: true, size: 0.8 + boost * 0.25, speed: boost })),

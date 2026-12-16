@@ -26,7 +26,7 @@ const icon = (d, size = 96, sil = false) => `<img class="ico" src="${itemIcon(d,
 /* ---------- 알림 ---------- */
 // 가운데 창(제작·모달)이 열려 있으면 알림은 겹치지 않게 작은 칩 하나로 모아 두었다가, 닫힌 뒤에 보여 준다
 const held = [];
-const focusOpen = () => document.body.dataset.panel === 'craft' || !$('#modal').classList.contains('hidden') || document.body.classList.contains('mgOn');   // 제작 미니게임 중엔 알림을 모아 뒀다가 끝나고
+const focusOpen = () => document.body.dataset.panel === 'craft' || !$('#modal').classList.contains('hidden') || document.body.classList.contains('mgOn') || document.body.classList.contains('forgeFocus');   // 제작 미니게임 중엔 알림을 모아 뒀다가 끝나고
 const plain = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent.trim(); };
 function holdChip() {
   let c = $('#toastHold');
@@ -707,6 +707,10 @@ export function haggleOffer(cid, itemId, msg, counter) {
    - 예전엔 모루의 화면 좌표(카메라가 아직 움직이는 중일 때 잰 값) 기준이라 구석으로 밀려나곤 했다
    - 미니게임 동안 body.mgOn: 손님 줄·알림·콤보 알약을 숨기고, 새 알림은 모아 뒀다가 끝난 뒤 보여 준다 (focusOpen) */
 let mgOffT = 0;
+/** 월드 판정 훅: 단조 무대(js/craftstage.js)가 미니게임 상태를 쇠 위에 그린다. dieg = 망치질 판정을 월드로(창은 아래 안내 띠만) */
+export const MGW = { on: null, dieg: false };
+const mgw = (k, st) => { try { MGW.on?.(k, st); } catch (e) { console.warn('[mgw]', e); } };
+const STROKE_KINDS = new Set(['ring', 'grind', 'dent', 'set']);
 function centerMg(box) {
   const el = box.querySelector('.mg'); if (!el) return;
   el.style.left = '50%';
@@ -716,17 +720,20 @@ function centerMg(box) {
 }
 function miniLoop(setup) {
   return new Promise(res => {
-    const box = $('#mini'); box.innerHTML = setup.html; box.classList.remove('hidden');
-    clearTimeout(mgOffT); document.body.classList.add('mgOn'); centerMg(box);
+    const box = $('#mini'), dieg = MGW.dieg && STROKE_KINDS.has(setup.kind);
+    box.innerHTML = setup.html; box.classList.remove('hidden'); box.classList.toggle('dieg', !!dieg);
+    clearTimeout(mgOffT); document.body.classList.add('mgOn'); if (!dieg) centerMg(box);
+    mgw('start', { kind: setup.kind, dieg });
     const t0 = performance.now(); let done = false, raf;
     const finish = (score, label) => {
       if (done) return; done = true; cancelAnimationFrame(raf);
       removeEventListener('keydown', key); box.removeEventListener('pointerdown', ptr); removeEventListener('keyup', kup); removeEventListener('pointerup', pup);
       box.classList.add('judged');
+      mgw('press', { kind: setup.kind, score });   // 누른 순간 = 망치가 내려오는 순간
       setTimeout(() => {
-        box.classList.add('hidden'); box.classList.remove('judged'); box.innerHTML = ''; res(score);
+        box.classList.add('hidden'); box.classList.remove('judged', 'dieg'); box.innerHTML = ''; mgw('end', { kind: setup.kind, score }); res(score);
         clearTimeout(mgOffT); mgOffT = setTimeout(() => document.body.classList.remove('mgOn'), 900);   // 단계 사이 짧은 틈엔 손님 줄이 깜빡이지 않게
-      }, setup.hold ?? 260);
+      }, dieg ? 520 : setup.hold ?? 260);
     };
     const press = e => { if (done) return; const t = (performance.now() - t0) / 1000; const r = setup.press(t, e); if (r) finish(r.score, r.label); };
     const rel = () => { if (done || !setup.release) return; const t = (performance.now() - t0) / 1000; const r = setup.release(t); if (r) finish(r.score, r.label); };
@@ -749,30 +756,32 @@ export function heatGame(diff, anchor) {
   const c = 0.6 + Math.random() * 0.22, hw = 0.075 * diff * skillW() * (S.lv >= 8 ? 1.3 : 1) * (1 + 0.03 * S.up.furnace), T = 1.7;
   const pos = toScreen(anchor);
   return miniLoop({
+    kind: 'heat',
     html: `<div class="mg heat" style="left:${Math.min(innerWidth - 120, pos.x + 120)}px;top:${Math.max(40, pos.y - 260)}px">
       <div class="mgT">🔥 가열</div><div class="therm"><div class="zone" style="bottom:${(c - hw) * 100}%;height:${hw * 200}%"><i style="bottom:30%;height:40%"></i></div><div class="needle"></div></div>
       <div class="mgH">빨갛게 달아오르면<br><kbd>Space</kbd> / 클릭!</div></div>`,
-    frame(t, box) { const x = 0.5 - 0.5 * Math.cos(t / T * Math.PI * 2); box.querySelector('.needle').style.bottom = (x * 100) + '%'; this.x = x; W.fireBoost = 1 + x * 0.9; if (t > T * 3.5) return { score: 0.15 }; },
+    frame(t, box) { const x = 0.5 - 0.5 * Math.cos(t / T * Math.PI * 2); box.querySelector('.needle').style.bottom = (x * 100) + '%'; this.x = x; W.fireBoost = 1 + x * 0.9; mgw('heat', { x, c, hw }); if (t > T * 3.5) return { score: 0.15 }; },
     press() { const d = Math.abs(this.x - c); return { score: d < hw * 0.4 ? 1 : d < hw ? 0.75 : Math.max(0.15, 0.55 - d * 2) }; },
   });
 }
 /** 망치질: 줄어드는 원이 과녁 원과 겹칠 때 */
 export function ringGame(diff, anchor, k) {
-  const target = 0.34, tol = 0.07 * diff * skillW() * (S.lv >= 16 ? 1.3 : 1), T = 1.05 / (1 + k * 0.12);
+  const dg = MGW.dieg, target = 0.34, tol = 0.07 * diff * skillW() * (S.lv >= 16 ? 1.3 : 1) * (dg ? 1.15 : 1);
+  const T = dg ? 1.55 / (1 + k * 0.08) : 1.05 / (1 + k * 0.12), loops = dg ? 3 : 1;   // 월드 판정: 느긋한 박자 + 놓치면 고리가 다시 내려옴(3번까지)
   const p = toScreen(anchor);
   return miniLoop({
-    hold: 120,
-    html: `<div class="mg ring" style="left:${p.x}px;top:${p.y}px"><div class="tgt" style="width:${target * 360}px;height:${target * 360}px"></div><div class="tol" style="width:${(target + tol) * 360}px;height:${(target + tol) * 360}px"></div><div class="shr"></div><div class="mgH">${k + 1} / 3 번째 망치질</div></div>`,
-    frame(t, box) { const r = 1 - t / T; this.r = r; const s = box.querySelector('.shr'); s.style.width = s.style.height = Math.max(0, r) * 360 + 'px'; if (r < 0) return { score: 0.1 }; },
+    kind: 'ring', hold: 120,
+    html: `<div class="mg ring" style="left:${p.x}px;top:${p.y}px">${dg ? head('ring', k) : ''}<div class="tgt" style="width:${target * 360}px;height:${target * 360}px"></div><div class="tol" style="width:${(target + tol) * 360}px;height:${(target + tol) * 360}px"></div><div class="shr"></div><div class="mgH">${dg ? CRAFT_STYLE.ring.howW : `${k + 1} / 3 번째 망치질`}</div></div>`,
+    frame(t, box) { if (t / T >= loops) return { score: 0.1 }; const r = 1 - (t % T) / T; this.r = r; const s = box.querySelector('.shr'); s.style.width = s.style.height = Math.max(0, r) * 360 + 'px'; mgw('ring', { r, target, tol, k }); },
     press() { const d = Math.abs(this.r - target); return { score: d < tol * 0.45 ? 1 : d < tol ? 0.7 : 0.2 }; },
   });
 }
 /* ---------- 장비별 제작법: 망치질 단계가 물건 종류마다 다르다 ---------- */
 export const CRAFT_STYLE = {
-  ring:  { icon: '🔨', name: '망치질',   how: '흰 원에 주황 원이 겹칠 때 <kbd>Space</kbd> / 클릭', tip: '줄어드는 주황 원이 흰 원과 딱 겹칠 때 두드리세요.' },
-  grind: { icon: '🗡️', name: '날 세우기', how: '<b>꾹 누르고</b> 있다가 초록 칸에서 <b>떼기</b>',     tip: '누르고 있는 동안 날이 서요. 초록 칸에서 손을 떼면 성공! 너무 오래 갈면 날이 망가져요.' },
-  dent:  { icon: '🛡️', name: '판금 펴기', how: '움푹 팬 곳(💢)을 <b>빨리 클릭</b>',                tip: '판에 💢 자국이 생기면 최대한 빨리 그 자리를 클릭하세요. 빠를수록 매끈해져요.' },
-  set:   { icon: '💎', name: '보석 물리기', how: '보석이 홈 위에 올 때 <kbd>Space</kbd> / 클릭',     tip: '흔들리는 보석이 금빛 홈 바로 위에 왔을 때 떨어뜨리세요.' },
+  ring:  { icon: '🔨', name: '망치질',   how: '흰 원에 주황 원이 겹칠 때 <kbd>Space</kbd> / 클릭', howW: '쇠 위 고리가 <b>금빛 원</b>에 겹칠 때 <kbd>Space</kbd> / 클릭', tip: '달군 쇠 위에서 줄어드는 고리가 금빛 원과 딱 겹칠 때 내려치세요. 놓쳐도 고리는 다시 내려와요.' },
+  grind: { icon: '🗡️', name: '날 세우기', how: '<b>꾹 누르고</b> 있다가 초록 칸에서 <b>떼기</b>',     howW: '<b>꾹 눌러</b> 망치를 들고, 빛이 <b>초록 칸</b>에 오면 <b>떼기</b>', tip: '누르고 있는 동안 망치를 들어 올리며 날을 따라 빛이 차올라요. 초록 칸에서 손을 떼면 내려쳐요! 너무 오래 끌면 날이 망가져요.' },
+  dent:  { icon: '🛡️', name: '판금 펴기', how: '움푹 팬 곳(💢)을 <b>빨리 클릭</b>',                howW: '쇠에 <b>붉은 자국</b>이 빛나면 바로 <kbd>Space</kbd> / 클릭', tip: '판에 붉게 빛나는 자국이 생기면 최대한 빨리 두드리세요. 빠를수록 매끈해져요.' },
+  set:   { icon: '💎', name: '보석 물리기', how: '보석이 홈 위에 올 때 <kbd>Space</kbd> / 클릭',     howW: '보석이 <b>금빛 홈</b> 위에 올 때 <kbd>Space</kbd> / 클릭', tip: '흔들리는 보석이 금빛 홈 바로 위에 왔을 때 톡 두드려 물리세요.' },
 };
 const STYLE_OF = { horseshoe: 'ring', axe: 'ring', dagger: 'grind', sword: 'grind', rapier: 'grind', great: 'grind', spear: 'grind', shield: 'dent', helm: 'dent', armor: 'dent', crown: 'set' };
 export const craftStyle = bp => CRAFT_STYLE[STYLE_OF[bp] || 'ring'];
@@ -802,19 +811,21 @@ export function strokeGame(bp, diff, anchor, k) {
 const head = (id, k) => `<div class="mgT">${CRAFT_STYLE[id].icon} ${CRAFT_STYLE[id].name} <small>${k + 1}/3</small></div>`;
 /** 날 세우기: 누르는 동안 날이 차오르고, 초록 칸에서 떼면 성공 */
 function grindGame(diff, anchor, k) {
-  const c = 0.55 + Math.random() * 0.25, hw = 0.07 * diff * skillW(), sp = 0.42 + k * 0.09;
+  const dg = MGW.dieg, c = 0.55 + Math.random() * 0.25, hw = 0.07 * diff * skillW() * (dg ? 1.15 : 1), sp = dg ? 0.36 + k * 0.05 : 0.42 + k * 0.09;
   const p = toScreen(anchor);
   return miniLoop({
+    kind: 'grind',
     html: `<div class="mg grind" style="left:${p.x}px;top:${Math.max(70, p.y - 230)}px">${head('grind', k)}
       <div class="blade"><div class="zone" style="left:${(c - hw) * 100}%;width:${hw * 200}%"></div><div class="fill"></div><div class="stone"></div></div>
-      <div class="mgH">${CRAFT_STYLE.grind.how}</div></div>`,
+      <div class="mgH">${dg ? CRAFT_STYLE.grind.howW : CRAFT_STYLE.grind.how}</div></div>`,
     frame(t, box) {
       if (this.on) { this.x = Math.min(1, (this.x || 0) + (t - this.lt) * sp); }
       this.lt = t; const x = this.x || 0;
       box.querySelector('.fill').style.width = x * 100 + '%'; box.querySelector('.stone').style.left = x * 100 + '%';
       box.querySelector('.blade').classList.toggle('hot', x > c + hw);
+      mgw('grind', { x, c, hw, on: !!this.on });
       if (x >= 1) return { score: 0.15 };
-      if (!this.on && !this.x && t > 5) return { score: 0.1 };
+      if (!this.on && !this.x && t > (dg ? 12 : 5)) return { score: 0.1 };
     },
     press(t) { this.on = true; this.lt = t; return null; },
     release() { if (!this.on) return null; this.on = false; const d = Math.abs((this.x || 0) - c); return { score: d < hw * 0.45 ? 1 : d < hw ? 0.7 : 0.2 }; },
@@ -824,19 +835,22 @@ function grindGame(diff, anchor, k) {
 function dentGame(diff, anchor, k) {
   const p = toScreen(anchor), W2 = 300, H2 = 190;
   const dx = 40 + Math.random() * (W2 - 80), dy = 40 + Math.random() * (H2 - 80), delay = 0.5 + Math.random() * 0.7;
-  const fast = 0.55 * diff * skillW(), ok = 1.15 * diff * skillW();
+  const dg = MGW.dieg, gen = dg ? 1.15 : 1, fast = 0.55 * diff * skillW() * gen, ok = 1.15 * diff * skillW() * gen;
+  const st = { u: dx / W2, v: (dy / H2) * 2 - 1, shown: false };
   return miniLoop({
+    kind: 'dent',
     html: `<div class="mg dent" style="left:${p.x}px;top:${Math.max(70, p.y - 270)}px">${head('dent', k)}
       <div class="plate" style="width:${W2}px;height:${H2}px"><button class="dentX" style="left:${dx}px;top:${dy}px">💢</button></div>
-      <div class="mgH">${CRAFT_STYLE.dent.how}</div></div>`,
+      <div class="mgH">${dg ? CRAFT_STYLE.dent.howW : CRAFT_STYLE.dent.how}</div></div>`,
     frame(t, box) {
       const d = box.querySelector('.dentX');
-      if (t > delay && !this.shown) { this.shown = t; d.classList.add('on'); }
+      if (t > delay && !this.shown) { this.shown = t; d.classList.add('on'); st.shown = true; }
+      mgw('dent', st);
       if (this.shown && t - this.shown > 2.2) return { score: 0.15 };
     },
     press(t, e) {
       if (!this.shown) return e ? { score: 0.2 } : null;
-      const rt = t - this.shown, onT = !e || e.target.closest('.dentX');
+      const rt = t - this.shown, onT = !e || dg || e.target.closest('.dentX');
       if (!onT) return { score: 0.2 };
       return { score: rt < fast ? 1 : rt < ok ? 0.7 : 0.3 };
     },
@@ -844,13 +858,14 @@ function dentGame(diff, anchor, k) {
 }
 /** 보석 물리기: 좌우로 흔들리는 보석을 홈 위에서 떨어뜨리기 */
 function setGame(diff, anchor, k) {
-  const c = 0.3 + Math.random() * 0.4, hw = 0.06 * diff * skillW(), T = 1.1 / (1 + k * 0.15);
+  const dg = MGW.dieg, c = 0.3 + Math.random() * 0.4, hw = 0.06 * diff * skillW() * (dg ? 1.15 : 1), T = dg ? 1.45 / (1 + k * 0.1) : 1.1 / (1 + k * 0.15);
   const p = toScreen(anchor);
   return miniLoop({
+    kind: 'set',
     html: `<div class="mg setG" style="left:${p.x}px;top:${Math.max(70, p.y - 240)}px">${head('set', k)}
       <div class="rail"><div class="gem">💎</div></div><div class="crownBase"><div class="slot" style="left:${(c - hw) * 100}%;width:${hw * 200}%"></div></div>
-      <div class="mgH">${CRAFT_STYLE.set.how}</div></div>`,
-    frame(t, box) { const ph = (t / T) % 2, x = ph < 1 ? ph : 2 - ph; this.x = 0.5 - 0.5 * Math.cos(x * Math.PI); box.querySelector('.gem').style.left = this.x * 100 + '%'; if (t > T * 6) return { score: 0.15 }; },
+      <div class="mgH">${dg ? CRAFT_STYLE.set.howW : CRAFT_STYLE.set.how}</div></div>`,
+    frame(t, box) { const ph = (t / T) % 2, x = ph < 1 ? ph : 2 - ph; this.x = 0.5 - 0.5 * Math.cos(x * Math.PI); box.querySelector('.gem').style.left = this.x * 100 + '%'; mgw('set', { x: this.x, c, hw }); if (t > T * 6) return { score: 0.15 }; },
     press() { const d = Math.abs(this.x - c); return { score: d < hw * 0.45 ? 1 : d < hw ? 0.7 : 0.2 }; },
   });
 }
@@ -859,8 +874,9 @@ export function quenchGame(diff, anchor) {
   const c = 0.3 + Math.random() * 0.45, hw = 0.065 * diff * skillW(), T = 1.25;
   const p = toScreen(anchor);
   return miniLoop({
+    kind: 'quench',
     html: `<div class="mg quench" style="left:${p.x}px;top:${Math.max(60, p.y - 200)}px"><div class="mgT">💧 담금질</div><div class="bar2"><div class="zone" style="left:${(c - hw) * 100}%;width:${hw * 200}%"><i></i></div><div class="needle"></div></div><div class="mgH">색이 맞을 때 물에 넣기 <kbd>Space</kbd></div></div>`,
-    frame(t, box) { const ph = (t / T) % 2; const x = ph < 1 ? ph : 2 - ph; this.x = x; box.querySelector('.needle').style.left = x * 100 + '%'; if (t > T * 4) return { score: 0.15 }; },
+    frame(t, box) { const ph = (t / T) % 2; const x = ph < 1 ? ph : 2 - ph; this.x = x; box.querySelector('.needle').style.left = x * 100 + '%'; mgw('quench', { x, c, hw }); if (t > T * 4) return { score: 0.15 }; },
     press() { const d = Math.abs(this.x - c); return { score: d < hw * 0.4 ? 1 : d < hw ? 0.75 : Math.max(0.15, 0.5 - d * 2) }; },
   });
 }

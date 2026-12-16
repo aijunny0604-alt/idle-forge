@@ -8,6 +8,7 @@ import { SFX, unlockAudio, setBgm, setSfx, AUDIO, setScene } from './audio.js';
 import * as U from './ui.js';
 import { marchGame } from './march.js';
 import { foldGame } from './fold.js';
+import * as CS from './craftstage.js';
 import { enhanceOpen } from './enhance.js';
 import { spinWheel, isSpinning } from './roulette.js';
 import { mineGame } from './mine.js';
@@ -135,58 +136,51 @@ async function forge() {
   const job = G.startForge(S.sel); if (!job) return;
   UI.busy = true; U.closePanel(); document.body.classList.add('busy');
   const bp = BP[job.sel.bp], ham = EQ.hammerBonus(), diff = bp.diff * ham.win, smith = W.smith;   // 장착 망치: 판정 구간·품질 (js/equip)
+  // 단조 무대(js/craftstage): 집중 모드 + 화덕 속 막대(열 색이 온도계 바늘을 따라감)
+  CS.begin(job.sel);
+  try {
   // 1. 가열
-  camTo('furnace'); SFX.whoosh();
+  camTo('furnaceF'); SFX.whoosh();
   await walkTo(smith, SPOT.furnace.p, SPOT.furnace.r);
   smith.anim.work = true; SFX.fire();
   const heat = await U.heatGame(diff, v3(-3.7, 1.0, -2.1));
   W.fireBoost = 1;
+  CS.setHeat(0.6 + 0.4 * heat);   // 잘 달굴수록 흰빛에 가까운 쇠
   { const s = toScreen(v3(-3.4, 1.6, -2.0)); U.judgePop(s.x, s.y, heat); }
-  FX.sparks(v3(-3.7, 0.6, -1.9), heat >= 0.95 ? 30 : 12); if (heat >= 0.95) shake(0.05);
-  const bar = workpiece(job.sel, 'bar'); smith.P.arms[1].hand.add(bar); bar.position.set(0, -0.06, 0.12); smith.anim.carry = true; smith.anim.work = false;
-  // 2. 망치질
-  camTo('anvil');
+  FX.sparks(v3(-3.7, 0.6, -1.9), heat >= 0.95 ? 24 : 10); if (heat >= 0.95) shake(0.03);
+  CS.carry(smith); smith.anim.carry = true; smith.anim.work = false;
+  // 2. 망치질: 판정은 쇠 위(월드)에서, 누르는 순간 리네가 내려친다
+  camTo(CS.strokeCam(0));
   await walkTo(smith, SPOT.anvil.p, SPOT.anvil.r);
-  smith.anim.carry = false;
-  const hot = workpiece(job.sel, 'hot'); hot.position.set(-1.45, 0.9, -0.72); hot.rotation.set(-Math.PI / 2, 0, Math.PI / 2); hot.scale.multiplyScalar(0.55); W.scene.add(hot);
-  const baseScale = hot.scale.x;
+  smith.anim.carry = false; CS.place();
   const hits = [];
   await U.craftHowFirst(job.sel.bp);
-  const ANG = ['anvil', 'anvil2', 'anvil3'];   // 몇 번 칠 때마다 앵글 전환(판정 UI 전에 카메라가 자리 잡게 잠깐 기다림)
   for (let k = 0; k < 3; k++) {
-    if (k > 0) { camTo(ANG[k % 3]); await wait(0.75); }
+    if (k > 0) { camTo(CS.strokeCam(k)); }
+    CS.stroke(k); await wait(k > 0 ? 0.7 : 0.35);   // 집게로 쇠를 밀어 이번에 칠 곳을 망치 아래로
     const sc = await U.strokeGame(job.sel.bp, diff, v3(-1.5, 0.95, -0.72), k);
-    punch(-0.06); await swing(smith);   // 예비동작: 살짝 뒤로 → 임팩트에 펀치인
-    punch(sc >= 0.95 ? 0.14 : sc >= 0.65 ? 0.09 : 0.05); startle(sc >= 0.65 ? 1 : 0.5);
     hits.push(sc);
-    const p = v3(-1.5, 0.95, -0.72);
-    FX.impact(p, sc >= 0.95 ? 1.5 : sc >= 0.65 ? 0.9 : 0.35);
-    if (sc >= 0.95) FX.flash('#fff1c4', 0.35, 0.25);
-    SFX.clank(sc >= 0.65 ? 1 : 0.5); shake(sc >= 0.95 ? 0.12 : sc >= 0.65 ? 0.06 : 0.02);
-    const s = toScreen(v3(-1.5, 1.6, -0.7)); U.judgePop(s.x, s.y, sc);
-    if (sc >= 0.95) { W.bloom.strength = 0.9; setTimeout(() => W.bloom.strength = 0.32, 120); }
-    hot.scale.setScalar(baseScale * (1 + (k + 1) * 0.17 + 0.08));
-    await wait(0.12);
-    hot.scale.setScalar(baseScale * (1 + (k + 1) * 0.17));
+    await CS.settle();
   }
+  CS.strokesDone();
   // 2.5 특별 공정: 접쇠 단련
   let sp = 0;
   if (S.special && S.stage >= 1) {
-    camTo('anvil'); await wait(0.2);
+    await wait(0.2);
     const r = await foldGame(`${G.MT[job.sel.metal].name} ${bp.name}`);
     sp = r.bonus;
-    FX.sparks(v3(-1.5, 0.95, -0.72), 30 + Math.round(sp * 80), 1.3); SFX.clank(1.2); shake(0.06);
+    FX.sparks(v3(-1.5, 0.95, -0.72), 30 + Math.round(sp * 80), 1.3); SFX.clank(1.2); shake(0.04);
   }
-  // 3. 담금질
-  W.scene.remove(hot);
-  const held = workpiece(job.sel, 'hot'); held.scale.multiplyScalar(0.7); smith.P.arms[1].hand.add(held); held.position.set(0, -0.1, 0.1); held.rotation.x = Math.PI / 2; smith.anim.carry = true;
-  camTo('barrel');
+  // 3. 담금질: 게이지 색 = 쇠 색, 넣는 순간 강철색으로
+  CS.carry(smith); smith.anim.carry = true;
+  camTo('barrelF');
   await walkTo(smith, SPOT.barrel.p, SPOT.barrel.r);
   const quench = await U.quenchGame(diff, v3(-3.75, 0.9, 0.55));
   { const s = toScreen(v3(-3.6, 1.6, 0.5)); U.judgePop(s.x, s.y, quench); }
-  smith.anim.carry = false; held.parent?.remove(held);
-  FX.steam(v3(-3.75, 0.75, 0.55)); FX.splash(v3(-3.75, 0.75, 0.55)); SFX.hiss(); shake(0.03);
+  CS.quench(v3(-3.75, 0.75, 0.55));
+  FX.splash(v3(-3.75, 0.75, 0.55)); SFX.hiss(); shake(0.02);
   await wait(0.9);
+  smith.anim.carry = false; CS.drop();
   // 4. 공개
   const q = 0.25 * heat + 0.5 * (hits.reduce((a, b) => a + b, 0) / 3) + 0.25 * quench + ham.q;
   const items = G.finishForge(job, q, false, sp);
@@ -194,18 +188,23 @@ async function forge() {
   camTo('reveal'); let sellTo = null;
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
-    if (it.g >= 3) { W.revealG.visible = false; SFX.whoosh(); await wait(0.5); shake(0.1); }
+    if (it.g >= 3) { W.revealG.visible = false; SFX.whoosh(); await wait(0.5); shake(0.06); }
     showReveal(it); revealFx(it); SFX.reveal(it.g); cheer(smith, 0.6 + it.g * 0.3);
-    if (it.g >= 4) { shake(0.2); FX.burst(v3(-2.35, 1.55, -0.55), '#ffffff', 60); }
+    if (it.g >= 4) { shake(0.1); FX.burst(v3(-2.35, 1.55, -0.55), '#ffffff', 60); }
     const r = await U.revealCard(it, i, items.length);
     if (r === 'show') G.toShowcase(it.id); else if (r === 'sell') G.wholesale(it); else if (r?.startsWith?.('cust:')) sellTo = +r.slice(5);
   }
   hideReveal(); hideRevealFx(); U.closeModal(); camTo('home');
   smith.anim.faceR = SPOT.home.r;
+  CS.end();
   UI.busy = false; document.body.classList.remove('busy');
   G.save();
   if (sellTo != null && S.customers.some(c => c.id === sellTo)) U.haggleOpen(sellTo);   // 만든 물건을 기다리던 손님에게 바로
   else U.openPanel('craft');
+  } catch (e) {   // 연출 중 예외가 나도 화면이 집중 모드에 갇히지 않게
+    console.error('[forge]', e); CS.end(); smith.anim.carry = false; smith.anim.work = false;
+    UI.busy = false; document.body.classList.remove('busy'); camTo('home');
+  }
 }
 
 /* ---------- 직접 사냥 ---------- */
@@ -453,7 +452,9 @@ function frame(t) {
     while (simAcc > 0.05) { G.step(0.05); simAcc -= 0.05; }
   } catch (e) { simAcc = 0; loopErr('step', e); }
   G.setHold(UI.busy || W.town || (!!UI.modalCtx && UI.modalCtx.type !== 'item'));
-  try { updateWorld(dt); } catch (e) { loopErr('world', e); }
+  let wdt = dt; if (W.hitstop > 0) { W.hitstop -= dt; wdt = dt * 0.06; }   // 망치 임팩트 히트스톱(아주 짧게)
+  try { updateWorld(wdt); } catch (e) { loopErr('world', e); }
+  try { CS.tick(wdt); } catch (e) { loopErr('craft', e); }
   try { fxTick(dt); } catch (e) { loopErr('fx', e); }
   // 게임 상태 ↔ 손님 모델 동기화 (한 명이 실패해도 다른 손님·그리기는 계속)
   for (const c of S.customers) if (!W.customers.has(c.id)) { try { spawnCustomerModel(c); } catch (e) { loopErr('spawn ' + c.id, e); } }

@@ -92,3 +92,9 @@ All CC BY 4.0. Refitted to each VRoid body, reskinned, recoloured and smoothed (
 - "Kazakh shapan" by karaman.arman (coat + shirt) — https://sketchfab.com/3d-models/kazakh-shapan-9dc71e54dbe14b87b4188a8a3826c95c
 - "Leather Trench Coat Low Poly" by park — https://sketchfab.com/3d-models/leather-trench-coat-low-poly-c57d4ecfb52744bcb445725514ee76c1
 - "Free Pirate Coat" by Filip (used as noble coat) — https://sketchfab.com/3d-models/free-pirate-coat-55fb79a97e014c80a8b4fc81c8883d8b
+
+## 대장장이 작업복 리페인트 (2026-12-17)
+- `rine.vrm`: 원피스(F00_002_Onepiece) 텍스처를 메이드풍 → 대장장이 작업복으로 다시 칠함 — 레이스 앞치마 → 가죽 작업 앞치마(스티치·리벳·공구 주머니·작은 망치/집게 그림), 남색 → 가죽 갈색 멜빵/짙은 작업 치마, 허리 흰 띠 → 가죽 벨트+황동 버클, 커프 → 가죽 손목 밴드, 살짝 그을음.
+  몸 텍스처(F00_002_Body): 손 → 가죽 장갑색, 스타킹 → 짙은 갈색. 얼굴·머리·고글은 그대로.
+- `appr_girl.vrm`: 같은 레이아웃의 원피스 텍스처를 캔버스 작업 앞치마 + 녹회색 치마로 다시 칠함.
+- 전부 이 프로젝트에서 Python/numpy로 직접 칠한 것(외부 에셋·AI 생성 이미지 없음). 원본 베이스는 위의 VRoid CC0 샘플 그대로라 라이선스 CC0 유지.
