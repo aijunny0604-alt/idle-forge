@@ -49,6 +49,7 @@ const TOAST_GAP = 2000, MINOR = /룰렛 티켓|판매 \d+건마다/;
 let toastQ = [], lastToastAt = -1e9;
 function pumpToast() {
   if (!toastQ.length || performance.now() - lastToastAt < TOAST_GAP) return;
+  if (focusOpen()) { for (const h of toastQ.splice(0)) if (!held.includes(h)) held.push(h); holdChip(); return; }   // 제작 창·미니게임이 열리면 줄 선 알림도 보류
   lastToastAt = performance.now(); showToast(toastQ.shift());
 }
 setInterval(pumpToast, 250);
