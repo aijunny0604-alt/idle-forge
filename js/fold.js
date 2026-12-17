@@ -4,6 +4,7 @@
 import * as G from './game.js';
 import { SFX } from './audio.js';
 import { FXUI } from './fx.js';
+import * as CS from './craftstage.js';
 
 const W = 6, H = 5, TIME = 20000;
 const key = (x, y) => x + ',' + y;
@@ -41,6 +42,9 @@ export function foldGame(itemName) {
     const B = makeBoard();
     let path = [B.start], ended = false, t0 = 0, raf;
     const box = document.createElement('div'); box.className = 'runeMg';
+    // 직접 단조(집중 모드) 중이면: 화면을 덮는 창 대신 옆의 작은 각인판 + 쇠 위에 회로가 새겨진다
+    const dieg = document.body.classList.contains('forgeFocus') && CS.CS.on;
+    if (dieg) { box.classList.add('dieg'); CS.runeBegin(); }
     box.innerHTML = `
       <div class="fHead"><b>✨ 특별 공정 · 룬 각인</b><small>${itemName}</small>
         <div class="fStat"><span>✦ 마력석 <em class="gc">0</em>/${B.gems.size}</span><span>완성하면 품질 <em class="bq">+0%</em></span></div>
@@ -64,6 +68,7 @@ export function foldGame(itemName) {
       const [hx, hy] = path[path.length - 1]; cell(hx, hy).classList.add('head');
       box.querySelectorAll('.rc.nx').forEach(e => e.classList.remove('nx'));
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const e = cell(hx + dx, hy + dy); if (e && !e.classList.contains('rock') && !e.classList.contains('on')) e.classList.add('nx'); }
+      if (dieg) CS.runePath(path, W, H, B.gems);
       box.querySelector('.gc').textContent = gemsOn();
       box.querySelector('.bq').textContent = '+' + Math.round(bonusOf(true, gemsOn(), 1) * 100) + '%';
     }
@@ -153,7 +158,8 @@ export function foldGame(itemName) {
       const g = gemsOn(), timeK = t0 ? 1 - (performance.now() - t0) / TIME : 1, bonus = bonusOf(ok, g, timeK);
       const stars = ok ? g : 0;
       G.recordFold(ok, stars);
-      if (ok) { box.classList.add('win'); SFX.fanfare(); const r = box.querySelector('.rBoard')?.getBoundingClientRect(); if (r) { FXUI.burst(r.x + r.width / 2, r.y + r.height / 2, '#9ad8ff', 60); FXUI.flash('#d8f0ff', 0.3, 0.4); } } else SFX.sad();
+      if (dieg) CS.runeEnd(ok);
+      if (ok) { box.classList.add('win'); SFX.fanfare(); const r = box.querySelector('.rBoard')?.getBoundingClientRect(); if (r) { FXUI.burst(r.x + r.width / 2, r.y + r.height / 2, '#9ad8ff', dieg ? 24 : 60); if (!dieg) FXUI.flash('#d8f0ff', 0.3, 0.4); } } else SFX.sad();
       await new Promise(r => setTimeout(r, 500));
       const c = box.querySelector('.hChoice');
       c.innerHTML = `<div class="hCard"><h3>${skipped ? '⏭️ 건너뛰었어요' : ok ? `✨ 각인 성공! ${'★'.repeat(g)}${'☆'.repeat(B.gems.size - g)}` : '⌛ 시간이 다 됐다…'}</h3>

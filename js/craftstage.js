@@ -7,7 +7,7 @@
    점수 공식·범위는 그대로 (ui.js 미니게임이 점수를 내고, 여기서는 연출만)
    ========================================================= */
 import * as THREE from 'three';
-import { W, CAM, camTo, shake, punch, startle, swing, toScreen } from './world.js';
+import { W, CAM, SPOT, camTo, shake, punch, startle, swing, toScreen } from './world.js';
 import { buildItem } from './models.js';
 import { toon, SPR } from './toon.js';
 import { FX } from './fx.js';
@@ -25,16 +25,18 @@ Object.assign(CAM, {
   anvilF1: { pos: v3(-0.55, 1.62, 0.95), look: v3(-1.55, 1.26, -0.95), fov: 44 },    // 오른쪽 앞 3/4
   anvilF2: { pos: v3(-2.6, 1.62, 0.85), look: v3(-1.45, 1.26, -0.95), fov: 44 },    // 왼쪽 앞 3/4
   anvilF3: { pos: v3(-1.2, 2.0, 1.15), look: v3(-1.5, 1.2, -0.9), fov: 44 },    // 살짝 높은 정면: 쇠 모양이 잘 보임
-  furnaceF: { pos: v3(-4.35, 1.55, 0.05), look: v3(-3.05, 1.0, -1.85), fov: 42 },  // 화덕 + 옆얼굴
-  barrelF: { pos: v3(-4.6, 1.6, 2.2), look: v3(-3.4, 0.98, 0.45), fov: 44 },    // 물통 + 얼굴
+  furnaceF: { pos: v3(-4.15, 1.42, -0.55), look: v3(-3.3, 0.98, -1.75), fov: 44 },  // 화덕 옆에서: 집게를 든 리네의 옆얼굴 + 불 속 쇠
+  barrelF: { pos: v3(-4.25, 1.45, 1.75), look: v3(-3.4, 0.95, 0.42), fov: 40 },    // 물통 + 얼굴 + 손에 든 물건
   // 세로 화면(camTo가 자동으로 ...M 사용): 벽 밖으로 밀려나지 않게 방 앞쪽에서
   anvilF1M: { pos: v3(-1.0, 1.6, 1.0), look: v3(-1.5, 1.22, -0.9), fov: 44 },
   anvilF2M: { pos: v3(-2.0, 1.6, 1.0), look: v3(-1.5, 1.22, -0.9), fov: 44 },
   anvilF3M: { pos: v3(-1.45, 1.95, 1.1), look: v3(-1.5, 1.15, -0.9), fov: 44 },
-  furnaceFM: { pos: v3(-2.9, 1.6, 0.5), look: v3(-3.2, 1.0, -1.8), fov: 44 },
-  barrelFM: { pos: v3(-3.1, 1.6, 2.4), look: v3(-3.3, 1.0, 0.45), fov: 44 },
+  furnaceFM: { pos: v3(-3.55, 1.45, 0.05), look: v3(-3.2, 0.98, -1.6), fov: 44 },
+  barrelFM: { pos: v3(-3.28, 1.6, 2.6), look: v3(-3.28, 0.95, 0.45), fov: 50 },
 });
 const STROKE_CAM = ['anvilF1', 'anvilF2', 'anvilF3'];
+// 가열 자리: 화덕 앞 오른쪽, 집게가 불까지 닿는 거리 (main.js가 SPOT.furnace로 걸어감)
+const HEAT_SPOT = v3(-3.02, 0, -1.4);
 export const strokeCam = k => STROKE_CAM[k % 3];
 
 /* ---------- 열 색 ---------- */
@@ -72,6 +74,7 @@ function scaleTex() {
 function sparks(p, n, power, hot) { FX.sparksOnly(p, n, 0.7 + power * 0.5); }
 
 const UPRIGHT = new Set(['crown', 'helm', 'armor']);
+const LONG = new Set(['sword', 'great', 'spear', 'rapier']);   // 길고 가는 날: 모루 위에서 조금 크게(잘 보이게)
 
 /* ---------- 상태 ---------- */
 const S = {
@@ -102,11 +105,11 @@ function buildMetal(sel) {
   const g = new THREE.Group(), r = new THREE.Group(); g.add(r);
   r.rotation.set(-Math.PI / 2, 0, Math.PI / 2);   // 물건 공간(+Y 길이, +Z 두께) → 모루 위에 눕힘(길이 = 월드 X)
   const mat = toon('#ffb04a', { emissive: '#ff8a20', ei: 0.6, unique: true });
-  mat.map = scaleTex(); mat.emissiveMap = mat.map; mat.needsUpdate = true;   // 가운데가 더 뜨겁고 산화 비늘이 낀 쇠
+  mat.map = scaleTex(); mat.emissiveMap = mat.map; mat.side = THREE.DoubleSide; mat.needsUpdate = true;   // 가운데가 더 뜨겁고 산화 비늘이 낀 쇠
   // 최종 모양: 실제 무기 모델의 금속 부분만(손잡이·보석은 마지막에)
   const fin = buildItem({ ...sel, g: 0 }, true), sz = fin.userData.size;
   const up = UPRIGHT.has(sel.bp);   // 왕관·투구·갑옷은 모루 위에 세워서
-  const L = SPAN, sc = up ? 0.25 / Math.max(sz.x, sz.y, sz.z, 0.01) : L / Math.max(sz.x, sz.y, 0.01);
+  const L = SPAN * (LONG.has(sel.bp) ? 1.16 : 1), sc = up ? 0.25 / Math.max(sz.x, sz.y, sz.z, 0.01) : L / Math.max(sz.x, sz.y, 0.01);
   fin.scale.setScalar(sc);
   fin.traverse(o => {
     if (!o.isMesh || o.userData.isOutline) return;
@@ -121,14 +124,59 @@ function buildMetal(sel) {
   const ol = (m, t) => { const o = new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({ color: '#2b1d16', side: THREE.BackSide })); o.scale.setScalar(1 + t); o.userData.isOutline = true; m.add(o); };
   ol(bar, 0.08); ol(blank, 0.06);
   for (const m of [bar, blank]) { m.castShadow = true; }
-  const rough = fin.clone(true);   // 2단계: 두껍고 덜 다듬은 실루엣 (재질 공유)
-  if (up) rough.scale.set(sc * 1.1, sc * 0.7, sc * 1.1); else rough.scale.set(sc * 0.9, sc * 0.93, sc * 1.4);
+  const rough = roughOf(sel, fin, sc, mat, ol, up);   // 2단계: 반쯤 두드린 모양(완성품을 닮은 미완성)
   const stages = [bar, blank, rough, fin];
   const rUp = new THREE.Group(); g.add(rUp); rUp.position.y = sz.y * sc * 0.5 - 0.025;
   stages.forEach((s, i) => { s.visible = i === 0; (up && i >= 2 ? rUp : r).add(s); });
-  if (up) rough.position.y = -sz.y * sc * 0.15;
+  centerOn(fin, up);   // 손잡이를 뺀 쇠 부분이 모루 가운데(망치 아래)에 오게 (도끼 머리가 모루 끝에 걸리지 않게)
+  alignTo(rough, fin, up);
   g.userData = { r, mat, stages, steel: new THREE.Color(MT[sel.metal]?.c?.[1] || '#9aa0a8'), L };
   return g;
+}
+/** 2단계 모양: 물건마다 '만드는 중'으로 읽히게
+   말편자 = 반쯤 구부린 막대(호가 넓고 얕다) · 투구 = 막 오목하게 올리기 시작한 접시 · 왕관 = 뿔이 덜 솟은 고리
+   그 밖 = 완성 실루엣을 조금 짧고 넓고 두껍게(덜 펴진 쇠) */
+function roughOf(sel, fin, sc, mat, ol, up) {
+  const bp = sel.bp;
+  if (bp === 'horseshoe') {   // 같은 길이의 쇠를 절반만 구부린 호
+    const g = new THREE.Group(), R = 0.24 * 1.5, arc = Math.PI * 1.35 / 1.5;
+    const m = new THREE.Mesh(new THREE.TorusGeometry(R, 0.06, 10, 28, arc), mat);
+    m.rotation.z = Math.PI / 2 - arc / 2; m.castShadow = true; ol(m, 0.07); g.add(m);
+    g.scale.set(sc * 0.92, sc * 0.92, sc * 1.1); return g;
+  }
+  if (bp === 'helm') {   // 둥글게 올리기 시작한 얕은 접시
+    const g = new THREE.Group();
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.29, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.32), mat);
+    m.castShadow = true; ol(m, 0.05); g.add(m);
+    const lip = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.255, 0.035, 24, 1, true), mat); lip.position.y = 0.144; ol(lip, 0.05); g.add(lip);
+    g.scale.setScalar(sc); return g;
+  }
+  const r = fin.clone(true);
+  if (bp === 'crown') r.scale.set(sc * 1.04, sc * 0.55, sc * 1.04);
+  else if (up) r.scale.set(sc * 1.08, sc * 0.72, sc * 1.08);
+  else r.scale.set(sc * 1.06, sc * 0.86, sc * 1.18);
+  return r;
+}
+const _ba = new THREE.Box3(), _bb = new THREE.Box3(), _bc = new THREE.Vector3(), _bd = new THREE.Vector3();
+/** 2단계 모양을 완성품 자리에 맞춘다 (세우는 물건은 바닥을, 눕히는 물건은 가운데를) */
+function alignTo(o, fin, up) {
+  const root = fin.parent; root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const box = (obj, b) => { b.makeEmpty(); obj.traverse(m => { if (m.isMesh && m.visible !== false && !m.userData.isOutline) { m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld))); } }); return b; };
+  const vis = o.visible; o.visible = true;
+  box(fin, _ba); box(o, _bb); o.visible = vis;
+  _ba.getCenter(_bc); _bb.getCenter(_bd);
+  const d = _bc.sub(_bd);
+  if (up) d.y = _ba.min.y - _bb.min.y;
+  o.position.add(d);
+}
+function centerOn(o, up) {
+  const root = o.parent; root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), b = new THREE.Box3();
+  o.traverse(m => { if (m.isMesh && m.visible && !m.userData.isOutline) { m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld))); } });
+  if (b.isEmpty()) return;
+  const c = b.getCenter(new THREE.Vector3());
+  if (up) { o.position.x -= c.x; o.position.z -= c.z; } else { o.position.x -= c.x; o.position.y -= c.y; }
 }
 function setStage(i) {
   const u = S.m.userData; S.stage = clamp(i, 0, 3);
@@ -141,15 +189,42 @@ export function begin(sel) {
   S.on = true; S.sel = sel; S.heat = 0.25; S.cool = 0; S.k = 0; S.tilt = 0; S.sq = 0; S.sqV = 0;
   S.m = buildMetal(sel); setStage(0);
   const fp = W.firePos || v3(-3.7, 0.5, -2.05);
-  S.m.position.set(fp.x + 0.12, fp.y + 0.12, fp.z + 0.12); S.m.rotation.y = 0.5;
+  // 리네는 화덕 앞 옆자리에서 집게로 쇠를 불 속에 넣고 있다 (카메라는 옆얼굴 쪽)
+  SPOT.furnace.p.copy(HEAT_SPOT); SPOT.furnace.r = Math.atan2(fp.x - HEAT_SPOT.x, fp.z - HEAT_SPOT.z) + 0.6;
+  const dir = v3(HEAT_SPOT.x - fp.x, 0, HEAT_SPOT.z - fp.z).normalize();
+  S.m.position.set(fp.x + dir.x * 0.16, W.street ? fp.y - 0.1 : fp.y - 0.07, fp.z + dir.z * 0.16);
+  S.m.rotation.y = Math.atan2(-dir.z, dir.x);   // 쇠 길이(로컬 X)가 리네 쪽을 향하게
+  S.inFire = dir;
   W.scene.add(S.m);
   S.rig = W.smith?.rig || null;
+  if (!S.tongs) S.tongs = buildTongs();
+  W.scene.add(S.tongs); S.tongs.visible = false;
   MGW.on = onMg; MGW.dieg = false;
   focus(true);
+}
+/** 집게: 손에서 불 속 쇠 끝까지 두 가닥 */
+function buildTongs() {
+  const g = new THREE.Group(), mat = new THREE.MeshToonMaterial({ color: '#3a3330' });
+  for (let i = 0; i < 2; i++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.011, 1, 6), mat); c.castShadow = true; g.add(c); }
+  return g;
+}
+const _h = new THREE.Vector3(), _e = new THREE.Vector3(), _q = new THREE.Quaternion(), _y = new THREE.Vector3(0, 1, 0);
+function tickTongs() {
+  const T = S.tongs, sm = W.smith;
+  if (!T || !S.inFire || !sm?.P?.arms?.[1]?.hand || S.m.parent !== W.scene) { if (T) T.visible = false; return; }
+  sm.P.arms[1].hand.getWorldPosition(_h);
+  _e.copy(S.m.position).addScaledVector(S.inFire, 0.12); _e.y += 0.02;   // 쇠의 리네 쪽 끝
+  const d = _n.subVectors(_e, _h), len = d.length();
+  if (len > 1.4 || len < 0.1) { T.visible = false; return; }
+  T.visible = true;
+  const side = _cp.crossVectors(d, _y).normalize().multiplyScalar(0.012);
+  _q.setFromUnitVectors(_y, d.clone().normalize());
+  T.children.forEach((c, i) => { c.quaternion.copy(_q); c.scale.set(1, len, 1); c.position.copy(_h).addScaledVector(d, 0.5).addScaledVector(side, i ? 1 : -1); });
 }
 /** 집게로 들고 이동 (왼손) */
 export function carry(smith) {
   if (!S.m) return;
+  S.inFire = null; if (S.tongs) S.tongs.visible = false;
   const hand = smith.P.arms[1].hand;
   S.m.removeFromParent(); hand.add(S.m);
   S.m.position.set(0, -0.08, 0.12); S.m.rotation.set(0, 0, 0); S.m.scale.setScalar(1);
@@ -159,6 +234,7 @@ export function carry(smith) {
 /** 모루 위에 올려놓기 */
 export function place() {
   if (!S.m) return;
+  S.inFire = null; if (S.tongs) S.tongs.visible = false;
   S.m.removeFromParent(); W.scene.add(S.m);
   S.m.rotation.set(0, 0, 0); S.m.userData.r.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
   const p = strikePoint(); S.m.position.set(p.x, p.y, p.z); S.cool = 1;
@@ -201,12 +277,39 @@ function impact(q) {
   const s = toScreen(p.clone().add(v3(0.12, 0.22, 0))); judgePop(s.x, s.y, q);
   pulse = { t: 0, q };
   S.phase = 'recoil';
+  zoomOut(0.5);
 }
-function hitPos() {
-  const sp = strikePoint();
-  if (S.kind === 'dent' && S.st.u != null) return metalPoint(S.st.u, S.st.v || 0);
-  if (S.kind === 'set' && S.st.x != null) return metalPoint(S.st.x, 0);
-  return sp;
+
+/* ---------- 판정 동안 카메라를 쇠 쪽으로 살짝 당긴다 (천천히 들어갔다 천천히 나옴) ---------- */
+let zoomT = 0;
+function zoomIn() {
+  clearTimeout(zoomT);
+  const c = W.cam; if (!c || !S.m) return;
+  if (!S.zoom || S.zoom.name !== c.name) S.zoom = { name: c.name, pos: c.tPos.clone(), look: c.tLook.clone(), fov: c.tFov };
+  const z = S.zoom, tgt = strikePoint();
+  c.tPos.copy(z.pos).lerp(tgt, 0.3); c.tLook.copy(z.look).lerp(tgt, 0.55); c.tFov = z.fov * 0.9;
+}
+function zoomOut(delay = 0) {
+  clearTimeout(zoomT);
+  const go = () => { const c = W.cam, z = S.zoom; S.zoom = null; if (!z || !c || c.name !== z.name) return; c.tPos.copy(z.pos); c.tLook.copy(z.look); c.tFov = z.fov; };
+  if (delay) zoomT = setTimeout(go, delay * 1000); else go();
+}
+/** 완성 직후: 다 두드린 물건을 가까이서 한 번 보여 준다 */
+function showcaseShot() {
+  const c = W.cam; if (!c || !S.m) return;
+  const a = S.m.position.clone(); a.y += UPRIGHT.has(S.sel?.bp) ? 0.1 : 0.03;
+  const base = S.zoom || { pos: c.tPos }, back = v3(base.pos.x - a.x, 0, base.pos.z - a.z).normalize();
+  const up = UPRIGHT.has(S.sel?.bp), por = innerWidth < innerHeight;
+  c.tLook.copy(a).add(v3(0, 0.2, 0)); c.tPos.copy(a).addScaledVector(back, up ? 1.2 : 1.1).add(v3(0, (up ? 0.52 : 0.5) + (por ? 0.15 : 0), 0)); c.tFov = 38;
+  if (por) c.tLook.y += 0.12;   // 세로: 물건을 화면 아래쪽 1/3에, 위로 리네 얼굴
+}
+function hitPos() {   // 자국·보석 홈은 집게로 망치 아래까지 끌어오므로 언제나 망치가 떨어지는 곳
+  return strikePoint();
+}
+/** 쇠 위 한 점(u,v)이 망치 아래에 오도록 쇠를 민다 */
+function bringUnder(u, v) {
+  const sp = strikePoint(), L = S.m.userData.L * 0.8;
+  S.slideTo = v3(sp.x - (u - 0.5) * L, sp.y, sp.z - v * 0.035);
 }
 /** 쇠 위의 점 (u: 화면 왼→오 0..1, v: 앞뒤 -1..1) */
 function metalPoint(u, v) {
@@ -254,7 +357,7 @@ function drawInd(dt) {
   if (!S.ind) S.ind = buildInd();
   const I = S.ind; hideInd();
   if (!MGW.dieg || !S.kind || S.phase === 'recoil' && !S.st.keep) return;
-  const st = S.st, R0 = 0.2;
+  const st = S.st, R0 = 0.24;
   if (S.kind === 'dent' ? st.u == null : S.kind === 'ring' ? st.target == null : st.c == null) return;   // 첫 상태가 오기 전
   const L = S.m.userData.L * 0.8;
   if (S.kind === 'ring') {
@@ -285,7 +388,7 @@ function drawInd(dt) {
     const p = metalPoint(st.u, st.v); I.g.position.copy(p).add(v3(0, 0.01, 0)); faceTilt(I.g, p);
     I.g.children.forEach(c => c.position.set(0, 0, 0));
     const pul = 1 + Math.sin(S.t * 14) * 0.12;
-    I.dent.visible = I.dentDot.visible = true; I.dent.scale.setScalar(0.035 * pul); I.dentDot.scale.setScalar(0.035);
+    I.dent.visible = I.dentDot.visible = true; I.dent.scale.setScalar(0.042 * pul); I.dentDot.scale.setScalar(0.042);
     I.glow.visible = true; I.glow.scale.setScalar(0.1 * pul); I.glow.material.opacity = 0.45;
   } else if (S.kind === 'set') {
     const c = metalPoint(0.5, 0); I.g.position.copy(c).add(v3(0, 0.012, 0.02)); faceTilt(I.g, c);
@@ -302,8 +405,9 @@ function onMg(ev, st) {
   if (!S.on) return;
   if (ev === 'start') {
     if (!MGW.dieg) return;
-    S.kind = st.kind; S.st = {}; S.settle = null;
+    S.kind = st.kind; S.st = {}; S.settle = null; S.slid = false;
     if (st.kind !== 'grind') raiseStart(); else { raiseStart(); S.phase = 'charge'; }
+    zoomIn();
     return;
   }
   if (ev === 'press') {
@@ -311,10 +415,15 @@ function onMg(ev, st) {
     strike(st.score);
     return;
   }
-  if (ev === 'end') return;
+  if (ev === 'end') { if (S.zoom && S.phase !== 'recoil') zoomOut(0.35); return; }
   if (ev === 'heat') { S.heat = lerp(0.2, 1, clamp(st.x, 0, 1)); return; }
   if (ev === 'quench') { S.heat = lerp(0.92, 0.18, clamp(st.x, 0, 1)); return; }   // 게이지 색 = 쇠 색
   S.st = st;
+  // 이번에 칠 곳(자국·보석 홈)을 집게로 망치 바로 아래로
+  if (!S.slid && S.m) {
+    if (ev === 'dent' && st.shown) { S.slid = true; bringUnder(st.u, st.v || 0); }
+    else if (ev === 'set' && st.c != null) { S.slid = true; bringUnder(st.c, 0); }
+  }
   if (ev === 'grind') S.raise = clamp((st.x || 0) / Math.max(0.2, st.c), 0, 1);
 }
 
@@ -327,25 +436,34 @@ export function stroke(k) {
 }
 /** 반동이 끝날 때까지 */
 export function settle() {
-  if (S.phase === 'idle') return Promise.resolve();
-  return new Promise(res => {
+  const last = S.k >= 2;
+  const p = S.phase === 'idle' ? Promise.resolve() : new Promise(res => {
     const t = setTimeout(() => { if (S.settle === done) { S.settle = null; S.phase = 'idle'; } res(); }, 1800);   // 안전장치: 애니가 끊겨도 멈추지 않게
     const done = () => { clearTimeout(t); res(); };
     S.settle = done;
   });
+  if (!last) return p;
+  // 마지막 한 방 뒤: 완성된 모양을 가까이서 1초쯤 (판정 표시는 숨기고)
+  return p.then(() => new Promise(res => { if (!S.on) return res(); MGW.dieg = false; S.kind = null; hideInd(); clearTimeout(zoomT); showcaseShot(); S.zoom = null; S.sq = -0.06; setTimeout(res, 1150); }));
 }
-export function strokesDone() { MGW.dieg = false; S.kind = null; hideInd(); }
+export function strokesDone() { MGW.dieg = false; S.kind = null; hideInd(); if (S.zoom) zoomOut(); }
 
 /** 담금질: 쇠 색이 강철색으로 확 바뀌며 김 */
 export function quench(pos) {
   S.cool = 0; S.qT = 0; S.quenching = true;
-  FX.steam(pos);
-  if (S.m) S.sq = 0.12;
+  FX.quenchSteam(pos); clearRunes();
+  if (S.m) {   // 손에 든 쇠를 실제로 물통 속으로 '칙' (손 → 수면 → 물속)
+    const wp = S.m.getWorldPosition(new THREE.Vector3()), wq = S.m.getWorldQuaternion(new THREE.Quaternion());
+    S.m.removeFromParent(); W.scene.add(S.m); S.m.position.copy(wp); S.m.quaternion.copy(wq); S.m.scale.setScalar(1);
+    S.dip = { t: 0, from: wp, to: pos.clone() };
+  }
 }
-export function drop() { if (S.m) { S.m.removeFromParent(); } }
+export function drop() { S.dip = null; if (S.m) { S.m.removeFromParent(); } }
 
 export function end(silent) {
-  MGW.on = null; MGW.dieg = false;
+  MGW.on = null; MGW.dieg = false; clearTimeout(zoomT); S.zoom = null; S.inFire = null;
+  if (S.tongs) S.tongs.removeFromParent();
+  clearRunes();
   if (S.ind) { S.ind.g.removeFromParent(); S.ind.gem.removeFromParent(); S.ind = null; }
   if (S.m) { S.m.removeFromParent(); S.m = null; }
   if (S.rig && S.act) { try { S.rig.stopOneShot(0.2); } catch (e) {} }
@@ -363,12 +481,19 @@ export function tick(dt) {
   if (S.cool) S.heat = Math.max(0.22, S.heat - dt * 0.022);
   if (S.quenching) { S.qT += dt; S.heat = Math.max(0, S.heat - dt * 2.6); }
   heatColor(S.heat, u.mat, u.steel);
+  tickTongs(); tickRunes(dt);
+  if (S.dip) {   // 담금질: 0.12초 만에 수면으로, 이어서 천천히 가라앉음
+    const d = S.dip; d.t += dt;
+    const k = Math.min(1, d.t / 0.12), sink = Math.max(0, d.t - 0.12);
+    S.m.position.lerpVectors(d.from, d.to, 1 - Math.pow(1 - k, 2)); S.m.position.y -= Math.min(0.22, sink * 0.45);
+    if (d.t > 1.5) S.dip = null;
+  }
   // 집게로 밀기
   if (S.slideTo && S.m.parent === W.scene) { S.m.position.lerp(S.slideTo, Math.min(1, dt * 7)); if (S.m.position.distanceTo(S.slideTo) < 1e-3) S.slideTo = null; }
   // 찌그러짐 스프링 (월드 Y로 눌리고 옆으로 퍼짐)
   const k = 260, d = 14; S.sqV += (-k * S.sq - d * S.sqV) * dt; S.sq += S.sqV * dt;
   const sq = clamp(S.sq, -0.25, 0.4);
-  if (S.m.parent === W.scene) { S.m.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5); S.m.rotation.y = lerp(S.m.rotation.y, S.tilt, Math.min(1, dt * 10)); }
+  if (S.m.parent === W.scene && !S.dip && !S.inFire) { S.m.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5); S.m.rotation.y = lerp(S.m.rotation.y, S.tilt, Math.min(1, dt * 10)); }
   // 망치
   const a = S.act;
   if (a && S.rig) {
@@ -384,3 +509,53 @@ export function tick(dt) {
   drawInd(dt);
 }
 const easeOut = t => 1 - Math.pow(1 - t, 3);
+
+/* ---------- 특별 공정(룬 각인)을 쇠 위에: 판에 그은 길이 쇠 표면에 푸른 점선 회로로 새겨진다 ---------- */
+let runeG = null;
+export function runeBegin() {
+  if (!S.m) return;
+  clearRunes();
+  runeG = new THREE.Group(); runeG.renderOrder = 31; S.m.add(runeG);
+  { const st = S.m.userData.stages[S.stage], b = new THREE.Box3(); S.m.updateMatrixWorld(true); const inv = S.m.matrixWorld.clone().invert();
+    st.traverse(m => { if (m.isMesh && m.visible && !m.userData.isOutline) { m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld))); } });
+    runeG.userData.top = b.isEmpty() ? 0.034 : b.max.y + 0.004; runeG.userData.front = b.isEmpty() ? 0.13 : b.max.z + 0.004; }
+  // 카메라: 쇠와 리네 손이 같이 보이게 조금 높은 곳에서 (판은 화면 옆에 둔다)
+  const c = W.cam, a = S.m.position.clone();
+  const back = v3(c.tPos.x - a.x, 0, c.tPos.z - a.z).normalize();
+  c.tLook.copy(a).add(v3(0, 0.3, 0)); c.tPos.copy(a).addScaledVector(back, 1.25).add(v3(0, 0.78, 0)); c.tFov = 42;
+  if (innerWidth < innerHeight) { c.tLook.copy(a).add(v3(0, -0.36, 0)); c.tPos.copy(a).addScaledVector(back, 0.85).add(v3(0, 1.0, 0)); }   // 세로: 아래쪽 각인판 위로 쇠가 보이게
+  else { const rt = _cp.crossVectors(back, _y).normalize(); c.tLook.addScaledVector(rt, -0.22); c.tPos.addScaledVector(rt, -0.22); c.tLook.y -= 0.12; }   // 판이 오른쪽 → 쇠는 화면 왼쪽
+  S.heat = Math.max(S.heat, 0.42);
+}
+const runeMat = () => new THREE.MeshBasicMaterial({ color: '#9ad8ff', transparent: true, opacity: 0.95, depthWrite: false, depthTest: false, toneMapped: false });
+/** path: [[x,y],...] (판 칸), w,h: 판 크기, gems: Set('x,y') */
+export function runePath(path, w, h, gems) {
+  if (!runeG || !S.m) return;
+  const kids = runeG.children, L = S.m.userData.L * 0.8, up = UPRIGHT.has(S.sel?.bp);
+  let i = 0; while (i < kids.length && i < path.length && kids[i].userData.k === path[i].join(',')) i++;
+  while (kids.length > i) { const o = kids[kids.length - 1]; runeG.remove(o); o.geometry.dispose(); o.material.dispose(); }
+  for (; i < path.length; i++) {
+    const [x, y] = path[i], k = x + ',' + y, gem = !!gems?.has(k);
+    const o = new THREE.Mesh(new THREE.CircleGeometry(gem ? 0.016 : 0.009, 16), runeMat()); o.userData = { k, born: S.t, gem };
+    if (gem) o.material.color.set('#fff2b0');
+    const u = (x + 0.5) / w - 0.5, v = (y + 0.5) / h - 0.5;
+    if (up) o.position.set(u * 0.2, 0.06 - v * 0.1, runeG.userData.front);
+    else { o.position.set(u * L, runeG.userData.top, v * 0.05); o.rotation.x = -Math.PI / 2; }
+    o.renderOrder = 31; runeG.add(o);
+    if (S.m.parent === W.scene && i === path.length - 1) sparks(S.m.localToWorld(o.position.clone()), gem ? 8 : 3, 0.4);
+  }
+}
+export function runeEnd(ok) {
+  if (!runeG) return;
+  runeG.userData.done = ok ? 1 : -1;
+}
+function clearRunes() { if (runeG) { runeG.removeFromParent(); runeG.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); runeG = null; } }
+function tickRunes(dt) {
+  if (!runeG) return;
+  const done = runeG.userData.done;
+  runeG.children.forEach((o, i) => {
+    const age = S.t - o.userData.born, pop = Math.min(1, age / 0.18);
+    o.scale.setScalar((0.4 + 0.6 * pop) * (1 + (age < 0.18 ? 0.5 * (1 - pop) : 0)) * (done > 0 ? 1 + 0.15 * Math.sin(S.t * 8 - i * 0.6) : 1));
+    o.material.opacity = done < 0 ? Math.max(0, o.material.opacity - dt * 2) : 0.75 + 0.2 * Math.sin(S.t * 5 + i);
+  });
+}

@@ -189,8 +189,9 @@ async function forge() {
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     if (it.g >= 3) { W.revealG.visible = false; SFX.whoosh(); await wait(0.5); shake(0.06); }
-    showReveal(it); revealFx(it); SFX.reveal(it.g); cheer(smith, 0.6 + it.g * 0.3);
-    if (it.g >= 4) { shake(0.1); FX.burst(v3(-2.35, 1.55, -0.55), '#ffffff', 60); }
+    // 공개는 쇼케이스 카드(받침대 위 3D, js/showcase.js)가 맡는다 — 월드 빛줄기·흰 폭발은 눈부셔서 뺌
+    SFX.reveal(it.g); cheer(smith, 0.6 + it.g * 0.3);
+    if (it.g >= 4) shake(0.08);
     const r = await U.revealCard(it, i, items.length);
     if (r === 'show') G.toShowcase(it.id); else if (r === 'sell') G.wholesale(it); else if (r?.startsWith?.('cust:')) sellTo = +r.slice(5);
   }
@@ -287,7 +288,7 @@ async function quickForge(count) {
       const s = toScreen(v3(-1.5, 1.7, -0.7)); U.floatText(s.x, s.y, `[${GRADES[it.g].name}]`, it.g >= 2 ? 'perfect' : 'good'); SFX.reveal(Math.min(it.g, 2));
       if (it.g >= 3) {
         camTo('reveal'); W.revealG.visible = false; await wait(0.4); shake(0.1);
-        showReveal(it); revealFx(it); SFX.reveal(it.g); cheer(smith, 1.2);
+        SFX.reveal(it.g); cheer(smith, 1.2);
         const r = await U.revealCard(it, 0, 1);
         if (r === 'show') G.toShowcase(it.id); else if (r === 'sell') G.wholesale(it);
         hideReveal(); hideRevealFx(); U.closeModal(); camTo('anvil');

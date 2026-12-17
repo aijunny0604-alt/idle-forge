@@ -11,6 +11,7 @@ import { SFX, AUDIO, setBgm, setSfx, setBgmVolume, setSfxVolume, pushScene, popS
 import { statCardHtml, charSheetHtml, levelPop } from './charsheet.js';
 import { FXUI } from './fx.js';
 import { castHTML } from './intro.js';
+import { mountShowcase, stopShowcase } from './showcase.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -77,8 +78,14 @@ function showToast(html) {
   while (box.children.length > 3) box.firstChild.remove();
   t._t = setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 400); }, 5000);
 }
-let bannerT;
+let bannerT, bannerWait = null, bannerPoll = 0;
 export function banner(text) {
+  // 직접 단조(집중 모드) 중에는 띄우지 않고 기다렸다가 끝나면 (가장 최근 것 하나만)
+  if (document.body.classList.contains('forgeFocus')) {
+    bannerWait = text; clearInterval(bannerPoll);
+    bannerPoll = setInterval(() => { if (document.body.classList.contains('forgeFocus')) return; clearInterval(bannerPoll); const t = bannerWait; bannerWait = null; if (t) setTimeout(() => banner(t), 900); }, 500);
+    return;
+  }
   const b = $('#banner'); b.textContent = text; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
   clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('on'), 4200);
 }
@@ -276,22 +283,45 @@ export function refreshDisabled() {
   document.querySelectorAll('#panel [data-need]').forEach(el => { el.disabled = S.gold < +el.dataset.need; });
 }
 
-const CSTEPS = [['도안', '📜'], ['금속', '⛓️'], ['보석', '💎'], ['단조', '🔥']];
+const CSTEPS = [['도안', '📜'], ['모양', '✏️'], ['금속', '⛓️'], ['보석', '💎'], ['단조', '🔥']];
+export const CRAFT_LAST = CSTEPS.length - 1;
+/** 지금 기다리는 손님 중 이 도안(종류)을 찾는 사람 — 모양 취향 포함 */
+function craftWanters(bp) {
+  const kind = BP[bp].kind;
+  return S.customers.filter(c => !c.quest && !c.leaving && (c.kind === kind || c.kind === 'any'));
+}
+/** 예상 등급을 사람 말로: 보통 솜씨면 대부분 X, 잘 두드리면 Y까지 */
+function craftOutlook(sel) {
+  const pn = G.gradeProbs(0.5, sel.gem, true), pr = G.gradeProbs(1, sel.gem, true);
+  const likely = pn.indexOf(Math.max(...pn));
+  let reach = likely; for (let i = GRADES.length - 1; i > likely; i--) if (pr[i] >= 0.05) { reach = i; break; }
+  // 별 5개: 진한 별 = 보통 솜씨로 나올 만한 등급, 옅은 별 = 잘 두드리면 닿는 곳
+  const a = Math.min(5, likely + 1), b = Math.max(a, Math.min(5, reach + 1));
+  return `<span class="olStars" style="--gc:${GRADES[likely].color === '#cfc7ba' ? '#d9a441' : GRADES[likely].color}"><b>${'★'.repeat(a)}</b><i>${'★'.repeat(b - a)}</i><em>${'★'.repeat(5 - b)}</em></span> 보통이면 <b>${gTag(likely)}</b>${reach > likely ? `, 잘 두드리면 <b>${gTag(reach)}</b>까지 노려볼 만해요` : ' 정도예요'}`;
+}
 function pCraft() {
-  // 단계식 제작: 도안 → 금속 → 보석 → 단조. 한 단계가 한 화면, 마지막 선택(S.sel)은 저장되어 다음에도 그대로.
-  const sel = S.sel, st = UI.craftStep ?? 3;
+  // 단계식 제작: 도안 → 모양 → 금속 → 보석 → 단조. 한 단계가 한 화면, 마지막 선택(S.sel)은 저장되어 다음에도 그대로.
+  const sel = S.sel, st = Math.min(CRAFT_LAST, UI.craftStep ?? CRAFT_LAST);
   const bps = BLUEPRINTS.filter(b => G.bpOpen(b.id) && S.bps[b.id]);
-  const picked = [BP[sel.bp]?.name, MT[sel.metal]?.name, sel.gem === 'none' ? '없음' : GM[sel.gem].name, G.canCraft(sel) ? '준비 완료' : '재료 부족'];
-  let h = `<div class="cStepRow"><button class="cArr" data-act="craftStep" data-id="${st - 1}" ${st ? '' : 'disabled'} aria-label="이전">‹</button><div class="cSteps">${CSTEPS.map(([n, ic], i) => `<button class="cStep ${i === st ? 'on' : ''} ${i < st ? 'done' : ''}" data-act="craftStep" data-id="${i}"><i>${i < st ? '✓' : i + 1}</i><span>${ic} ${n}</span><small>${esc(picked[i] || '')}</small></button>`).join('')}</div><button class="cArr nx" data-act="craftStep" data-id="${st + 1}" ${st < 3 ? '' : 'disabled'} aria-label="다음">›</button></div>`;
+  const fm = G.formOf(sel);
+  const picked = [BP[sel.bp]?.name, fm.name, MT[sel.metal]?.name, sel.gem === 'none' ? '없음' : GM[sel.gem].name, G.canCraft(sel) ? '준비 완료' : '재료 부족'];
+  let h = `<div class="cStepRow"><button class="cArr" data-act="craftStep" data-id="${st - 1}" ${st ? '' : 'disabled'} aria-label="이전">‹</button><div class="cSteps">${CSTEPS.map(([n, ic], i) => `<button class="cStep ${i === st ? 'on' : ''} ${i < st ? 'done' : ''}" data-act="craftStep" data-id="${i}"><i>${i < st ? '✓' : i + 1}</i><span><em class="cIc">${ic}</em> ${n}</span><small>${esc(picked[i] || '')}</small></button>`).join('')}</div><button class="cArr nx" data-act="craftStep" data-id="${st + 1}" ${st < CRAFT_LAST ? '' : 'disabled'} aria-label="다음">›</button></div>`;
   if (st === 0) {
     h += `<div class="cGrid">${bps.map(b => `<button class="cTile ${sel.bp === b.id ? 'on' : ''}" data-act="selBp" data-id="${b.id}">${icon({ bp: b.id, metal: sel.metal, gem: sel.gem }, 192)}<b>${b.name}</b><small>${KINDS[b.kind]}</small></button>`).join('')}</div>`;
     if (BLUEPRINTS.some(b => G.bpOpen(b.id) && !S.bps[b.id])) h += `<p class="hint">🛒 시장에서 새 도안을 살 수 있어요</p>`;
   } else if (st === 1) {
+    // 모양: 같은 도안이라도 손맛이 다르게. 그림이 실제로 바뀌고, 한 줄 장단점 + 그 모양을 찾는 손님 표시
+    const wants = craftWanters(sel.bp);
+    h += `<p class="cAsk">어떤 모양으로 벼려 볼까요?</p><div class="cForms">${G.formsOf(sel.bp).map(f => {
+      const who = wants.find(c => c.likes === f.id);
+      return `<button class="cForm ${fm.id === f.id ? 'on' : ''}" data-act="selForm" data-id="${f.id}">${icon({ bp: sel.bp, metal: sel.metal, gem: sel.gem, form: f.id }, 192)}<b>${f.ico} ${f.name}</b><small>${f.line}</small>${who ? `<em class="cWho">🛎️ ${esc(who.name)} 취향</em>` : ''}</button>`;
+    }).join('')}</div><p class="hint soft">모양은 능력치 맛과 손님 취향만 살짝 바꿔요 · 값은 그대로</p>`;
+  } else if (st === 2) {
     h += `<div class="cGrid">${METALS.map(m => {
       const open = G.metalUse(m.id), ped = open && !G.metalOpen(m.id);
       return `<button class="cTile metal ${sel.metal === m.id ? 'on' : ''}" data-act="selMetal" data-id="${m.id}" ${open ? '' : 'disabled'}><i class="sw" style="background:linear-gradient(135deg,${m.c[0]},${m.c[1]} 55%,${m.c[2]})"></i><b>${open ? m.name : '???'}</b><small>${open ? `${ped ? '🎒 ' : ''}보유 ${fmt(S.mats[m.id])}` : STAGES[m.stage].name}</small></button>`;
     }).join('')}</div>`;
-  } else if (st === 2) {
+  } else if (st === 3) {
     h += `<div class="cGrid">${GEMS.filter(g => G.gemUse(g.id)).map(g => `<button class="cTile gem ${sel.gem === g.id ? 'on' : ''}" data-act="selGem" data-id="${g.id}">${g.id === 'none' ? '<i class="sw none"></i>' : `<i class="sw gemsw" style="--a:${g.c[0]};--b:${g.c[1]};--c:${g.c[2]}"></i>`}<b>${g.name}</b><small>${g.id !== 'none' ? `${g.opt}${g.b ? ' · 등급↑' : ''}` : '보석 없이'}</small></button>`).join('')}</div>`;
     const myU = G.UNIQUES.filter(u => S.uniq[u.id] > 0);
     if (myU.length) h += `<div class="sec">유니크 소재 <small>넣으면 등급 보장 + 고유 이름·옵션</small></div><div class="chips">${[{ id: null }, ...myU].map(u => u.id ? `<button class="chip uq ${sel.uniq === u.id ? 'on' : ''}" data-act="selUniq" data-id="${u.id}" style="--uc:${u.col}"><span class="big uqi">${u.icon}</span><span>${u.name.length > 7 ? u.name.slice(0, 7) + '…' : u.name}</span><small>${GRADES[u.minG].name}↑ · ×${S.uniq[u.id]}</small></button>` : `<button class="chip ${!sel.uniq ? 'on' : ''}" data-act="selUniq" data-id=""><i class="sw none"></i><span>안 넣기</span></button>`).join('')}</div>`;
@@ -312,14 +342,23 @@ function pCraft() {
   }
   const lo = G.baseValue(sel, 0, 0.3), hi = G.baseValue(sel, 2, 1), top = G.baseValue(sel, 5, 1);
   const pr = G.gradeProbs(1, sel.gem, true), pn = G.gradeProbs(0.5, sel.gem, true);
+  const wants = craftWanters(sel.bp), fan = wants.find(c => c.likes === fm.id) || wants.find(c => !c.likes) || wants[0];
+  const ga = fan ? G.josa(fan.name, '이', '가').slice(fan.name.length) : '';
+  const whoLine = fan ? `🛎️ <b>${esc(fan.name)}</b>${fan.likes === fm.id ? `${ga} 딱 찾는 ${fm.name}이에요 <small class="up">+8%</small>` : `${ga} ${G.josa(KINDS[bp.kind], '을', '를')} 기다려요${likeForm(fan) && fan.likes !== fm.id ? ` <small>(${likeForm(fan).name} 취향)</small>` : ''}`}`
+    : `🧺 지금 찾는 손님은 없어요 — 창고에 두면 곧 임자가 와요`;
+  const chips = [fm.id !== 'std' ? `${fm.ico} ${fm.name}` : '', sel.gem !== 'none' ? `💎 ${GM[sel.gem].name}` : ''].filter(Boolean);
   h += `<div class="recipe">
     <div class="rv">${icon({ ...sel, g: 0 }, 120)}</div>
-    <div class="ri"><b>${MT[sel.metal].name} ${bp.name}</b> <small>${KINDS[bp.kind]}</small>
-      <div class="cstyle">제작법 <b>${craftStyle(sel.bp).icon} ${craftStyle(sel.bp).name}</b> <small>${craftStyle(sel.bp).how}</small></div>
-      <div>재료 ${MT[sel.metal].name} ${bp.qty}개${sel.gem !== 'none' ? ` + ${GM[sel.gem].name}` : ''} → <b>${cost.gold ? `💰 ${fmt(cost.gold)} 구매` : '보유 재료로 제작'}</b></div>
-      <div>예상가 <b>${fmt(lo)} ~ ${fmt(hi)}</b> <small>(신화면 ${fmt(top)})</small></div>
-      <div class="probs">${GRADES.map((g, i) => `<span style="--gc:${g.color}" title="${g.name}">${g.name} ${(pn[i] * 100).toFixed(pn[i] < .01 ? 2 : 1)}%<em>→${(pr[i] * 100).toFixed(pr[i] < .01 ? 2 : 1)}%</em></span>`).join('')}</div>
-      <small class="dim">보통 솜씨 → 완벽한 단조일 때 확률</small>
+    <div class="ri"><b>${MT[sel.metal].name} ${bp.name}</b> <small>${KINDS[bp.kind]}</small>${chips.length ? `<div class="rChips">${chips.map(c => `<span>${c}</span>`).join('')}</div>` : ''}
+      <div class="olLine">${craftOutlook(sel)}</div>
+      <div class="olLine who">${whoLine}</div>
+      <div class="olLine mat">재료 ${MT[sel.metal].name} ${bp.qty}개${sel.gem !== 'none' ? ` + ${GM[sel.gem].name}` : ''} · <b>${cost.gold ? `💰 ${fmt(cost.gold)} 구매` : '가진 재료로 충분'}</b></div>
+      <button class="probTog ${UI.probOpen ? 'on' : ''}" data-act="probTog">자세히 ${UI.probOpen ? '▴' : '▾'}</button>
+      ${UI.probOpen ? `<div class="probBox">
+        <div class="cstyle">제작법 <b>${craftStyle(sel.bp).icon} ${craftStyle(sel.bp).name}</b> <small>${craftStyle(sel.bp).how}</small></div>
+        <div>예상가 <b>${fmt(lo)} ~ ${fmt(hi)}</b> <small>(신화면 ${fmt(top)})</small></div>
+        <div class="probs">${GRADES.map((g, i) => `<span style="--gc:${g.color}" title="${g.name}">${g.name} ${(pn[i] * 100).toFixed(pn[i] < .01 ? 2 : 1)}%<em>→${(pr[i] * 100).toFixed(pr[i] < .01 ? 2 : 1)}%</em></span>`).join('')}</div>
+        <small class="dim">보통 솜씨 → 완벽한 단조일 때 확률</small></div>` : ''}
     </div></div>`;
   const ms = G.mastery(sel);
   if (G.isMastered(sel)) h += `<div class="mastery done"><div><b>⚡ 숙련 완료</b> <small>손이 기억하는 조합 · 미니게임 없이 품질 ${Math.round(G.quickQ(sel) * 100)}%로 제작</small></div>
@@ -409,8 +448,11 @@ function pHuntList() {
   return h;
 }
 function itemCard(it, extra = '') {
-  return `<button class="item g${it.g}" style="--gc:${GRADES[it.g].color}" data-act="item" data-id="${it.id}">${icon(it, 88)}<span class="nm">${esc(it.name)}</span><span class="pv">💰 ${fmt(G.marketValue(it))}</span>${extra}</button>`;
+  return `<button class="item g${it.g}" style="--gc:${GRADES[it.g].color}" data-act="item" data-id="${it.id}">${icon(it, 88)}${engrB(it)}<span class="nm">${esc(it.name)}</span><span class="pv">💰 ${fmt(G.marketValue(it))}</span>${extra}</button>`;
 }
+/* 나만의 무기: 각인 배지 · 손님 취향 모양 */
+const engrB = it => it.engr ? `<i class="engrB" title="각인">${esc(it.engr)}</i>` : '';
+const likeForm = c => c && c.likes ? (G.FORMS[c.kind] || G.FORMS.weapon).find(f => f.id === c.likes) : null;
 function pInv() {
   let h = `<div class="sec">진열장 <small>${S.show.length}/${G.showCap()} · 진열품은 명성을 만들고 부자 손님을 부릅니다</small></div>`;
   h += !G.showCap() ? `<p class="hint">길바닥엔 진열장이 없어요. 골목 대장간을 빌리면 생깁니다.</p>` : S.show.length ? `<div class="grid">${S.show.map(it => itemCard(it, '<em class="tagS">진열 중</em>')).join('')}</div>` : `<p class="hint">아끼는 작품을 진열장에 걸어 보세요.</p>`;
@@ -654,7 +696,17 @@ export function modal(html, color = '#c8925a', cls = '') {
   const m = $('#modal'); m.className = cls; const c = $('#card');
   c.style.setProperty('--gc', color); c.innerHTML = html; m.classList.remove('hidden');
 }
+/** 쇼케이스 이름·각인을 아이템에 저장 (공개 카드 버튼을 누를 때) */
+function commitShowcase() {
+  const id = UI.modalCtx?.id, inp = $('#card .scName');
+  if (id != null && inp) {
+    const it = G.nameItem(id, inp.value, UI.scEngr);
+    if (it && (it.named || it.engr) && !S.firsts.named) { S.firsts.named = 1; G.chron(`처음으로 무기에 이름을 붙였다 — ${it.engr ? it.engr + ' ' : ''}「${esc(it.name)}」. 이제 이 아이는 세상에 하나뿐이다.`); }
+  }
+  UI.scStop?.(); UI.scStop = null;
+}
 export function closeModal() {
+  stopShowcase();
   const m = $('#modal'); UI.modalCtx = null;
   if (m.classList.contains('hidden') || m.classList.contains('leaving')) return;
   m.classList.add('leaving');            // 페이드 아웃 후 숨김 (그 사이 새 modal()이 열리면 취소됨)
@@ -682,9 +734,9 @@ export function haggleOpen(cid) {
   const want = `${c.kind === 'any' ? '쓸 만한 물건' : KINDS[c.kind]}${c.minMetal > 0 ? ` · ${METALS[c.minMetal].name} 이상` : ''}${c.minGrade > 0 ? ` · ${GRADES[c.minGrade].name} 등급 이상` : ''}`;
   const R = c.reg ? G.REG[c.reg] : null, st = R ? G.regOf(R.id) : null, T = c.trait ? TRAITS[c.trait] : null;
   const rep = c.repair ? S.ledger.find(e => e.id === c.repair) : null;
-  modal(`<div class="cust"><div class="av">${R ? avOf(R, R.icon) : ROLE_ICON[c.role]}</div><div><h2>${esc(c.name)} ${R ? hearts(st.heart) : ''}</h2>${R ? `<p class="greet">${esc(R.lines[st.heart])}</p>` : ''}<p>"${G.josa(want, '을', '를')} 찾고 있어요."</p><div class="reqBox"><span class="rl">요구 조건</span><div class="rqs">${reqChips(c)}</div><span class="cnt ${list.length ? 'ok' : 'no'}">${list.length ? `✓ 맞는 물건 ${list.length}개` : '✗ 맞는 물건 없음'}</span></div>${T ? `<small class="trait">${T.icon} ${T.name} — ${T.desc}</small><br>` : ''}<small class="dim">${G.hint(c)}</small></div></div>
+  modal(`<div class="cust"><div class="av">${R ? avOf(R, R.icon) : ROLE_ICON[c.role]}</div><div><h2>${esc(c.name)} ${R ? hearts(st.heart) : ''}</h2>${R ? `<p class="greet">${esc(R.lines[st.heart])}</p>` : ''}<p>"${G.josa(want, '을', '를')} 찾고 있어요."</p><div class="reqBox"><span class="rl">요구 조건</span><div class="rqs">${reqChips(c)}</div><span class="cnt ${list.length ? 'ok' : 'no'}">${list.length ? `✓ 맞는 물건 ${list.length}개` : '✗ 맞는 물건 없음'}</span></div>${likeForm(c) ? `<p class="likes">💭 "${likeForm(c).name}이면 더 좋겠어요" <small>맞추면 +8%</small></p>` : ''}${T ? `<small class="trait">${T.icon} ${T.name} — ${T.desc}</small><br>` : ''}<small class="dim">${G.hint(c)}</small></div></div>
     ${rep ? `<div class="repairReq"><img src="${itemIcon(rep.it, 64)}"><div class="grow"><b>🔧 수리 부탁</b><br><small>"예전에 산 ${esc(rep.it.name)}, 공적 ${rep.feats.length}번에 날이 좀 상했어요. 다시 벼려 줄 수 있어요?"</small></div><button class="btn sm primary" data-act="repair">망치 들기</button></div>` : ''}
-    ${list.length ? `<div class="sec">보여 줄 물건을 고르세요</div><div class="grid">${list.map(it => `<button class="item g${it.g}" style="--gc:${GRADES[it.g].color}" data-act="offer" data-id="${it.id}">${icon(it, 88)}<span class="nm">${esc(it.name)}</span><span class="pv">제안가 💰 ${fmt(G.offerPrice(c, it))}</span></button>`).join('')}</div>`
+    ${list.length ? `<div class="sec">보여 줄 물건을 고르세요</div><div class="grid">${list.map(it => `<button class="item g${it.g}" style="--gc:${GRADES[it.g].color}" data-act="offer" data-id="${it.id}">${icon(it, 88)}${engrB(it)}${G.likesIt(c, it) ? '<i class="likeB">💛 취향</i>' : ''}<span class="nm">${esc(it.name)}</span><span class="pv">제안가 💰 ${fmt(G.offerPrice(c, it))}</span></button>`).join('')}</div>`
       : `<p class="hint">맞는 물건이 창고에 없어요. 🔨 제작에서 ${G.josa(want, '을', '를')} 만들어 보세요.</p>`}
     <div class="acts"><button class="btn ghost" data-act="dismiss">돌려보내기</button><button class="btn ghost" data-act="close">잠깐만요</button></div>`, '#c8925a');
 }
@@ -925,31 +977,43 @@ export function scavGame(pile, dur = 8) {
 }
 
 /* ---------- 공개 카드 ---------- */
-/** 획득 연출: 화면 가운데 · 등급색 빛줄기 · 돌아가는 3D 렌더 아이콘 · 이름 펀치. 짧고, 탭하면 바로 넘어감 */
-function revealSplash(it) {
-  return new Promise(res => {
-    const g = GRADES[it.g], el = document.createElement('div');
-    el.className = `revSplash g${it.g}`; el.style.setProperty('--gc', g.color);
-    el.innerHTML = `<div class="rsRays"></div><div class="rsItem"><img src="${itemIcon(it, 512)}" alt=""></div>
-      <div class="rsTxt"><span class="rsGrade">${g.name}</span><b>${esc(it.name)}</b>${it.isNew ? '<small>📖 도감 신규 등록!</small>' : ''}</div><small class="rsTap">탭해서 넘기기</small>`;
-    document.body.appendChild(el);
-    setTimeout(() => { if (!el.isConnected) return; const r = el.querySelector('.rsItem').getBoundingClientRect(); FXUI.burst(r.x + r.width / 2, r.y + r.height / 2, g.color, 18 + it.g * 10); if (it.g >= 4) FXUI.flash(g.color, 0.25, 0.4); }, 260);
-    let done = false; const fin = () => { if (done) return; done = true; el.classList.add('out'); setTimeout(() => el.remove(), 240); res(); };
-    el.addEventListener('click', fin); setTimeout(fin, 1300 + it.g * 160);
-  });
-}
+/** 완성 쇼케이스: 왼쪽 받침대 위에서 무기가 천천히 돌고(js/showcase.js), 오른쪽엔 이름 짓기·각인 + 능력치가 차례로 떠오른다.
+    빛줄기·번쩍임 없음(눈부심 피드백) — 등급색은 받침 테두리·뱃지·카드 테두리에만 */
 export function revealCard(it, idx, total) {
-  return new Promise(async res => {
+  return new Promise(res => {
     UI.revealRes = res;
+    UI.scEngr = it.engr || '';
+    const G0 = GRADES[it.g], mv = G.marketValue(it), c = G.codexStats(), fm = G.formOf(it);
+    const cust = S.customers.find(c => G.custMatches(c, it));
+    modal(`<div class="scWrap">
+      <div class="scStage"><div class="scHost"></div>
+        <div class="scBadge"><span class="scGrade">${G0.name}</span>${it.isNew ? '<small>📖 도감 신규!</small>' : ''}</div>
+        ${fm.id !== 'std' ? `<div class="scForm">${fm.ico} ${fm.name}</div>` : ''}
+        <div class="scQ">품질 <b>${Math.round(it.q * 100)}%</b></div>
+      </div>
+      <div class="scSide">
+        <div class="scNameBox"><label>이름을 지어 줄까요? <small>그대로 둬도 괜찮아요</small></label>
+          <div class="scNameRow"><span class="scEngrPv">${esc(UI.scEngr)}</span><input class="scName" maxlength="18" value="${esc(it.name)}" spellcheck="false" autocomplete="off" aria-label="무기 이름"></div>
+          <div class="scSugs">${G.suggestNames(it).map(n => `<button class="scSug" data-act="scSug" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+          <div class="scEngr"><span>각인</span>${G.ENGRAVE.map(s => `<button data-act="scEngr" data-id="${s}" class="${UI.scEngr === s ? 'on' : ''}" aria-label="각인 ${s}">${s}</button>`).join('')}</div>
+        </div>
+        ${statCardHtml(it)}
+        <div class="acts">${cust ? `<button class="btn primary sellTo" data-act="revealCust" data-id="${cust.id}">🤝 ${esc(cust.name)}에게 ${cust.quest ? '건네기' : '팔러 가기'}${G.likesIt(cust, it) ? ' 💛' : ''}</button>` : ''}<button class="btn ${cust ? '' : 'primary'}" data-act="revealOk">창고에 넣기</button>${S.show.length < G.showCap() ? `<button class="btn" data-act="revealShow">🖼️ 진열하기</button>` : ''}<button class="btn" data-act="revealSell">도매 (${fmt(mv * 0.6)})</button></div>
+        <small class="dim revCnt">도감 ${c.found}/${c.total}${total > 1 ? ` · ${idx + 1}/${total}` : ''}</small>
+      </div></div>`, G0.color, 'itemM reveal showcase g' + it.g);
     UI.modalCtx = { type: 'reveal', id: it.id };
-    await revealSplash(it);
-    if (UI.revealRes !== res) return;
-    const G0 = GRADES[it.g], mv = G.marketValue(it);
-    const c = G.codexStats();
-    modal(`${statCardHtml(it)}
-      <div class="acts">${(() => { const c = S.customers.find(c => G.custMatches(c, it)); return c ? `<button class="btn primary sellTo" data-act="revealCust" data-id="${c.id}">🤝 ${esc(c.name)}에게 ${c.quest ? '건네기' : '팔러 가기'}</button>` : ''; })()}<button class="btn ${S.customers.some(c => G.custMatches(c, it)) ? '' : 'primary'}" data-act="revealOk">창고에 넣기</button>${S.show.length < G.showCap() ? `<button class="btn" data-act="revealShow">🖼️ 진열하기</button>` : ''}<button class="btn" data-act="revealSell">도매 (${fmt(mv * 0.6)})</button></div>
-      <small class="dim revCnt">도감 ${c.found}/${c.total}${total > 1 ? ` · ${idx + 1}/${total}` : ''}</small>`, G0.color, 'itemM reveal g' + it.g);
-    UI.modalCtx = { type: 'reveal', id: it.id };
+    const inp = $('#card .scName'), nm = $('#card .icName');
+    if (inp) {
+      inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') inp.blur(); });
+      inp.addEventListener('keyup', e => e.stopPropagation());
+      inp.addEventListener('input', () => { if (nm && nm.firstChild) nm.firstChild.textContent = inp.value || it.name; });
+    }
+    requestAnimationFrame(() => {
+      const host = $('#card .scHost'); if (!host || UI.revealRes !== res) return;
+      UI.scStop = mountShowcase(host, it);
+      const r = host.getBoundingClientRect();
+      FXUI.burst(r.x + r.width / 2, r.y + r.height * 0.62, G0.color, 8 + it.g * 4);
+    });
   });
 }
 export function intro() {
@@ -1079,10 +1143,15 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
   const a = el.dataset.act, stop = () => { e.stopPropagation(); e.preventDefault(); };
   if (a === 'goalTog' || (el.closest('#goal') && !$('#goal').classList.contains('open'))) { stop(); $('#goal').classList.toggle('open'); SFX.click(); return; }
-  if (a === 'craftStep') { stop(); UI.craftStep = Math.max(0, Math.min(3, +el.dataset.id)); SFX.click(); renderPanel(); }
+  if (a === 'craftStep') { stop(); UI.craftStep = Math.max(0, Math.min(CRAFT_LAST, +el.dataset.id)); SFX.click(); renderPanel(); }
   else if (a === 'selBp') UI.craftStep = 1;
-  else if (a === 'selMetal') UI.craftStep = 2;
-  else if (a === 'selGem') UI.craftStep = 3;
+  else if (a === 'selForm') { stop(); S.sel.form = el.dataset.id; UI.craftStep = 2; SFX.click(); renderPanel(); }
+  else if (a === 'probTog') { stop(); UI.probOpen = !UI.probOpen; SFX.click(); renderPanel(); if (UI.probOpen) setTimeout(() => $('#panel .probBox')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 30); }
+  else if (a === 'selMetal') UI.craftStep = 3;
+  else if (a === 'selGem') UI.craftStep = 4;
+  else if (a === 'scSug') { stop(); const inp = $('#card .scName'); if (inp) { inp.value = el.dataset.n; inp.dispatchEvent(new Event('input')); inp.classList.remove('pop'); void inp.offsetWidth; inp.classList.add('pop'); } SFX.click(); }
+  else if (a === 'scEngr') { stop(); UI.scEngr = UI.scEngr === el.dataset.id ? '' : el.dataset.id; document.querySelectorAll('#card [data-act=scEngr]').forEach(b => b.classList.toggle('on', b.dataset.id === UI.scEngr)); const pv = $('#card .scEngrPv'); if (pv) pv.textContent = UI.scEngr || ''; SFX.click(); }
+  else if (/^reveal(Ok|Show|Sell|Cust)$/.test(a) && UI.modalCtx?.type === 'reveal') commitShowcase();
   else if (a === 'charSheet') { stop(); SFX.click(); openCharSheet(); }
   else if (a === 'csItem') { stop(); const id = +el.dataset.id, it = S.inv.find(x => x.id === id) || S.show.find(x => x.id === id); if (it) itemDetail(it); }
   else if (a === 'csWard') { stop(); closeModal(); UI.advTab = 'ward'; openPanel('hunt'); }

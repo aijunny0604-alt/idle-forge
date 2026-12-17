@@ -7,7 +7,7 @@ import { GRADES, ROLES, MT, REGULARS } from './data.js';
 import { charsReady, hasChar, buildCharPerson, CH, charPending, whenChar, prioritizeChars } from './chars.js';
 import { buildRoomV2 } from './env.js';
 import { equipReady, equipPerson, setEquipFx, iconModel } from './equip/visual.js';
-import { on as onGame, S as gameS } from './game.js';
+import { on as onGame, S as gameS, formScale } from './game.js';
 
 // 리깅 캐릭터(GLB) 로딩을 잠깐 기다린다 (실패·지연 시 절차 모델로 폴백)
 await Promise.race([charsReady, new Promise(r => setTimeout(r, 12000))]);
@@ -497,7 +497,8 @@ export function pickCustomer(x, y) {
 let iconR, iconScene, iconCam;
 const iconCache = new Map();
 export function itemIcon(desc, size = 128, silhouette = false) {
-  const key = `${desc.bp}_${desc.metal}_${desc.gem || 'none'}_${desc.g || 0}_${silhouette ? 's' : ''}_${size}`;
+  const fs = formScale(desc);   // 나만의 무기: 고른 모양(날렵/묵직 등)이 아이콘 비율에도 보이게
+  const key = `${desc.bp}_${desc.metal}_${desc.gem || 'none'}_${desc.g || 0}_${silhouette ? 's' : ''}_${size}${fs ? '_' + desc.form : ''}`;
   if (iconCache.has(key)) return iconCache.get(key);
   if (!iconR) {
     iconR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -510,6 +511,7 @@ export function itemIcon(desc, size = 128, silhouette = false) {
   iconR.setSize(size, size);
   const m = iconModel(desc) || buildItem({ bp: desc.bp, metal: desc.metal, gem: desc.gem || 'none', g: desc.g || 0 });   // 아이콘 = 실제 장비 3D 모델 (js/equip)
   const sz = m.userData.size; m.scale.setScalar(1.25 / Math.max(sz.x, sz.y, 0.01));
+  if (fs) { const k = m.scale.x / Math.max(fs[0] * sz.x, fs[1] * sz.y, 0.01) * Math.max(sz.x, sz.y, 0.01); m.scale.set(k * fs[0], k * fs[1], k * fs[2]); }
   m.rotation.set(0.15, -0.5, ['sword', 'dagger', 'great', 'rapier', 'spear', 'axe'].includes(desc.bp) ? -0.7 : 0);
   if (silhouette) m.traverse(o => { if (o.isMesh && !o.userData.isOutline) o.material = new THREE.MeshBasicMaterial({ color: '#4a3a30' }); });
   iconScene.add(m);

@@ -136,6 +136,60 @@ export function valueMult(it) {
 export const itemValue = it => Math.round(it.base * valueMult(it) * enhMult(it.en || 0));
 export const marketValue = it => Math.round(itemValue(it) * S.demand[BP[it.bp].kind]);
 
+/* ---------- 나만의 무기: 모양 · 이름 · 각인 ----------
+   모양(form)은 종류별 3가지. 값(base)은 건드리지 않고 능력치 ±8% 안팎 + 작은 옵션 하나 + 그 모양을 좋아하는 손님(c.likes)이 +8% 더 쳐 줌.
+   옛 세이브: sel.form·it.form 없음 → 기본형(std)으로 취급. sc = 3D 모델 비율 [가로, 세로(길이), 두께] */
+export const FORMS = {
+  weapon: [
+    { id: 'light', name: '날렵형', adj: '날렵한', ico: '🪶', line: '가볍고 빠름', mul: 0.94, opt: '공격 속도', sc: [0.74, 1.1, 0.8] },
+    { id: 'std', name: '균형형', adj: '', ico: '⚖️', line: '무난하고 손에 착', mul: 1, sc: [1, 1, 1] },
+    { id: 'heavy', name: '묵직형', adj: '묵직한', ico: '🪨', line: '느려도 한 방이 셈', mul: 1.08, opt: '기절 확률', sc: [1.38, 0.9, 1.3] },
+  ],
+  armor: [
+    { id: 'light', name: '가벼운 짜임', adj: '가벼운', ico: '🪶', line: '움직이기 편함', mul: 0.94, opt: '이동 속도', sc: [0.9, 0.97, 0.82] },
+    { id: 'std', name: '표준 짜임', adj: '', ico: '⚖️', line: '무난한 기본형', mul: 1, sc: [1, 1, 1] },
+    { id: 'heavy', name: '두툼한 판', adj: '두툼한', ico: '🪨', line: '무겁지만 든든함', mul: 1.08, opt: '막기 확률', sc: [1.12, 1.03, 1.3] },
+  ],
+  tool: [
+    { id: 'light', name: '얇은 편자', adj: '가벼운', ico: '🪶', line: '말이 가볍게 달림', mul: 1, opt: '이동 속도', sc: [0.92, 1.04, 0.72] },
+    { id: 'std', name: '보통 편자', adj: '', ico: '⚖️', line: '어디에나 맞음', mul: 1, sc: [1, 1, 1] },
+    { id: 'heavy', name: '두꺼운 편자', adj: '튼튼한', ico: '🪨', line: '오래오래 버팀', mul: 1, opt: '내구도', sc: [1.12, 0.96, 1.45] },
+  ],
+  acc: [
+    { id: 'light', name: '섬세한 세공', adj: '섬세한', ico: '🪡', line: '은은하고 단정함', mul: 0.94, opt: '행운', sc: [0.88, 0.94, 0.85] },
+    { id: 'std', name: '기본 세공', adj: '', ico: '⚖️', line: '누구에게나 어울림', mul: 1, sc: [1, 1, 1] },
+    { id: 'heavy', name: '화려한 장식', adj: '화려한', ico: '👑', line: '눈에 확 띔', mul: 1.08, opt: '신비', sc: [1.15, 1.08, 1.15] },
+  ],
+};
+export const formsOf = bp => FORMS[BP[bp]?.kind] || FORMS.weapon;
+export const formOf = d => { const l = formsOf(d.bp); return l.find(f => f.id === d.form) || l[1]; };
+/** 3D 비율 (기본형이면 null) */
+export const formScale = d => { if (!d || !d.form || d.form === 'std') return null; const f = formOf(d); return f.id === 'std' ? null : f.sc; };
+export const ENGRAVE = ['☾', '✶', '❀', '♧', '♡', '✧'];
+/** 공개 화면 이름 추천 3개 */
+export function suggestNames(it) {
+  const bp = BP[it.bp], m = MT[it.metal], f = formOf(it), gm = it.gem && it.gem !== 'none' ? GM[it.gem] : null;
+  const POET = ['바람결', '새벽불', '골목별', '잿불', '여름비', '달그림자', '첫눈', '작은 용기', '모닥불', '은방울', '아침 이슬', '들꽃'];
+  const out = new Set();
+  out.add(`${f.adj ? f.adj + ' ' : ''}${m.name} ${bp.name}`);
+  if (gm) out.add(`${gm.name}빛 ${bp.name}`);
+  out.add(`${pick(POET)}의 ${bp.name}`);
+  out.add(`리네의 ${S.stats.crafted}번째 ${bp.name}`);
+  out.add(pick(POET) + (it.g >= 2 ? ' 「' + pick(EPITHET) + '」' : ''));
+  return [...out].filter(n => n !== it.name).slice(0, 3);
+}
+/** 이름·각인 붙이기 (강화 접두 +N 유지) */
+export function nameItem(id, name, engr) {
+  const it = S.inv.find(x => x.id === id) || S.show.find(x => x.id === id); if (!it) return null;
+  const n = String(name || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 18);
+  if (n && n !== it.name.replace(/^\+\d+ /, '')) { it.name = (it.en ? `+${it.en} ` : '') + n; it.named = true; }
+  if (engr && ENGRAVE.includes(engr)) it.engr = engr; else delete it.engr;
+  return it;
+}
+/** 손님이 좋아하는 모양 (일반 손님 절반 정도만) */
+const rollLikes = () => Math.random() < 0.55 ? pick(['light', 'heavy']) : undefined;
+export const likesIt = (c, it) => !!(c && c.likes && it && (it.form || 'std') === c.likes);
+
 export function makeItem(sel, g, q) {
   const bp = BP[sel.bp], m = MT[sel.metal], gm = GM[sel.gem];
   let name = `${m.name} ${bp.name}`;
@@ -148,9 +202,11 @@ export function makeItem(sel, g, q) {
   let k = (1 + m.tier * 0.9) * Math.pow(GRADES[g].mult, 0.5) * (0.8 + 0.4 * q);
   const u = sel.uniq && UQ[sel.uniq];
   if (u) { name = `${u.pre} ${name} ✦`; opts.unshift(`${u.icon} ${u.opt}`); k *= 1 + (u.mult - 1) * 0.25; }
+  const fm = formOf(sel), form = fm.id === 'std' ? undefined : fm.id;
+  if (form && fm.opt) opts.push(`${fm.opt} +${Math.round(rnd(3, 6 + g))}%`);
   return {
-    id: S.uid++, bp: sel.bp, metal: sel.metal, gem: sel.gem, g, q: +q.toFixed(2), name, opts,
-    atk: Math.round(bp.atk * k), def: Math.round(bp.def * k),
+    id: S.uid++, bp: sel.bp, metal: sel.metal, gem: sel.gem, form, g, q: +q.toFixed(2), name, opts,
+    atk: Math.round(bp.atk * k * fm.mul), def: Math.round(bp.def * k * fm.mul),
     base: Math.round(baseValue(sel, g, q) * (u ? u.mult : 1)), flavor: u ? u.desc : pick(FLAVOR[g]), made: now(), ench: null, uniq: u ? u.id : undefined,
   };
 }
@@ -274,7 +330,7 @@ function spawnRegular(R) {
     id: S.uid++, role: R.role, name: R.name, kind, reg: R.id, trait: t,
     minGrade: Math.max(0, role.minGrade - 1), minMetal: Math.min(Math.max(0, role.minMetal - 1), maxMetal),
     budget: rnd(...role.budget) * (1 + S.show.filter(x => x.g >= 2).length * 0.04 + fameBoost() + st.heart * 0.06),
-    will, fails: 0, patience: 100, born: now(), life: 220000,
+    will, fails: 0, patience: 100, born: now(), life: 220000, likes: rollLikes(),
   };
   st.visits++;
   // 예전에 사 간 무기 소식 + 수리 의뢰
@@ -306,12 +362,12 @@ function spawnCustomer() {
     id: S.uid++, role: role.id, name: `${role.name} ${pick(GIVEN)}`, kind,
     minGrade: role.minGrade, minMetal: Math.min(role.minMetal, maxMetal),
     budget: rnd(...role.budget) * (1 + showBoost), will: rnd(1.0, 1.6), fails: 0,
-    patience: 100, born: now(), life: 240000,
+    patience: 100, born: now(), life: 240000, likes: rollLikes(),
   };
   S.customers.push(c);
   emitEv('custIn', c);
 }
-export function offerPrice(c, it) { return Math.round(marketValue(it) * c.budget); }
+export function offerPrice(c, it) { return Math.round(marketValue(it) * c.budget * (likesIt(c, it) ? 1.08 : 1)); }
 export function willFor(c, it) {
   let w = c.will;
   if (c.trait === 'showoff' && it && it.g >= 3) w += 0.35;
@@ -340,6 +396,7 @@ export function hint(c, it) {
   const w = it ? willFor(c, it) : c.will;
   if (c.trait === 'picky' && it && it.q < 0.85) return '품질을 꼼꼼히 살피더니 고개를 갸웃한다';
   if (c.trait === 'showoff' && it && it.g >= 3) return '눈이 휘둥그레졌다! 자랑하고 싶어 안달이다';
+  if (likesIt(c, it)) return `"딱 제가 찾던 ${formOf(it).name}이에요!" (+8%)`;
   return w > 1.42 ? '눈이 반짝인다' : w > 1.2 ? '관심이 있어 보인다' : '지갑을 만지작거린다';
 }
 /** ask: 1 / 1.15 / 1.3 / 1.5 → {ok, price, left} */

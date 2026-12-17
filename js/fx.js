@@ -418,9 +418,14 @@ export const FX = {
     w.spawn('mist', pos, 10, { color: '#ffffff', speed: 2.2, size: 1.2 });
     w.spawn(w.flat ? 'ringFlat' : 'ring', pos, 1, { exact: true, size: 1.6, color: '#e8f8ff', alpha: 0.6 });
   }),
-  splash: M((w, pos) => {
-    w.spawn('drop', pos, 16, { color: '#cdeeff' });
-    w.spawn('ringFlat', pos, 2, { exact: true, size: 1.1, color: '#bfeaff', alpha: 0.8 });
+  splash: M((w, pos) => {   // 담금질 물 튐: 작게(김과 함께 화면을 덮지 않게)
+    w.spawn('drop', pos, 7, { color: '#cdeeff', size: 0.7, speed: 0.6 });
+    w.spawn('ringFlat', pos, 1, { exact: true, size: 0.55, color: '#bfeaff', alpha: 0.55 });
+  }),
+  /** 담금질 김: 쇠가 들어간 자리에서 한 번 '칙' 하고 오르는 작은 구름 + 남는 가는 김 (화면을 덮지 않게) */
+  quenchSteam: M((w, pos) => {
+    w.spawn('steamPuff', pos, 6, { color: '#ffffff', size: 0.5, speed: 0.5, alpha: 0.85 });
+    w.spawn('mist', pos, 3, { color: '#ffffff', speed: 0.5, size: 0.45, alpha: 0.45 });
   }),
   hearts: M((w, pos, n = 5) => C.hearts(w, pos, n)),
   coins: M((w, pos, n = 10) => C.coins(w, pos, n)),

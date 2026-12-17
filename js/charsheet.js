@@ -33,11 +33,11 @@ export function statCardHtml(it, { compare = true } = {}) {
   const gem = it.gem && it.gem !== 'none' ? GM[it.gem] : null;
   return `<div class="icard g${it.g}" style="--gc:${g.color}">
     <div class="icHead"><div class="icPic"><img src="${itemIcon(it, 320)}" alt=""></div>
-      <div class="icTitle"><b class="icName">${esc(it.name)}${it.en ? ` <i>+${it.en}</i>` : ''}</b>
+      <div class="icTitle"><b class="icName">${esc(it.name)}${it.en ? ` <i>+${it.en}</i>` : ''}${it.engr ? ` <i class="engrI">${esc(it.engr)}</i>` : ''}</b>
         <div class="icType"><span class="icGrade">${g.name}</span> ${KINDS[bp.kind]}${slot && SLOT_NAME[slot] !== KINDS[bp.kind] ? ' · ' + SLOT_NAME[slot] : ''}</div>
         <div class="icReq ${ok ? '' : 'no'}">착용 레벨 ${req}${ok ? '' : ` · 지금 Lv.${S.lv}`}</div></div></div>
     <div class="icBig"><span>${big.ic}</span><b>${fmt(big.v)}</b><small>${big.k}</small></div>
-    <ul class="icBase"><li><span>품질</span><b>${Math.round(it.q * 100)}%</b></li><li><span>금속</span><b>${MT[it.metal].name}</b></li>
+    <ul class="icBase"><li><span>품질</span><b>${Math.round(it.q * 100)}%</b></li><li><span>금속</span><b>${MT[it.metal].name}</b></li>${it.form ? `<li><span>모양</span><b>${G.formOf(it).name}</b></li>` : ''}
       ${it.atk && it.def ? `<li><span>방어력</span><b>${it.def}</b></li>` : ''}${it.hk ? `<li><span>실전 처치</span><b>${it.hk}</b></li>` : ''}<li><span>시세</span><b>💰 ${fmt(G.marketValue(it))}</b></li></ul>
     ${it.opts.length ? `<ul class="icAff">${it.opts.map(o => `<li>${esc(o)}</li>`).join('')}</ul>` : ''}
     ${gem ? `<div class="icGem"><i class="sw gemsw" style="--a:${gem.c[0]};--b:${gem.c[1]};--c:${gem.c[2]}"></i><b>${gem.name}</b><small>${esc(gem.opt || '')}${GEM_FX?.[it.gem] ? ' · ' + esc(GEM_FX[it.gem]) : ''}</small></div>` : ''}
