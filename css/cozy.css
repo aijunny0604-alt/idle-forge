@@ -402,7 +402,7 @@ body.busy #dock,body.busy #scavBtn,body.busy #goal,body.busy #apprBox{opacity:.4
 .introArt{font-size:64px}
 
 /* ===================== 알림 · 배너 · 말풍선 ===================== */
-#toasts{right:16px;bottom:150px;gap:8px}
+#toasts{right:16px;bottom:182px;gap:8px}
 #panel:not(.hidden)~#toasts{right:480px}
 .toast{position:relative;margin:0;padding:11px 18px 11px 16px;max-width:360px;font-size:15.5px;font-weight:600;color:var(--cz-ink);
   background:#fff;border-radius:var(--cz-r);border-left:0;

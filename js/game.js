@@ -133,9 +133,12 @@ function payCraft(sel) {
   if (sel.uniq) { S.uniq[sel.uniq]--; if (S.uniq[sel.uniq] <= 0) { delete S.uniq[sel.uniq]; S.sel.uniq = null; } }
   return true;
 }
+// 품삯 바닥값(2026-12-18): 고철(단가 1)로 만든 작은 물건이 3~4골드라 첫 판매가 허무했다 →
+// 손으로 만든 물건은 재료값이 아무리 싸도 최소 품삯(HAND_FLOOR 단위)만큼은 받는다. 철·강철 큰 물건은 원래 값이 더 커서 영향 없음.
+const HAND_FLOOR = 13;
 export function baseValue(sel, g = 0, q = 0.5) {
   const bp = BP[sel.bp], m = MT[sel.metal], gm = GM[sel.gem];
-  return bp.qty * m.price * bp.mult * gm.mult * GRADES[g].mult * (0.75 + 0.5 * q);
+  return Math.max(bp.qty * m.price, HAND_FLOOR) * bp.mult * gm.mult * GRADES[g].mult * (0.75 + 0.5 * q);
 }
 export function gradeProbs(q, gem = 'none', manual = true) {
   const b = 0.025 * (S.lv - 1) + 0.05 * S.up.anvil + (manual ? 1.3 * q * q : 0.1) + GM[gem].b + (manual ? hammerOf(S).luck + setBonuses().mods.luck : 0);
@@ -343,7 +346,7 @@ function gotMoney(price, it, how) {
   emitEv('money', { price, how, combo: C.n, bonus });
 }
 export const comboLeft = () => S.combo ? Math.max(0, 12000 - (Date.now() - S.combo.at)) : 0;
-const MONEY_REF = [40, 400, 4000, 40000, 400000].map((x, i) => x / priceIdx(i));
+const MONEY_REF = [25, 400, 4000, 40000, 400000].map((x, i) => x / priceIdx(i));
 export const moneyTier = p => { const ref = MONEY_REF[S.stage] || MONEY_REF[4]; return p >= ref * 5 ? 2 : p >= ref ? 1 : 0; };
 export function wholesale(it) {
   const price = Math.max(1, Math.round(marketValue(it) * 0.6));

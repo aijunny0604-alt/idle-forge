@@ -57,7 +57,7 @@ export const SLOT_OF = { shield: 'off', helm: 'head', crown: 'head', armor: 'che
 export const slotOfBp = bp => SLOT_OF[bp] || (BP[bp]?.kind === 'weapon' ? 'w' : null);
 
 export const STAGES = [
-  { name: '떠돌이',      desc: '가진 건 쓰레기 더미에서 주운 망치 한 자루.',   next: { label: '골목 대장간 임대',   rep: 10,    gold: 150 } },
+  { name: '떠돌이',      desc: '가진 건 쓰레기 더미에서 주운 망치 한 자루.',   next: { label: '골목 대장간 임대',   rep: 5,     gold: 150 } },
   { name: '골목 대장간', desc: '비 새는 지붕. 그래도 내 화로다.',               next: { label: '왕국 명장 시험',     rep: 300,   gold: 8000 } },
   { name: '왕국의 명장', desc: '왕실 문장을 단 간판. 귀족들이 줄을 선다.',      next: { label: '첫 지점 개점 허가',  rep: 3000,  gold: 250000 } },
   { name: '체인점',      desc: '내 이름을 단 가게가 여러 도시에 있다.',         next: { label: '대륙 상단 설립',     rep: 30000, gold: 20000000, branches: 5 } },
