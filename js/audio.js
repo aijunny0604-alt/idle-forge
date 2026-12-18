@@ -17,6 +17,15 @@ const BGM_KEYS = ['shop', 'alley', 'battle', 'mine', 'market', 'story', 'town', 
 // 전용 곡이 없는 장면은 기존 곡을 같이 쓴다 (마을 = 공방 테마 'cozy medieval fantasy town'). 같은 파일이면 끊김 없이 이어 재생
 const BGM_FILE = {};   // 마을(town)·필드(field) 전용 곡 있음 (2026-12-05)
 const fileOf = k => BGM_FILE[k] || k;
+/* 장면별 순환 곡 (2026-12-18 비평: 대장간 100초 곡을 몇 시간 반복 → 피로)
+   한 곡을 한 바퀴(짧게 남았으면 두 바퀴) 듣고 천천히 페이드아웃 → 10~22초 쉼(화로·마을 환경음만) → 다음 곡.
+   추가 곡은 같은 ACE-Step 생성 세션의 루프 처리된 후보곡 (assets/audio/CREDITS.md). 전투·광산 등은 순환 없이 기존대로 */
+const ROTATE = { shop: ['shop', 'shop_2', 'shop_3'], alley: ['alley', 'alley_2', 'alley_3'], town: ['town', 'town_2'] };
+const GAP = [10, 22], ROT_FADE = 4;
+const sceneOf = trk => String(trk).replace(/_\d+$/, '');
+const rotIdx = {};
+let rotTimer = 0;
+const trackFor = key => { const L = ROTATE[key]; return L ? L[(rotIdx[key] || 0) % L.length] : key; };
 const SFX_N = {
   clank: 6, perfect: 3, good: 3, miss: 4, hiss: 3, whoosh: 4, fire: 2, coin: 4, coin_pile: 3, pop: 3, click: 4, bell: 3, reveal: 3, fanfare: 4, sad: 3,
   // 전투 효과음 (2026-12-09) — 출처 CREDITS.md
@@ -111,7 +120,7 @@ export function setBgm(on) {
   if (!ctx) return;
   bgmGain.gain.cancelScheduledValues(ctx.currentTime);
   bgmGain.gain.setTargetAtTime(on ? BGM_VOL * AUDIO.bgmVol : 0, ctx.currentTime, 0.25);
-  if (on) updateBgm(); else setTimeout(() => { if (!AUDIO.bgm) { stopCur(0.05); want = null; } }, 1200);
+  if (on) updateBgm(); else setTimeout(() => { if (!AUDIO.bgm) { clearTimeout(rotTimer); stopCur(0.05); want = null; } }, 1200);
 }
 export function setSfx(on) {
   AUDIO.sfx = on; persist(); log('sfx', on);
@@ -146,22 +155,44 @@ function updateBgm() {
   const key = override || sceneKey();
   if (!ctx || !unlocked || !AUDIO.bgm) return;
   if (want === key) return;
-  want = key;
-  if (cur && cur.key === key) return;
-  if (cur && fileOf(cur.key) === fileOf(key)) { cur.key = key; return; }
-  getBgm(key).then(buf => {
+  want = key; clearTimeout(rotTimer);
+  if (cur && (cur.key === key || (!override && sceneOf(cur.key) === key))) { armRotate(); return; }   // 같은 장면의 순환 곡이 흐르는 중이면 그대로
+  const trk = override ? key : trackFor(key);
+  if (cur && fileOf(cur.key) === fileOf(trk)) { cur.key = trk; return; }
+  startTrack(trk, key);
+}
+function startTrack(trk, key) {
+  getBgm(trk).then(buf => {
     if (!buf) { if (want === key) want = null; return; }
     if (want !== key || !AUDIO.bgm) return;
-    if (cur && cur.key === key) return;
+    if (cur && cur.key === trk) return;
     stopCur(XFADE);
     const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
     const g = ctx.createGain(); src.connect(g); g.connect(bgmGain);
-    const t = ctx.currentTime, off = (offsets[key] || 0) % buf.duration;
+    const t = ctx.currentTime, off = (offsets[trk] || 0) % buf.duration;
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(1, t + XFADE);
     src.start(t, off);
-    cur = { key, src, gain: g, startAt: t, offset: off, dur: buf.duration };
-    log('bgm play', key, off.toFixed(1));
+    cur = { key: trk, src, gain: g, startAt: t, offset: off, dur: buf.duration };
+    log('bgm play', trk, off.toFixed(1));
+    armRotate();
   });
+}
+/** 순환 장면이면: 이번 바퀴가 끝날 즈음 페이드아웃 → 쉼 → 다음 곡 */
+function armRotate() {
+  clearTimeout(rotTimer);
+  if (!cur || override || !ROTATE[sceneOf(cur.key)]) return;
+  const c = cur, scene = sceneOf(c.key);
+  const left = c.dur - ((c.offset + (ctx.currentTime - c.startAt)) % c.dur);
+  const wait = left < 25 ? left + c.dur : left;   // 막 들어왔는데 곧 끝나면 한 바퀴 더
+  rotTimer = setTimeout(() => {
+    if (cur !== c || want !== scene || override) return;
+    stopCur(ROT_FADE); offsets[c.key] = 0;
+    const L = ROTATE[scene]; rotIdx[scene] = ((rotIdx[scene] || 0) + 1 + (L.length > 2 && Math.random() < 0.3 ? 1 : 0)) % L.length;
+    if (L[rotIdx[scene]] === c.key) rotIdx[scene] = (rotIdx[scene] + 1) % L.length;
+    const gap = GAP[0] + Math.random() * (GAP[1] - GAP[0]);
+    log('bgm rest', scene, gap.toFixed(0) + 's');
+    rotTimer = setTimeout(() => { if (want === scene && !cur && !override && AUDIO.bgm) startTrack(trackFor(scene), scene); }, gap * 1000);
+  }, Math.max(1, wait - ROT_FADE) * 1000);
 }
 function stopCur(fade) {
   if (!cur) return;
@@ -169,7 +200,7 @@ function stopCur(fade) {
   const t = ctx.currentTime;
   offsets[c.key] = (c.offset + (t - c.startAt)) % c.dur;
   // 전투·광산 등 일회성 장면은 다음에 처음부터
-  if (!(c.key === 'shop' || c.key === 'alley' || c.key === 'town' || c.key === 'field')) offsets[c.key] = 0;
+  if (!['shop', 'alley', 'town', 'field'].includes(sceneOf(c.key))) offsets[c.key] = 0;
   c.gain.gain.cancelScheduledValues(t); c.gain.gain.setValueAtTime(Math.max(0.0001, c.gain.gain.value), t);
   c.gain.gain.linearRampToValueAtTime(0.0001, t + fade);
   try { c.src.stop(t + fade + 0.05); } catch (e) {}

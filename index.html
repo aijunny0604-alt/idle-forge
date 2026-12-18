@@ -30,7 +30,9 @@
     <div class="hcard" id="goldBox" data-tip="보유 골드"><span id="goldIcon" class="coinI"></span><div><b id="gold">0</b><small id="gps"></small></div></div>
     <div class="hcard" data-tip="명성 · 단계 승급에 필요"><span class="ic"><img src="assets/ui/i_rep.webp" alt="⭐" onerror="this.replaceWith(this.alt)"></span><div><b id="rep">0</b><small id="rps">명성</small></div></div>
     <div class="hcard" id="lvBox" data-act="charSheet" data-tip="리네 · 레벨 · 경험치 (C: 캐릭터 정보)"><span class="ic pt"><img src="assets/portraits/rine.webp" alt="👩‍🔧" onerror="this.replaceWith(this.alt)"></span><div><b id="lv">Lv.1</b> <small>리네</small><div class="bar"><i id="xpbar"></i></div></div></div>
+    <button id="gearBtn" class="hcard" data-act="dock" data-id="settings" data-tip="설정 · 그래픽 · 소리 · 데이터" aria-label="설정"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><use href="#icoGear"/></svg></button>
   </div>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="icoGear" viewBox="0 0 24 24"><path d="M10.3 3.2h3.4l.5 2.4 1.6.9 2.3-.8 1.7 2.9-1.8 1.6v1.8l1.8 1.6-1.7 2.9-2.3-.8-1.6.9-.5 2.4h-3.4l-.5-2.4-1.6-.9-2.3.8-1.7-2.9 1.8-1.6v-1.8L4.2 8.6l1.7-2.9 2.3.8 1.6-.9z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.8" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol></svg>
   <div id="news"></div>
   <div id="goal" class="hcard"></div>
   <div id="apprBox" class="hcard hidden"></div>
@@ -52,6 +54,7 @@
     <button data-act="dock" data-id="biz" data-tip="사업 · 지점"><em><img src="assets/ui/i_biz.webp" alt="🏪" onerror="this.replaceWith(this.alt)"></em><span>사업</span></button>
     <button data-act="dock" data-id="rev" data-tip="모험가 후기"><em><img src="assets/ui/i_review.webp" alt="💬" onerror="this.replaceWith(this.alt)"></em><span>후기</span></button>
     <button data-act="dock" data-id="chron" data-tip="연대기"><em><img src="assets/ui/i_chron.webp" alt="📜" onerror="this.replaceWith(this.alt)"></em><span>연대기</span></button>
+    <button data-act="dock" data-id="settings" data-tip="설정 · 그래픽 · 소리 · 데이터"><em><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><use href="#icoGear"/></svg></em><span>설정</span></button>
       </div>
     </div>
   </nav>

@@ -68,7 +68,7 @@ small{color:var(--cz-dim)}
 ::selection{background:var(--cz-peach)}
 
 /* 크기 배율을 받는 UI 덩어리 (zoom 은 고정 위치 자식의 기준을 바꾸지 않는다) */
-#hud,#goal,#apprBox,#auctionBox,#scavBtn,#dock,#panel,#card,#news,#toasts,.howCard .hc,.vnBox,.vnHead,.vnSkip{zoom:var(--ui-scale)}
+#hud,#goal,#apprBox,#auctionBox,#scavBtn,#dock,#panel,#card,#news,#toasts,.howCard .hc,.vnBox,.vnHead,.vnSkip{zoom:calc(var(--ui-scale) * var(--ui-user, 1))}
 
 /* 스크롤바: 둥근 복숭아 막대 */
 *{scrollbar-width:thin;scrollbar-color:var(--cz-peach2) transparent}
@@ -121,7 +121,7 @@ small{color:var(--cz-dim)}
 @media(hover:none){[data-tip]::after{display:none}}
 
 /* ===================== HUD ===================== */
-#hud{left:var(--s3);top:var(--s3);gap:8px;align-items:center;max-width:calc(100vw / var(--ui-scale) - 32px)}
+#hud{left:var(--s3);top:var(--s3);gap:8px;align-items:center;max-width:calc(100vw / calc(var(--ui-scale) * var(--ui-user, 1)) - 32px)}
 .hcard{
   position:relative;background:linear-gradient(180deg,#fff,var(--cz-cream));color:var(--cz-ink);
   border-radius:var(--cz-pill);padding:5px 16px 5px 5px;min-height:56px;gap:9px;
@@ -217,7 +217,7 @@ body.busy #dock,body.busy #scavBtn,body.busy #goal,body.busy #apprBox{opacity:.4
 
 /* ===================== 패널 ===================== */
 #panel{
-  top:var(--s3);bottom:118px;right:var(--s4);width:min(450px,calc(100vw / var(--ui-scale) - 32px));
+  top:var(--s3);bottom:118px;right:var(--s4);width:min(450px,calc(100vw / calc(var(--ui-scale) * var(--ui-user, 1)) - 32px));
   border:0;border-image:none;border-radius:var(--cz-r-xl);overflow:hidden;
   background:var(--cz-dots),linear-gradient(180deg,var(--cz-cream),#FFF3E4);
   box-shadow:var(--cz-rim),0 8px 0 var(--cz-lip2),0 24px 50px rgba(110,65,40,.28);
@@ -344,7 +344,7 @@ body.busy #dock,body.busy #scavBtn,body.busy #goal,body.busy #apprBox{opacity:.4
 #modal.leaving{opacity:0;transition:opacity .16s ease-in}
 #modal.leaving #card{transform:scale(.96) translateY(8px);transition:transform .16s ease-in}
 #card{
-  position:relative;width:min(540px,calc(100vw / var(--ui-scale) - 24px));max-height:calc(92vh / var(--ui-scale));
+  position:relative;width:min(540px,calc(100vw / calc(var(--ui-scale) * var(--ui-user, 1)) - 24px));max-height:calc(92vh / calc(var(--ui-scale) * var(--ui-user, 1)));
   border:0;border-image:none;border-radius:var(--cz-r-xl);padding:26px 26px 22px;
   background:var(--cz-dots),linear-gradient(180deg,var(--cz-cream),#FFF3E4);
   box-shadow:var(--cz-rim),0 0 0 7px color-mix(in srgb,var(--gc,#FFB898) 35%,#fff),0 9px 0 4px color-mix(in srgb,var(--gc,#FFB898) 30%,var(--cz-lip2)),0 30px 60px rgba(110,65,40,.32);
@@ -364,7 +364,7 @@ body.busy #dock,body.busy #scavBtn,body.busy #goal,body.busy #apprBox{opacity:.4
 #card .feel{color:var(--cz-coral2)}
 #card .acts{gap:10px;margin-top:var(--s4)}
 .dt .big{filter:drop-shadow(0 12px 8px rgba(120,70,40,.25)) drop-shadow(0 0 16px color-mix(in srgb,var(--gc) 45%,transparent))}
-#modal.side #card{width:min(400px,calc(92vw / var(--ui-scale)));animation:czSideIn .6s var(--cz-bounce)}
+#modal.side #card{width:min(400px,calc(92vw / calc(var(--ui-scale) * var(--ui-user, 1))));animation:czSideIn .6s var(--cz-bounce)}
 @keyframes czSideIn{from{transform:translateX(90px) rotate(4deg);opacity:0}}
 #modal.side.g4 #card,#modal.side.g5 #card{animation:czSideIn .6s var(--cz-bounce),czCardGlow 1.8s ease-in-out infinite}
 @keyframes czCardGlow{50%{box-shadow:var(--cz-rim),0 0 0 7px color-mix(in srgb,var(--gc) 55%,#fff),0 0 40px var(--gc),0 30px 60px rgba(110,65,40,.32)}}
@@ -384,8 +384,8 @@ body.busy #dock,body.busy #scavBtn,body.busy #goal,body.busy #apprBox{opacity:.4
 .howCard .hk{background:#FFF9E2;box-shadow:inset 0 0 0 2px var(--cz-butter);border-radius:var(--cz-r)}
 
 /* ===================== 타이틀(시작) 카드 ===================== */
-#card:has(.introKey){padding:14px 22px 18px;width:min(560px,calc(100vw / var(--ui-scale) - 24px))}
-.introKey{margin:0 0 6px;border-radius:24px;overflow:hidden;position:relative;aspect-ratio:auto;height:min(290px,calc(31vh / var(--ui-scale)));background:var(--cz-peach);box-shadow:0 0 0 3px #fff,0 4px 0 var(--cz-lip)}
+#card:has(.introKey){padding:14px 22px 18px;width:min(560px,calc(100vw / calc(var(--ui-scale) * var(--ui-user, 1)) - 24px))}
+.introKey{margin:0 0 6px;border-radius:24px;overflow:hidden;position:relative;aspect-ratio:auto;height:min(290px,calc(31vh / calc(var(--ui-scale) * var(--ui-user, 1))));background:var(--cz-peach);box-shadow:0 0 0 3px #fff,0 4px 0 var(--cz-lip)}
 .introKey img{object-position:50% 22%;filter:saturate(1.02)}
 .introKey::after{background:linear-gradient(transparent 62%,rgba(255,248,238,.9) 100%)}
 #card .introTitle{display:block;margin:-34px auto 0;padding:0;min-height:0;line-height:1.1;border:0;border-image:none;
@@ -439,7 +439,7 @@ body.busy #dock,body.busy #scavBtn,body.busy #goal,body.busy #apprBox{opacity:.4
 .vnP{filter:brightness(.72) saturate(.7)}
 .vnP.on{filter:none}
 .vnBox{
-  width:min(920px,calc(94vw / var(--ui-scale)));min-height:170px;bottom:22px;
+  width:min(920px,calc(94vw / calc(var(--ui-scale) * var(--ui-user, 1))));min-height:170px;bottom:22px;
   border:0;border-image:none;border-radius:var(--cz-r-xl);padding:34px 36px 24px;
   background:var(--cz-dots),linear-gradient(180deg,#FFFDF8,var(--cz-cream));
   box-shadow:var(--cz-rim),0 8px 0 var(--cz-lip2),0 26px 50px rgba(80,45,25,.35);
@@ -560,7 +560,7 @@ kbd{background:#fff;border-radius:6px;box-shadow:0 2px 0 var(--cz-lip2);color:va
 /* ===================== 후기 레인 (js/reviewlane.js) =====================
    오른쪽 위 가장자리 한 줄: 큰 카드 1 + 작은 칩 2 + 콤보 배지. 가운데·독·퀘스트 카드·말풍선을 가리지 않는다.
    #revLane 에는 transform/filter/animation 을 걸지 않는다 (자식만 움직임). */
-#revLane{position:fixed;top:var(--s3);right:var(--s4);width:340px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none;zoom:var(--ui-scale)}
+#revLane{position:fixed;top:var(--s3);right:var(--s4);width:340px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none;zoom:calc(var(--ui-scale) * var(--ui-user, 1))}
 #revLane>*{pointer-events:none}
 #revLane button{pointer-events:auto;font:inherit;border:0;cursor:var(--cur-hand);color:var(--cz-ink);text-align:left}
 #panel:not(.hidden)~#revLane{right:474px;top:84px;width:300px}
@@ -659,7 +659,7 @@ body #dg .dgEnd .lootList span{border-radius:var(--cz-pill);background:#fff;box-
 @media (min-width:761px){
   #panel[data-p=inv],#panel[data-p=codex]{left:var(--s3);right:auto;top:76px;animation:czPanelInL .5s var(--cz-bounce)}
   @keyframes czPanelInL{from{transform:translateX(-50px) scale(.94);opacity:0}}
-  #panel[data-p=craft]{left:0;right:0;margin:0 auto;top:76px;width:min(760px,calc(100vw / var(--ui-scale) - 32px));
+  #panel[data-p=craft]{left:0;right:0;margin:0 auto;top:76px;width:min(760px,calc(100vw / calc(var(--ui-scale) * var(--ui-user, 1)) - 32px));
     box-shadow:var(--cz-rim),0 8px 0 var(--cz-lip2),0 24px 50px rgba(110,65,40,.28),0 0 0 100vmax rgba(110,65,40,.16);animation:czPanelInC .45s var(--cz-bounce)}
   @keyframes czPanelInC{from{transform:translateY(30px) scale(.94);opacity:0}}
   /* 왼쪽·가운데 패널일 땐 오른쪽 요소들이 제자리 */
@@ -716,7 +716,7 @@ details.appr>summary::after{content:'펼치기 ▾';order:4;font-family:var(--fb
 details.appr[open]>summary::after{content:'접기 ▴'}
 
 /* ---------- 손님 줄 (#custQ): 한 손님 = 한 장, 겹치지 않음, 지금 응대할 손님만 펼침 ---------- */
-#custQ{position:fixed;right:var(--s4);top:36%;width:250px;display:flex;flex-direction:column;gap:7px;zoom:var(--ui-scale);pointer-events:none}
+#custQ{position:fixed;right:var(--s4);top:36%;width:250px;display:flex;flex-direction:column;gap:7px;zoom:calc(var(--ui-scale) * var(--ui-user, 1));pointer-events:none}
 #panel:not(.hidden):not([data-p=inv]):not([data-p=codex]):not([data-p=craft])~#custQ{right:474px}
 body[data-panel=craft] #custQ{opacity:0;pointer-events:none}
 .cq{pointer-events:auto;position:relative;display:flex;gap:8px;align-items:flex-start;width:100%;border:0;cursor:var(--cur-hand);font:inherit;color:var(--cz-ink);text-align:left;
@@ -776,7 +776,7 @@ body[data-panel=craft] #custQ{opacity:0;pointer-events:none}
 .rsTap{position:absolute;bottom:8%;color:#fff;font-family:var(--fd);opacity:.85;text-shadow:0 1px 3px rgba(0,0,0,.35)}
 
 /* ---------- RPG 아이템 상태 카드 ---------- */
-#modal.itemM #card{width:min(460px,calc(100vw / var(--ui-scale) - 24px));padding:18px 18px 16px}
+#modal.itemM #card{width:min(460px,calc(100vw / calc(var(--ui-scale) * var(--ui-user, 1)) - 24px));padding:18px 18px 16px}
 .icard{--gl:color-mix(in srgb,var(--gc) 16%,#fff);text-align:left}
 .icHead{display:flex;gap:14px;align-items:center;margin:-18px -18px 0;padding:16px 18px 14px;border-radius:30px 30px 0 0;
   background:linear-gradient(180deg,var(--gl),transparent);border-bottom:var(--cz-stitch)}
@@ -824,7 +824,7 @@ body[data-panel=craft] #custQ{opacity:0;pointer-events:none}
 .csSlot.g4,.csSlot.g5{box-shadow:0 0 0 3px var(--gc),0 0 18px var(--gc),0 3px 0 var(--cz-lip)}
 
 /* ---------- 캐릭터 시트 ---------- */
-#modal.csM #card{width:min(860px,calc(100vw / var(--ui-scale) - 24px));padding:20px 22px 16px}
+#modal.csM #card{width:min(860px,calc(100vw / calc(var(--ui-scale) * var(--ui-user, 1)) - 24px));padding:20px 22px 16px}
 .csTop{display:flex;gap:16px;align-items:center;padding-bottom:14px;border-bottom:var(--cz-stitch)}
 .csPt{flex:none;width:84px;height:84px;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 50% 30%,#fff,var(--cz-peach2));box-shadow:0 0 0 4px #fff,0 0 0 7px var(--cz-coral)}
 .csPt img{width:100%;height:100%;object-fit:cover;object-view-box:inset(7% 12% 40% 12%)}
@@ -863,7 +863,7 @@ body[data-panel=craft] #custQ{opacity:0;pointer-events:none}
 .lvPop{position:fixed;inset:0;z-index:77;display:flex;align-items:center;justify-content:center;cursor:var(--cur-hand);background:radial-gradient(circle,rgba(255,236,170,.45),transparent 60%);animation:fadeIn .2s}
 .lvPop.out{animation:fadeOut .3s forwards}
 .lvIn{text-align:center;padding:20px 34px 18px;border-radius:var(--cz-r-xl);background:var(--cz-dots),linear-gradient(180deg,#FFFBEA,var(--cz-butter));
-  box-shadow:var(--cz-rim),0 0 0 6px #fff,0 0 0 9px var(--cz-butter2),0 0 50px rgba(255,200,80,.7),0 10px 0 6px #E2B04E;animation:rsIn .55s var(--cz-bounce) both;zoom:var(--ui-scale)}
+  box-shadow:var(--cz-rim),0 0 0 6px #fff,0 0 0 9px var(--cz-butter2),0 0 50px rgba(255,200,80,.7),0 10px 0 6px #E2B04E;animation:rsIn .55s var(--cz-bounce) both;zoom:calc(var(--ui-scale) * var(--ui-user, 1))}
 .lvIn>small{display:block;font-family:var(--fd);letter-spacing:5px;color:#C0801A;font-size:15px}
 .lvIn>b{display:block;font-family:var(--fd);font-weight:400;font-size:58px;line-height:1.05;color:var(--cz-coral2);-webkit-text-stroke:7px #fff;paint-order:stroke fill;animation:rsPunch .5s var(--cz-bounce) .2s both}
 .lvIn ul{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:5px 14px;font-size:15px;text-align:left}
@@ -916,7 +916,7 @@ body[data-panel=craft] #panel[data-p=craft]{top:96px}
 .icPic img{width:100%;height:100%;transform:scale(1.55)}
 .rsItem img{transform-origin:50% 50%;scale:1.4}
 /* 캐릭터 시트: 1280×800에서 스크롤 없이 */
-#modal.csM #card{width:min(1060px,calc(100vw / var(--ui-scale) - 24px));padding:14px 18px 10px}
+#modal.csM #card{width:min(1060px,calc(100vw / calc(var(--ui-scale) * var(--ui-user, 1)) - 24px));padding:14px 18px 10px}
 #modal.csM #card .acts{margin-top:6px}
 .csTop{padding-bottom:8px;gap:12px}
 .csPt{width:60px;height:60px}
@@ -960,7 +960,7 @@ body[data-panel=craft] #toasts,body:has(#modal:not(.hidden)) #toasts{top:96px!im
 @media (max-width:760px){.cArr{width:40px;height:40px;font-size:24px;line-height:36px}.cStepRow{gap:4px}}
 @media (max-width:760px){body[data-panel] #goal{opacity:0;pointer-events:none}}
 /* 가운데 창이 열려 있을 때 모아 둔 알림 칩 (창 오른쪽 위 바깥) */
-#toastHold{position:fixed;top:96px;right:16px;z-index:72;zoom:var(--ui-scale);display:none;padding:8px 14px;border-radius:var(--cz-pill);background:#fff;font-family:var(--fd);font-size:15px;color:var(--cz-coral2);box-shadow:var(--cz-rim),0 0 0 3px var(--cz-peach2),0 4px 0 var(--cz-lip2),0 8px 16px rgba(110,65,40,.2)}
+#toastHold{position:fixed;top:96px;right:16px;z-index:72;zoom:calc(var(--ui-scale) * var(--ui-user, 1));display:none;padding:8px 14px;border-radius:var(--cz-pill);background:#fff;font-family:var(--fd);font-size:15px;color:var(--cz-coral2);box-shadow:var(--cz-rim),0 0 0 3px var(--cz-peach2),0 4px 0 var(--cz-lip2),0 8px 16px rgba(110,65,40,.2)}
 #toastHold.on{display:block}
 #toastHold.bump{animation:rvMiniIn .4s var(--cz-bounce)}
 @media (max-width:760px){#toastHold{top:auto;bottom:84px;right:10px}}
@@ -1023,8 +1023,8 @@ body.forgeFocus #mini .mg.quench{top:auto!important;bottom:calc(5.2vh + 14px)!im
 .likeB{position:absolute;top:6px;right:8px;font-style:normal;font-size:11.5px;padding:1px 7px;border-radius:var(--cz-pill);background:var(--cz-butter);color:#8a5a10}
 .icName .engrI{color:var(--gc)!important;font-size:.85em}
 
-#modal.showcase #card{width:min(980px,calc(100vw / var(--ui-scale) - 24px));padding:0;overflow:hidden}
-.scWrap{display:grid;grid-template-columns:minmax(0,44fr) minmax(0,56fr);height:min(660px,calc(92vh / var(--ui-scale) - 8px))}
+#modal.showcase #card{width:min(980px,calc(100vw / calc(var(--ui-scale) * var(--ui-user, 1)) - 24px));padding:0;overflow:hidden}
+.scWrap{display:grid;grid-template-columns:minmax(0,44fr) minmax(0,56fr);height:min(660px,calc(92vh / calc(var(--ui-scale) * var(--ui-user, 1)) - 8px))}
 .scStage{position:relative;overflow:hidden;background:radial-gradient(80% 60% at 50% 42%,color-mix(in srgb,var(--gc) 14%,#FFF8EE),#F6E6D2 70%,#EFD9C2);border-right:var(--cz-stitch)}
 .scHost{position:absolute;inset:0}
 .scHost canvas{width:100%;height:100%;display:block}
@@ -1066,8 +1066,8 @@ body.forgeFocus #mini .mg.quench{top:auto!important;bottom:calc(5.2vh + 14px)!im
 @keyframes scPop{from{opacity:0;transform:scale(.6)}}
 @media (max-width:760px),(orientation:portrait){
   .cForms{gap:8px}.cForm .ico{width:96px;height:96px}.cForm b{font-size:15.5px}.cForm small{font-size:12px}
-  #modal.showcase #card{max-height:calc(94vh / var(--ui-scale))}
-  .scWrap{display:flex;flex-direction:column;height:calc(94vh / var(--ui-scale) - 4px)}
+  #modal.showcase #card{max-height:calc(94vh / calc(var(--ui-scale) * var(--ui-user, 1)))}
+  .scWrap{display:flex;flex-direction:column;height:calc(94vh / calc(var(--ui-scale) * var(--ui-user, 1)) - 4px)}
   .scStage{flex:none;height:32vh;border-right:0;border-bottom:var(--cz-stitch)}
   .scSide{flex:1;padding:12px 12px 12px}
   .scName{font-size:18px}

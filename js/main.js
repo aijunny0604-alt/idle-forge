@@ -415,7 +415,8 @@ document.addEventListener('click', e => {
     case 'close': U.closeModal(); break;
     case 'bgm': setBgm(!AUDIO.bgm); U.renderPanel(); break;
     case 'sfx': setSfx(!AUDIO.sfx); U.renderPanel(); break;
-    case 'reset': if (confirm('모든 진행 상황을 지우고 처음부터 시작할까요?')) { G.resetGame(); location.reload(); } break;
+    case 'reset': if (document.getElementById('resetTxt')?.value.trim() === '초기화') { G.resetGame(); location.reload(); } break;
+    default: U.settingsAct(a, id);
   }
   pressFx(e, el);
 });

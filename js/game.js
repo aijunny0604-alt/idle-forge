@@ -23,7 +23,7 @@ export function emitEv(t, d) { (listeners[t] || []).forEach(f => f(d)); }
 /* ---------- 상태 ---------- */
 export function fresh() {
   return {
-    v: 2, econ: 2, gold: 20, rep: 0, lv: 1, xp: 0, stage: 0,
+    v: 2, econ: 3, gold: 20, rep: 0, lv: 1, xp: 0, stage: 0,
     mats: Object.fromEntries(METALS.map(m => [m.id, m.id === 'scrap' ? 8 : 0])),
     gems: Object.fromEntries(GEMS.map(g => [g.id, 0])),
     bps: { horseshoe: true, dagger: true },
@@ -50,7 +50,8 @@ export function load() {
     if (d && d.v === 2) S = { ...f, ...d, mats: { ...f.mats, ...d.mats }, gems: { ...f.gems, ...d.gems }, up: { ...f.up, ...d.up }, stats: { ...f.stats, ...d.stats }, quests: { ...f.quests, ...d.quests }, mastery: { ...d.mastery }, regs: { ...d.regs }, ledger: d.ledger || [], loot: { ...d.loot }, equip: { ...f.equip, ...d.equip }, hunts: { ...d.hunts }, mines: { ...d.mines }, roul: { ...f.roul, ...d.roul }, uniq: { ...d.uniq }, fold: { ...f.fold, ...d.fold }, mq: { ...f.mq, ...d.mq }, sq: { ...f.sq, ...d.sq }, revStat: { ...f.revStat, ...d.revStat }, demand: { ...f.demand, ...d.demand }, matMod: { ...f.matMod, ...d.matMod }, econ: d.econ || 0 };
     else S = f;
   } catch (e) { S = f; }
-  if (S.econ !== 2) migrateEcon(S);
+  if ((S.econ || 0) < 2) migrateEcon(S);
+  if (S.econ < 3) migrateEcon3(S);
   S.wardrobe = migrateWardrobe(S.wardrobe); // 옷장·망치 (js/equip)
   migrateEquip(S);
   S.customers = []; S.nextCustAt = now() + 4000; // 손님은 접속 때 새로 옴
@@ -84,7 +85,46 @@ function migrateEcon(S) {
   if (S.shop?.deals) S.shop.until = 0;   // 오늘의 시장은 새 시세로 다시 열림
   S.econ = 2;
 }
-export function save() { S.last = now(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
+/* 2차 환산 (2026-12-18 비평: 1차 환산 뒤에도 3단계 세이브에 1,319만 골드·연대기 「1469만골드」 같은 옛 숫자가 남음)
+   · 골드: 1차의 로그 누르기가 너무 너그러웠음 → 다음 승급액의 3배에서 딱 자르고, 넘친 몫은 「옛 금고」 기념으로 남김(S.vault, 연대기 맨 위에 표시)
+   · 연대기 문장 속 금액: 1차 환산이 건드리지 않아 옛 단위 그대로 → 문장에 나온 금속의 단가 축소 비율로 나눔(물건 값·최고 판매 기록과 같은 기준).
+     금속이 안 나오는 문장(흥정·재료 경매 등)은 그대로 둠. 「(군마 N마리 값)」 같은 체감 문구도 새 금액으로 다시 씀
+   · 최고 판매·번 돈 기록은 1차 환산에서 이미 물건 값과 같은 기준(금속 단가 비율 ≈ 단계 지수)이라 그대로 둠
+   · 디플레이션 이후에 새로 시작한 세이브(econ 2로 시작)는 숫자가 이미 새 단위라 골드 자르기만 해당 */
+const DEFLATE_AT = Date.parse('2026-12-18T12:28:48Z');
+function migrateEcon3(S) {
+  const nx = STAGES[S.stage]?.next?.gold || STAGES[3].next.gold * 3, cap = nx * 3;
+  if ((S.gold || 0) > cap) {
+    const extra = Math.round(S.gold - cap);
+    S.vault = { gold: extra + (S.vault?.gold || 0), t: now() };
+    S.gold = cap;
+    (S.chron ||= []).push({ t: now(), html: `🗝️ 옛 장부를 새 돈으로 정리했다. 넘치던 ${fmt(extra)}골드는 「옛 금고」에 봉인해 기념으로 남겼다.` });
+  }
+  if ((S.stats?.start || 0) < DEFLATE_AT) {
+    const names = METALS.map(m => m.id).sort((a, b) => MT[b].name.length - MT[a].name.length);
+    const dm = m => (ECON_OLD.metal[m] || 1) / (MT[m]?.price || 1);
+    const UNIT = { 만: 1e4, 억: 1e8, 조: 1e12, 경: 1e16 };
+    for (const c of S.chron || []) {
+      if (!/골드/.test(c.html) || c.html.startsWith('🗝️')) continue;
+      const plain = c.html.replace(/<[^>]*>/g, '');
+      const m = names.find(id => plain.includes(MT[id].name));
+      if (!m || dm(m) <= 1) continue;
+      let last = 0;
+      c.html = c.html.replace(/(\d[\d,]*(?:\.\d+)?)(만|억|조|경)?골드/g, (_, n, u) => { last = Math.max(1, Math.round(parseFloat(n.replace(/,/g, '')) * (UNIT[u] || 1) / dm(m))); return fmt(last) + '골드'; });
+      if (last) c.html = c.html.replace(/\(([^()]*) 값\)/, `(${feel(last)})`);
+    }
+  }
+  S.econ = 3;
+}
+let saveLock = false;   // 저장 불러오기 직후: 새로고침 전에 현재 판이 덮어쓰지 않게
+/** 설정 창 '저장 불러오기' — 내용 검사 후 저장칸에 넣는다(성공하면 호출 쪽이 새로고침) */
+export function importSave(txt) {
+  let o; try { o = JSON.parse(txt); } catch (e) { return false; }
+  if (!o || typeof o !== 'object' || typeof o.gold !== 'number' || typeof o.stage !== 'number' || !Array.isArray(o.inv)) return false;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(o)); } catch (e) { return false; }
+  saveLock = true; return true;
+}
+export function save() { if (saveLock) return; S.last = now(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
 export function resetGame() { localStorage.removeItem(SAVE_KEY); S = fresh(); S.nextCustAt = now() + 4000; }
 
 /* ---------- 계산 ---------- */
@@ -1023,6 +1063,9 @@ export function offline() {
     const count = Math.min(Math.floor(el / workInterval()), 2000);
     for (let i = 0; i < count; i++) { const it = apprenticeCraft(true); if (!it) break; n++; if (it.g >= 2) made.push(it); }
   }
+  // 비운 동안 번 골드는 다음 승급액 1번치까지만 (2026-12-18 비평: 중반 세이브가 8시간 비우고 +285만 = 승급 두 번치)
+  const capG = STAGES[S.stage]?.next?.gold || STAGES[3].next.gold * 3, over = S.gold - before.gold - capG;
+  if (over > 0) { S.gold -= over; S.stats.earned -= over; }
   if (S.auction) tickAuction();
   const revs = []; for (const p of [...S.pendingRev]) { S.pendingRev = S.pendingRev.filter(x => x !== p); revs.push(genReview(p)); }
   return { revs, el: away, gold: S.gold - before.gold, rep: S.rep - before.rep, n, best: made.sort((a, b) => b.g - a.g).slice(0, 3) };

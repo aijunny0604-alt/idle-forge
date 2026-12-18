@@ -11,6 +11,7 @@ import { wardrobeHtml, outfitShopHtml, bindWardrobe, setTipHtml } from './equip/
 import { SFX, AUDIO, setBgm, setSfx, setBgmVolume, setSfxVolume, pushScene, popScene } from './audio.js';
 import { statCardHtml, charSheetHtml, levelPop } from './charsheet.js';
 import { FXUI } from './fx.js';
+import { QUALITY } from './post.js';
 import { castHTML } from './intro.js';
 import { mountShowcase, stopShowcase } from './showcase.js';
 
@@ -287,7 +288,7 @@ function auctionBox() {
 }
 
 /* ---------- 패널 ---------- */
-const PANELS = { hunt: '🏹 모험', craft: '🔨 제작', inv: '📦 창고', market: '🛒 시장', codex: '📖 도감', grow: '⭐ 성장', biz: '🏪 사업', rev: '💬 모험가 후기', chron: '📜 연대기', quest: '📖 퀘스트' };
+const PANELS = { hunt: '🏹 모험', craft: '🔨 제작', inv: '📦 창고', market: '🛒 시장', codex: '📖 도감', grow: '⭐ 성장', biz: '🏪 사업', rev: '💬 모험가 후기', chron: '📜 연대기', quest: '📖 퀘스트', settings: '⚙️ 설정' };
 export function openPanel(name) {
   if (UI.busy) return;
   UI.panel = name; name === 'market' ? pushScene('market') : popScene('market');
@@ -308,7 +309,7 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('.dockMore
 addEventListener('keydown', e => { if (e.key === 'Escape') dockMore(false); });
 export function renderPanel() {
   const b = $('#panelBody'); UI.live = null;
-  const f = { hunt: pHunt, craft: pCraft, inv: pInv, market: pMarket, codex: pCodex, grow: pGrow, biz: pBiz, rev: pRev, chron: pChron, quest: pQuest }[UI.panel];
+  const f = { hunt: pHunt, craft: pCraft, inv: pInv, market: pMarket, codex: pCodex, grow: pGrow, biz: pBiz, rev: pRev, chron: pChron, quest: pQuest, settings: pSettings }[UI.panel];
   if (f) { const st = b.scrollTop; b.innerHTML = f(); b.scrollTop = st; }
   refreshDisabled();
 }
@@ -724,8 +725,76 @@ function pChron() {
   if (s.firstSale) h += `<div class="wall"><div>🖼️ 벽에 걸린 첫 작품<br><b>${esc(s.firstSale.name)}</b><br><small>${fmt(s.firstSale.price)}골드</small></div><div>🏆 최고 판매<br><b style="color:${GRADES[s.best.g].color}">${esc(s.best.name)}</b><br><small>${fmt(s.best.price)}골드 · 첫 판매의 ${fmt(s.best.price / s.firstSale.price)}배</small></div></div>`;
   h += `<div class="stat2"><div>만든 작품 <b>${fmt(s.crafted)}</b></div><div>판 작품 <b>${fmt(s.sold)}</b></div><div>완벽 단조 <b>${fmt(s.perfect)}</b></div><div>번 돈 <b>${fmt(s.earned)}</b></div><div>플레이 <b>${Math.floor(mins / 60)}시간 ${mins % 60}분</b></div></div>`;
   h += `<div class="sec">연대기</div><ol class="chron">${[...S.chron].reverse().map(c => `<li>${c.html}</li>`).join('')}</ol>`;
-  h += `<div class="sec">설정</div>${volRow('bgm', '🎵 배경음', AUDIO.bgmVol)}${volRow('sfx', '🔊 효과음', AUDIO.sfxVol)}<div class="btns"><button class="btn sm" data-act="bgm">${AUDIO.bgm ? '🎵 배경음 켜짐' : '🔇 배경음 꺼짐'}</button><button class="btn sm" data-act="sfx">${AUDIO.sfx ? '🔊 효과음 켜짐' : '🔈 효과음 꺼짐'}</button><button class="btn sm ghost" data-act="reset">처음부터 다시</button></div>`;
+  if (S.vault?.gold) h += `<div class="vault">🗝️ <div><b>옛 금고</b> · 봉인된 옛 돈 ${fmt(S.vault.gold)}골드<br><small>화폐 개편 전 장부에서 넘친 몫 — 쓸 수는 없지만 그 시절의 기념으로 남겨 둠</small></div></div>`;
+  h += `<div class="btns"><button class="btn sm ghost" data-act="dock" data-id="settings">⚙️ 설정 (소리·그래픽·데이터)</button></div>`;
   return h;
+}
+
+/* ---------- 설정 창 (그래픽 · 소리 · 데이터) ---------- */
+const UKEY = 'hammer-hearth-ui';
+const UP = (() => { const d = { scale: 1, calm: false }; try { return { ...d, ...JSON.parse(localStorage.getItem(UKEY) || '{}') }; } catch (e) { return d; } })();
+const sysCalm = QUALITY.reduceMotion;
+function applyUiPrefs() {
+  document.documentElement.style.setProperty('--ui-user', UP.scale);
+  document.body.classList.toggle('calm', !!UP.calm);
+  QUALITY.reduceMotion = !!UP.calm || sysCalm;
+}
+applyUiPrefs();
+const UI_SCALES = [[0.85, '작게'], [1, '보통'], [1.15, '크게']], ONOFF = [[0, '끔'], [1, '켬']];
+const seg = (act, cur, opts) => `<div class="seg">${opts.map(([v, l]) => `<button class="${String(v) === String(cur) ? 'on' : ''}" data-act="${act}" data-id="${v}">${l}</button>`).join('')}</div>`;
+const setRow = (label, body) => `<div class="setRow"><span>${label}</span>${body}</div>`;
+function pSettings() {
+  const g = window.__gfx;
+  let h = `<div class="sec">그래픽</div><div class="setGrp">`;
+  if (g) h += setRow('화질', seg('gfx', g.GFX.preset, g.presets));
+  h += setRow('UI 크기', seg('uiScale', UP.scale, UI_SCALES));
+  if (document.fullscreenEnabled) h += setRow('전체 화면', seg('fullscreen', document.fullscreenElement ? 1 : 0, ONOFF));
+  h += setRow('움직임 줄이기', seg('calm', UP.calm ? 1 : 0, ONOFF)) + `</div>`;
+  h += `<div class="sec">소리</div><div class="setGrp">${volRow('bgm', '배경음', AUDIO.bgmVol)}${volRow('sfx', '효과음', AUDIO.sfxVol)}`;
+  h += setRow('배경음', seg('bgmOn', AUDIO.bgm ? 1 : 0, ONOFF)) + setRow('효과음', seg('sfxOn', AUDIO.sfx ? 1 : 0, ONOFF)) + `</div>`;
+  h += `<div class="sec">데이터</div><div class="btns"><button class="btn sm" data-act="exportSave">저장 내보내기</button><button class="btn sm" data-act="importSave">저장 불러오기</button></div>`;
+  h += `<details class="danger"><summary>위험 구역 · 처음부터 다시</summary><p>모든 진행이 지워지며 되돌릴 수 없어요. 계속하려면 아래 칸에 <b>초기화</b>라고 적어 주세요.</p><div class="dzRow"><input id="resetTxt" type="text" autocomplete="off" spellcheck="false" placeholder="초기화"><button class="btn sm" id="resetBtn" data-act="reset" disabled>모두 지우기</button></div></details>`;
+  return h;
+}
+document.addEventListener('input', e => { if (e.target.id === 'resetTxt') $('#resetBtn').disabled = e.target.value.trim() !== '초기화'; });
+document.addEventListener('keydown', e => { if (e.target.id === 'resetTxt' && e.key !== 'Escape') e.stopPropagation(); });
+document.addEventListener('fullscreenchange', () => { if (UI.panel === 'settings') renderPanel(); });
+/** 설정 창 버튼 처리 — 처리했으면 true */
+export function settingsAct(a, id) {
+  switch (a) {
+    case 'gfx': window.__gfx?.setGfxPreset(id); break;
+    case 'uiScale': UP.scale = +id || 1; break;
+    case 'calm': UP.calm = id === '1'; break;
+    case 'bgmOn': setBgm(id === '1'); break;
+    case 'sfxOn': setSfx(id === '1'); break;
+    case 'fullscreen': {
+      const p = id === '1' ? document.documentElement.requestFullscreen?.() : document.fullscreenElement ? document.exitFullscreen?.() : null;
+      p?.catch?.(() => toast('전체 화면을 바꿀 수 없어요 (F11)'));
+      return true;
+    }
+    case 'exportSave': {
+      G.save();
+      const d = new Date(), stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+      const url = URL.createObjectURL(new Blob([localStorage.getItem(G.SAVE_KEY) || '{}'], { type: 'application/json' }));
+      Object.assign(document.createElement('a'), { href: url, download: `hammer-hearth-save-${stamp}.json` }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      toast('💾 저장 파일을 내보냈어요');
+      return true;
+    }
+    case 'importSave': {
+      const inp = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' });
+      inp.onchange = async () => {
+        const f = inp.files?.[0]; if (!f) return;
+        if (G.importSave(await f.text())) location.reload(); else toast('⚠️ 망치 하나로 저장 파일이 아니에요');
+      };
+      inp.click();
+      return true;
+    }
+    default: return false;
+  }
+  try { localStorage.setItem(UKEY, JSON.stringify(UP)); } catch (e) {}
+  applyUiPrefs(); renderPanel();
+  return true;
 }
 
 /* ---------- 모달 ---------- */

@@ -18,6 +18,18 @@ All files in this folder are either generated locally with an open-licensed mode
 | bgm_town.ogg | 124.44 s | acestep-v15-turbo + lm-1.7B | instrumental, lively medieval fantasy village plaza theme, anime JRPG game soundtrack, bustling market square, bright accordion and mandolin melody, acoustic guitar strumming, recorder flute, tambourine and light hand drums, pizzicato strings, warm, cheerful, friendly townsfolk, festive but relaxed, seamless loop, no vocals | 2880918637 |
 | bgm_field.ogg | 120.0 s | acestep-v15-turbo + lm-1.7B | instrumental, adventurous open field exploration theme, anime JRPG game soundtrack, sweeping orchestral strings, heroic french horn melody, flute countermelody, driving light percussion, hopeful sunny meadow, sense of journey and freedom, energetic but not battle, seamless loop, no vocals | 2624866958 |
 
+### Rotation tracks (added 2026-12-18)
+
+Five of the runner-up candidates below were promoted so each home scene rotates 2–3 tracks (js/audio.js `ROTATE`). Same models, same license (MIT, generated music usable commercially), same loop + -16 LUFS processing; the .m4a copies are AAC 112 kbps re-encodes of the .ogg made with ffmpeg.
+
+| File in `bgm/` | Source candidate | Length |
+|---|---|---|
+| shop_2.ogg / .m4a | bgm_shop__xl-turbo_r0_0.ogg | 115.0 s |
+| shop_3.ogg / .m4a | bgm_shop__turbo_r0_1.ogg | 131.0 s |
+| alley_2.ogg / .m4a | bgm_alley__xl-turbo_r0_0.ogg | 92.1 s |
+| alley_3.ogg / .m4a | bgm_alley__turbo_r1_1.ogg | 130.9 s |
+| town_2.ogg / .m4a | bgm_market__turbo_r1_1.ogg (festive market prompt, used as a second plaza track) | 106.0 s |
+
 Runner-up candidates (30 files, same models/license, same loop+loudness processing) are in `candidates/`, named `bgm_<track>__<model>_<run>.ogg`: bgm_alley__turbo_r0_0.ogg, bgm_alley__turbo_r0_1.ogg, bgm_alley__turbo_r1_0.ogg, bgm_alley__turbo_r1_1.ogg, bgm_alley__xl-turbo_r0_0.ogg, bgm_battle__turbo_r0_0.ogg, bgm_battle__turbo_r0_1.ogg, bgm_battle__turbo_r1_0.ogg, bgm_battle__turbo_r1_1.ogg, bgm_battle__xl-turbo_r0_0.ogg, bgm_market__turbo_r0_0.ogg, bgm_market__turbo_r0_1.ogg, bgm_market__turbo_r1_0.ogg, bgm_market__turbo_r1_1.ogg, bgm_market__xl-turbo_r0_0.ogg, bgm_mine__turbo_r0_1.ogg, bgm_mine__turbo_r1_0.ogg, bgm_mine__turbo_r1_1.ogg, bgm_mine__xl-turbo_r0_0.ogg, bgm_mine__xl-turbo_r0_1.ogg, bgm_shop__turbo_r0_0.ogg, bgm_shop__turbo_r0_1.ogg, bgm_shop__turbo_r1_0.ogg, bgm_shop__turbo_r1_1.ogg, bgm_shop__xl-turbo_r0_0.ogg, bgm_story__turbo_r0_0.ogg, bgm_story__turbo_r0_1.ogg, bgm_story__turbo_r1_0.ogg, bgm_story__turbo_r1_1.ogg, bgm_story__xl-turbo_r0_0.ogg
 
 ## SFX
