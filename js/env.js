@@ -275,7 +275,29 @@ function buildAll() {
   ];
   room.add(bake(props, { name: 'props' }));
   // 러그 (Blender에서 짠 테두리 무늬 러그)
-  room.add(bake([P('Rug_Woven', [0.6, 0.012, 0.9], 0, [1.0, 1, 1.05])], { cast: false, name: 'rug' }));
+  // → 모루와 계산대 사이 통로 깔개로 조금 작게 (가운데 덩그러니 → 동선 위에)
+  room.add(bake([P('Rug_Woven', [0.55, 0.012, 0.45], 0, [0.82, 1, 0.8])], { cast: false, name: 'rug' }));
+  // 앞쪽 양옆: 계산대 옆 팔 물건 통(칼·도끼·방패) + 왼쪽 광석 자루·상자 (가운데는 비워 동선·UI)
+  room.add(bake([
+    P('Barrel', [2.2, 0, 1.6], 0.3, [0.72, 0.7, 0.72]), P('Crate', [2.2, 0.64, 1.6], 0.4, 0.38),
+    P('Shield', [2.75, 0.02, 1.75], -0.6, 0.7, -0.3),
+    P('Sack', [-2.75, 0, 1.75], 1.8, 0.55), P('Sack', [-2.3, 0, 2.05], 0.4, 0.5), P('Crate', [-3.25, 0, 2.15], 0.5, 0.5),
+  ], { name: 'foreProps' }));
+  // 모루 둘레 바닥 그을음(오래 일한 자리)
+  const wear = new THREE.Mesh(new THREE.CircleGeometry(1.15, 32), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(128, 128, (g, w, h) => {
+    const r = g.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2); r.addColorStop(0, 'rgba(40,22,12,.42)'); r.addColorStop(0.6, 'rgba(40,22,12,.2)'); r.addColorStop(1, 'rgba(40,22,12,0)');
+    g.fillStyle = r; g.fillRect(0, 0, w, h);
+  }) }));
+  wear.rotation.x = -PI / 2; wear.position.set(-2.1, 0.011, -1.15); wear.scale.set(1.5, 1, 1); room.add(wear);
+  // 풀무 (화덕 왼쪽): 나무판 두 장 + 가죽 주름 + 쇠 주둥이
+  const bel = new THREE.Group(); bel.position.set(-4.45, 0, -1.75); bel.rotation.y = 0.9; room.add(bel);
+  const wood = new THREE.MeshToonMaterial({ color: '#8a5a32', gradientMap: grad }), hide = new THREE.MeshToonMaterial({ color: '#5a3820', gradientMap: grad }), iron = new THREE.MeshToonMaterial({ color: '#5c5650', gradientMap: grad });
+  const plate = y => { const s = new THREE.Shape(); s.moveTo(-0.22, 0); s.lineTo(0.22, 0); s.lineTo(0.08, 0.62); s.lineTo(-0.08, 0.62); s.closePath(); const m = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.035, bevelEnabled: false }), wood); m.rotation.x = -PI / 2; m.position.y = y; m.castShadow = true; return m; };
+  bel.add(plate(0.12)); const top = plate(0.3); top.rotation.x = -PI / 2 + 0.12; bel.add(top);
+  const fold = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.22, 0.16, 12, 1, true), hide); fold.scale.set(1, 1, 0.9); fold.position.set(0, 0.22, -0.2); bel.add(fold);
+  const noz = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 0.3, 8), iron); noz.rotation.x = PI / 2; noz.position.set(0, 0.2, -0.72); bel.add(noz);
+  const hd = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.22, 6), wood); hd.rotation.z = PI / 2; hd.position.set(0, 0.36, 0.12); bel.add(hd);
+  bel.position.y = 0.0;
 
   /* --- 진열장 (뒷벽 오른쪽) — 슬롯 8개 --- */
   const shelf = new THREE.Group(); shelf.position.set(3.3, 0, -3.42); room.add(shelf); R.shelf = shelf;
@@ -413,7 +435,16 @@ function buildAlleyV2() {
     // 덩굴·풀·버섯
     P('Vine5', [-4.9, 0.9, -1.2], PI / 2, 1.0), P('Vine1', [2.1, 1.2, BACK_Z + 0.05], 0, 1.0), P('Vine4', [-2.3, 2.3, BACK_Z + 0.04], 0, 1.1),
     P('Grass', [-4.7, 0, 1.6], 0, 0.5), P('Grass2', [0.2, 0, -3.35], 0, 0.4), P('Grass', [4.7, 0, -1.8], 1, 0.45), P('Mushroom', [-4.65, 0, 0.0], 0, 0.5), P('Clover', [-2.6, 0, -3.3], 0, 0.3),
-    P('Rubble', [1.9, 0, 0.6], 0.7, 0.7), P('Rock2', [-0.6, 0, 1.6], 2.2, 0.08), P('Rock', [-2.9, 0, 2.4], 1.1, 0.07),
+    // (바닥에 흩어져 있던 흙더미·돌멩이는 의미 없어 치움 → 아래 '쓰임 있는 물건'으로 바닥을 채움)
+    // 화덕 옆 연료: 석탄 자루 + 석탄 양동이
+    P('Sack', [-4.55, 0, -1.45], 0.8, 0.6), P('Bucket_Metal', [-4.55, 0, -0.75], 0.4, 0.85), P('Coal_Bed', [-4.55, 0.3, -0.75], 0, [0.32, 1, 0.42]),
+    // 모루 뒤 공구 상자
+    P('Crate', [-0.7, 0, -2.4], 0.25, 0.48),
+    // 빨랫줄에 매단 랜턴 (빛 없이 발광 재질만 — 조명 수가 바뀌면 셰이더 재컴파일)
+    P('Lantern_Hanging', [0.25, 3.11, -2.2], 0, 0.42),
+    // 앞쪽 양옆(낮게, 동선·손님 시선 밖): 노점 옆 자루 얹은 통·방패 + 왼쪽 고철 다발
+    P('Barrel', [2.25, 0, 1.55], 0.3, [0.7, 0.68, 0.7]), P('Sack', [2.25, 0.62, 1.55], 0.9, 0.42), P('Shield', [2.8, 0.02, 1.7], -0.6, 0.62, -0.3),
+    P('Sack', [-2.95, 0, 1.65], 2.0, 0.55), P('Crate_Metal', [-2.3, 0, 1.95], 0.4, 0.4), P('Chain', [-2.6, 0.01, 1.35], 0.6, 0.4),
     // 빨랫줄 (밧줄)
     P('Board', [-1.55, 3.7, -2.2], 0, [6.1, 0.018, 0.018]),
   ];

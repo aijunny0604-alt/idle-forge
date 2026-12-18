@@ -11,7 +11,9 @@ import { paletteOf, gemSocket } from './forgeart.js';
 
 export const SF_BPS = ['dagger', 'sword', 'great', 'axe', 'spear', 'shield'];
 const GEM_R = { dagger: 0.012, sword: 0.016, great: 0.022, axe: 0.018, spear: 0.014, shield: 0.03 };
-const SF = {};          // bp → { parts:[{geo, ol, slot, map, nmap}], socket:Vector3, tipY, box }
+// bp → [날 폭 X, 날 두께 Z, 가드 폭 X]
+const WIDEN = { sword: [1.6, 1.25, 1.15], dagger: [1.6, 1.25, 1.15] };
+const SF = {};        // bp → { parts:[{geo, ol, slot, map, nmap}], socket:Vector3, tipY, box }
 let settled = false;
 export const sfSettled = () => settled;
 
@@ -36,6 +38,9 @@ function prep(bp, gltf) {
     let node = o; while (node.parent && node.parent !== root) node = node.parent;
     const nm = (o.material.name || '').replace(/\.\d+$/, '');
     const slot = /rune/.test(node.name) || nm === 'sf_rune' ? (/runeedge/.test(node.name) ? 'runeedge' : 'rune') : nm.replace('sf_', '');
+    // 원본은 실물 비율이라 화면에선 바늘처럼 가늘다 → 날(금속·룬)은 폭·두께를, 가드(trim)는 폭만 넓혀 만화 비율로
+    const W = WIDEN[bp];
+    if (W) { const [bx, bz, tx] = W; if (slot === 'metal' || slot === 'rune' || slot === 'runeedge') geo.scale(bx, 1, bz); else if (slot === 'trim') geo.scale(tx, 1, 1); }
     const og = new THREE.BufferGeometry(); og.setAttribute('position', geo.attributes.position.clone());
     if (geo.index) og.setIndex(geo.index.clone());
     const ol = mergeVertices(og, 1e-4); ol.computeVertexNormals();

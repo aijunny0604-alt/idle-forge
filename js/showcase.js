@@ -10,7 +10,8 @@ import { formScale } from './game.js';
 let R = null, scene, cam, ped, ring, holder, back, raf = 0, cur = null;
 const ease = k => 1 - Math.pow(1 - k, 3);
 const LONG = ['sword', 'dagger', 'great', 'rapier', 'spear', 'axe'];
-const BLADE = ['sword', 'great', 'rapier'];
+const BLADE = { sword: 1.15, dagger: 1.2, great: 1.3, rapier: 1.4 };   // 칼날 원본은 sfart.js WIDEN 에서 이미 넓힘 → 여기선 살짝만
+const FLAT = ['sword', 'dagger', 'great', 'rapier', 'axe', 'spear', 'shield', 'horseshoe'];
 
 function init() {
   R = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -59,13 +60,13 @@ export function mountShowcase(host, it) {
     if (t) { o.material = o.material.clone(); o.material.uniforms.thickness.value = t.value * 0.4; }
     else if (k > 2.2) o.visible = false;
   });
-  const wide = BLADE.includes(it.bp) ? 1.4 : 1;   // 긴 칼날은 세로로 키우면 바늘처럼 가늘어 보임 → 폭·두께만 보강
+  const wide = BLADE[it.bp] || 1;   // 긴 칼날은 세로로 키우면 바늘처럼 가늘어 보임 → 폭·두께만 보강
   m.scale.set(k * fs[0] * wide, k * fs[1], k * fs[2] * wide);
   const inner = new THREE.Group(); inner.add(m); holder.add(inner);
   const h = sz.y * k * fs[1];
   inner.position.y = -0.4 + h / 2 + 0.06;
   holder.position.y = 0;
-  cur = { t: 0, inner, h, g: it.g };
+  cur = { t: 0, inner, h, g: it.g, flat: FLAT.includes(it.bp) };
   const fit = () => {
     const w = host.clientWidth || 300, hh = host.clientHeight || 300;
     const zoom = Math.max(1, Math.min(2, (host.getBoundingClientRect().width || w) / w));   // UI 배율(zoom)만큼 선명하게
@@ -88,7 +89,8 @@ export function mountShowcase(host, it) {
     const e = ease(Math.min(1, c.t / 0.75));
     c.inner.position.y = -0.4 + c.h / 2 + 0.06 + (1 - e) * -0.5 + Math.sin(c.t * 1.6) * 0.025 * e;
     c.inner.scale.setScalar(0.6 + 0.4 * e);
-    c.inner.rotation.y = c.t * 0.9 + (1 - e) * -2.2;
+    // 납작한 물건(칼날·도끼·방패)은 계속 돌리면 반은 옆면(바늘)으로 보임 → 앞면 기준으로 천천히 흔들기만
+    c.inner.rotation.y = (c.flat ? Math.sin(c.t * 0.55) * 0.55 : c.t * 0.9) + (1 - e) * -2.2;
     c.inner.rotation.z = Math.sin(c.t * 0.7) * 0.05;
     ped.rotation.y = -c.t * 0.15;
     R.render(scene, cam);
