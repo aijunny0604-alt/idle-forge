@@ -207,7 +207,24 @@ export function createDungeonFx(scene) {
   Object.assign(w.defs, extraPresets(w));
   const tele = new Telegraphs(scene);
   const meshes = [];   // {m, t, dur, tick}
-  const addMesh = (m, dur, tick) => { scene.add(m); meshes.push({ m, t: 0, dur, tick }); };
+  // 동시에 떠 있는 메시 효과 상한(품질 단계별). 넘치면 가장 오래된 것부터 바로 끝냄 → 스킬 연타 때 프레임 급락 방지
+  const MESH_CAP = () => [48, 80, 120][QUALITY.tier] ?? 80;
+  const addMesh = (m, dur, tick) => {
+    scene.add(m); meshes.push({ m, t: 0, dur, tick });
+    for (let i = 0, over = meshes.length - MESH_CAP(); over > 0 && i < meshes.length; i++) if (meshes[i].t < meshes[i].dur) { meshes[i].t = meshes[i].dur; over--; }
+  };
+  // 폭발(burst) 메시 풀: 셰이더 재질을 매번 새로 만들지 않고 유니폼만 바꿔 다시 씀
+  const _bpool = [];
+  function takeBurst(color, o) {
+    const dt = o.depthTest ?? true, i = _bpool.findIndex(m => m.material.depthTest === dt);
+    if (i < 0) { const m = burstMesh(color, o); m.userData.pool = 'burst'; return m; }
+    const m = _bpool.splice(i, 1)[0], u = m.material.uniforms, p = palOf(color);
+    u.uCore.value.set(p[0]); u.uBody.value.set(p[1]); u.uRim.value.set(p[2]);
+    u.uAge.value = 0; u.uPts.value = o.pts ?? 6; u.uSharp.value = o.sharp ?? 2.2; u.uInner.value = o.inner ?? 0.3; u.uHole.value = o.hole0 ?? 0;
+    u.uRimW.value = o.rimW ?? 0.14; u.uSeed.value = Math.random() * 10; u.uJit.value = o.jit ?? 0.6;
+    m.renderOrder = o.order ?? 8; m.rotation.set(0, 0, 0); m.scale.setScalar(1);
+    return m;
+  }
   const cam = () => scene.userData.cam;
   // 점광원은 밝은 들판 전체를 하얗게 띄우므로 절반 이하로만
   const light = (pos, color, i, dur, dist) => w.light?.(pos, color, i * 0.4, dur, dist);
@@ -217,7 +234,7 @@ export function createDungeonFx(scene) {
 
   /** 툰 별/원 폭발. size=지름(월드). o: pts, sharp, inner, jit, dur, flat, y, rot, spin, g0(시작 크기 비), pop(튀어나오는 비율), hole0/hole1/holeAt, drift, rimW, depthTest, order */
   function burst(pos, size, color, o = {}) {
-    const m = burstMesh(color, o), u = m.material.uniforms, dur = o.dur ?? 0.3, rot = o.rot ?? Math.random() * TAU;
+    const m = takeBurst(color, o), u = m.material.uniforms, dur = o.dur ?? 0.3, rot = o.rot ?? Math.random() * TAU;
     const g0 = o.g0 ?? 0.3, pop = o.pop ?? 0.3, h0 = o.hole0 ?? 0, h1 = o.hole1 ?? 0.94, hAt = o.holeAt ?? 0.3, drift = o.drift ?? 0.15;
     m.position.copy(pos);
     if (o.flat) { m.rotation.set(-Math.PI / 2, 0, rot); m.position.y = o.y ?? 0.07; }
@@ -248,10 +265,11 @@ export function createDungeonFx(scene) {
       fx.update(dt); tele.update(dt);
       for (let i = meshes.length - 1; i >= 0; i--) {
         const e = meshes[i]; e.t += dt; const k = Math.min(1, e.t / e.dur); e.tick(k, dt);
+        if (k >= 1 && e.m.userData.pool === 'burst' && _bpool.length < 48) { scene.remove(e.m); _bpool.push(e.m); meshes.splice(i, 1); continue; }
         if (k >= 1) { scene.remove(e.m); if (!e.m.isSprite && !e.m.userData.keepGeo) e.m.geometry.dispose(); if (!e.m.userData.keepMat) e.m.material.dispose(); meshes.splice(i, 1); }
       }
     },
-    dispose() { tele.clear(); for (const e of meshes) scene.remove(e.m); fx.dispose(); },
+    dispose() { tele.clear(); for (const e of meshes) scene.remove(e.m); for (const m of _bpool) m.material.dispose(); _bpool.length = 0; fx.dispose(); },
 
     /** 플립북: kind=ATL 키, from/count=프레임(왼쪽 위부터), flat=바닥에 눕힘. size=월드 크기. (가산이라 밝기를 낮게 묶어 둠) */
     flip(kind, pos, size, color = '#ffe2b0', o = {}) {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { initPost } from './post.js';
+import { initPost, GFX } from './post.js';
 import { buildTextures, buildSprites, SPR, toon } from './toon.js';
 import { buildRoom, buildPerson, buildHammer, buildItem, buildCat } from './models.js';
 import { initFx, updateFx, FX, emit } from './fx.js';
@@ -14,9 +14,32 @@ await Promise.race([charsReady, new Promise(r => setTimeout(r, 12000))]);
 /** GLB가 있으면 리깅 캐릭터, 없으면 기존 절차 모델 */
 export function makePerson(glbName, procOpts, height) {
   if (glbName && hasChar(glbName)) {
-    try { return buildCharPerson(glbName, { height }); } catch (e) { console.warn('[chars] build failed', glbName, e); }
+    try { const p = buildCharPerson(glbName, { height }); shareSkeletons(p.root); return p; } catch (e) { console.warn('[chars] build failed', glbName, e); }
   }
   return buildPerson(procOpts);
+}
+/* 성능: VRM은 프리미티브마다 Skeleton을 따로 만든다. 같은 뼈 목록·같은 역바인드 행렬이면 하나로 묶어
+   프레임마다 뼈 행렬 계산·뼈 텍스처 업로드를 한 번만 하게 한다(three가 Skeleton 단위로 프레임당 1회 갱신). 결과 화면은 동일 */
+function shareSkeletons(root) {
+  const seen = [];
+  root.traverse(o => {
+    if (!o.isSkinnedMesh) return;
+    const s = o.skeleton, hit = seen.find(t => t !== s && t.bones.length === s.bones.length && t.bones.every((b, i) => b === s.bones[i])
+      && t.boneInverses.every((m, i) => m.equals(s.boneInverses[i])));
+    if (hit) o.skeleton = hit; else seen.push(s);
+  });
+}
+/** 장면에서 뺀 인물의 GPU 자원 해제(VRM은 인스턴스마다 파싱 → 지오메트리·재질·텍스처가 인스턴스 전용). 공용 망치·아이템은 건드리지 않음 */
+export function disposePerson(p) {
+  const tex = new Set();
+  p.root.traverse(o => {
+    if (o.userData?.shared) return;
+    if (o.isSkinnedMesh) o.skeleton?.boneTexture?.dispose();
+    if (!o.isMesh || !p.rig) return;
+    o.geometry?.dispose();
+    for (const m of [].concat(o.material || [])) { for (const v of Object.values(m)) if (v?.isTexture) tex.add(v); if (m.uniforms) for (const u of Object.values(m.uniforms)) if (u?.value?.isTexture) tex.add(u.value); m.dispose(); }
+  });
+  for (const t of tex) if (!t.userData?.shared) t.dispose();
 }
 
 export const W = {}; // 공유 월드 상태
@@ -329,11 +352,37 @@ const PENDING_SPAWN = new Set();
 // 일반 손님 외형 변형(역할은 그대로, 마을 사람 모습) — 절반 확률
 const CUST_VARIANTS = { farmer: ['cust_baker', 'cust_fisher', 'cust_miner', 'cust_elder', 'cust_granny', 'cust_girl', 'cust_boy'], wanderer: ['cust_miner', 'cust_fisher', 'cust_merchant'], adventurer: ['cust_merchant'], collector: ['cust_elder', 'cust_granny', 'cust_merchant'], noble: ['cust_merchant'] };
 const VARIANT_OF = new Map();
+const vrmOk = g => CH.vrmNames?.has(g) && !CH.vrmFailed?.has(g);
+const activeGlbs = () => [...W.customers.values()].filter(p => !p.leaving).map(p => p.glb);
 function customerGlb(c) {
   if (c.reg) return c.reg.replace(/^r_/, '');
-  if (!VARIANT_OF.has(c.id)) { const vs = CUST_VARIANTS[c.role]; VARIANT_OF.set(c.id, vs && Math.random() < 0.5 ? vs[Math.floor(Math.random() * vs.length)] : null); }
+  if (!VARIANT_OF.has(c.id)) {
+    // 줄에 똑같은 사람이 나란히 서지 않게: 지금 서 있는 손님과 겹치지 않는 모습을 먼저 고른다(역할 기본형 반·마을 사람 변형 반)
+    const used = new Set(activeGlbs()), vs = (CUST_VARIANTS[c.role] || []).filter(vrmOk);
+    const free = vs.filter(g => !used.has(g)), roleFree = !used.has(c.role);
+    let v;
+    if (roleFree && (!free.length || Math.random() < 0.5)) v = null;
+    else if (free.length) v = free[Math.floor(Math.random() * free.length)];
+    else v = vs.length && Math.random() < 0.5 ? vs[Math.floor(Math.random() * vs.length)] : null;   // 다 겹치면 아무거나 + 색 변형(spawnCustomerModel)
+    VARIANT_OF.set(c.id, v);
+  }
   const v = VARIANT_OF.get(c.id);
-  return v && CH.vrmNames?.has(v) && !CH.vrmFailed?.has(v) ? v : c.role;
+  return v && vrmOk(v) ? v : c.role;
+}
+/* 같은 모습이 이미 줄에 있으면 머리·옷 색을 바꿔 다른 사람처럼(VRM 재질은 인스턴스 전용이라 다른 손님에 번지지 않음) */
+const HAIR_TINT = ['#ffffff', '#b98a62', '#8fa6d6', '#d48a78', '#9a9a9a'];
+const CLOTH_TINT = ['#ffffff', '#a9cf9a', '#d4a8dc', '#9fbedf', '#e0c27a'];
+function tintPerson(p, k) {
+  if (!k) return;
+  const h = new THREE.Color(HAIR_TINT[k % HAIR_TINT.length]), cl = new THREE.Color(CLOTH_TINT[k % CLOTH_TINT.length]);
+  p.root.traverse(o => {
+    if (!o.isMesh || o.userData.isOutline) return;
+    for (const m of [].concat(o.material || [])) {
+      const n = m.name || '', col = /_HAIR/i.test(n) ? h : /(Tops|Onepice|Bottoms|Accessory)_\d+_CLOTH/i.test(n) ? cl : null;
+      if (!col) continue;
+      m.color?.multiply(col); m.shadeColorFactor?.multiply(col);
+    }
+  });
 }
 export function spawnCustomerModel(c) {
   // VRM이 아직 준비 안 됐으면 나무인형 폴백 대신 등장을 미룬다(메인 루프가 준비 후 다시 호출)
@@ -352,6 +401,14 @@ export function spawnCustomerModel(c) {
   }, CH.meta[glb]?.h ? CH.meta[glb].h * (c.reg ? 1 : R(0.96, 1.04)) : undefined);
   setupAnimator(p);
   if (p.rig) p.idleClip = ['idle', 'wait', 'idle', 'talk'][Math.floor(Math.random() * 4)];
+  if (p.rig && !c.reg) {   // 같은 모습끼리 아직 안 쓴 가장 작은 색 번호(0 = 원래 색)
+    const usedK = new Set([...W.customers.values()].filter(q => !q.leaving && q.glb === glb).map(q => q.tintK || 0));
+    let k = 0; while (usedK.has(k)) k++;
+    p.tintK = k; tintPerson(p, k);
+  }
+  p.glb = glb;
+  // 성능: 손님 VRM은 그림자 맵 패스 생략(발밑 원형 그림자 있음) — 손님 4명이 그림자 패스에 메쉬 ~66개를 더하던 비용
+  if (p.rig) p.root.traverse(o => { if (o.isMesh) o.castShadow = false; });
   p.root.position.copy(DOOR); W.scene.add(p.root);
   p.cid = c.id; p.root.traverse(o => { if (o.isMesh) o.userData.cid = c.id; });
   W.customers.set(c.id, p);
@@ -363,6 +420,7 @@ export function layoutQueue() {
   for (const [, p] of W.customers) {
     if (p.leaving) continue;
     const Q = W.street ? QUEUE_ST : QUEUE_IN;
+    p.qi = i;   // 줄 순서(성능: 3번째부터는 배경 인물로 보고 반 속도 갱신)
     const s = Q[Math.min(i, Q.length - 1)], extra = Math.max(0, i - Q.length + 1), q = s.p.clone().add(v3(-0.3 * extra, 0, -0.5 * extra)); i++;   // 5번째부터: 4번 뒤쪽으로(카드·노점 쪽으로 밀려나지 않게)
     if (!p.slot || !p.slot.equals(q)) { p.slot = q; walkTo(p, q, s.r); }
   }
@@ -383,6 +441,7 @@ export async function customerLeave(cid, happy, item) {
   } else { p.setMood('sad'); await wait(0.5); }
   await walkTo(p, DOOR);
   W.scene.remove(p.root); W.customers.delete(cid); VARIANT_OF.delete(cid);
+  disposePerson(p);   // 손님마다 VRM을 새로 파싱하므로 떠날 때 GPU 자원을 풀어야 몇 시간 플레이에도 텍스처·지오메트리가 쌓이지 않는다
 }
 
 /* ---------- 도제 ---------- */
@@ -419,6 +478,17 @@ export function apprPop(it) {
 }
 
 /* ---------- 진열장 ---------- */
+const _shRay = new THREE.Raycaster(), _down = new THREE.Vector3(0, -1, 0);
+/** 진열 슬롯 바로 아래 선반·장 윗면 높이(월드 y). 선반 채움 소품은 빼고 판만 맞힌다 */
+function shelfTop(slot) {
+  const R0 = W.room, targets = [R0.shelf].filter(Boolean);
+  if (!targets.length) return null;
+  const fills = new Set(); (R0.shelfFill || []).forEach(f => f.traverse(o => fills.add(o)));
+  // 바로 위 판(병 선반 등)에 먼저 맞지 않도록 슬롯 높이 조금 위에서 아래로 쏜다
+  _shRay.set(new THREE.Vector3(slot.x, slot.y + 0.25, slot.z - 0.06), _down); _shRay.far = 1.2;
+  const hit = _shRay.intersectObjects(targets, true).find(h => !fills.has(h.object) && h.face && h.face.normal.y > 0.5);
+  return hit ? hit.point.y : null;
+}
 export function syncShowcase(items) {
   for (const o of W.showItems) W.scene.remove(o.m);
   W.showItems = [];
@@ -427,7 +497,11 @@ export function syncShowcase(items) {
     const m = buildItem(it);
     const sz = m.userData.size; const sc = 0.55 / Math.max(sz.x, sz.y, 0.01);
     m.scale.setScalar(sc); m.position.copy(slot);
-    W.scene.add(m); W.showItems.push({ m, it, ph: Math.random() * 6 });
+    // 선반 위에 올려 둔다: 슬롯 높이를 '중심'으로 쓰면 칼이 선반을 관통하거나 떠 보였음 → 실제 선반 판 윗면에 밑면을 맞춤
+    m.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(m), top = shelfTop(slot);
+    if (top != null) m.position.y += top + 0.012 - box.min.y;
+    W.scene.add(m); W.showItems.push({ m, it, ph: Math.random() * 6, y0: m.position.y });
   });
   // 선반 채움 소품: 내 물건이 놓인 칸은 비켜 준다
   (W.room.shelfFill || []).forEach((f, i) => { f.visible = i >= items.length; });
@@ -468,17 +542,27 @@ export function updateWorld(dt) {
   clockT += dt;
   for (let i = waiters.length - 1; i >= 0; i--) if (clockT >= waiters[i].at) { waiters[i].res(); waiters.splice(i, 1); }
   updatePerson(W.smith, dt);
-  for (const [, p] of W.customers) updatePerson(p, dt);
-  // 도제: 화면 밖(대장일 클로즈업 컷 등)이면 4프레임에 한 번만 리그·VRM 갱신(dt 누적)
+  // 성능: 배경 인물(줄 3번째부터 서서 기다리는 손님·도제)은 두 프레임에 한 번 갱신(dt 누적) + 건너뛰는 프레임엔
+  // 그 인물 하위 노드(뼈 수백 개)의 월드 행렬 재계산도 생략. 앞줄 손님·걷는 손님·리네는 매 프레임 그대로
+  const fr = W._fr = ((W._fr || 0) + 1) & 1023, half = GFX.bgHalf;
+  for (const [, p] of W.customers) {
+    const A = p.anim, bg = half && p.rig && (p.qi ?? 0) >= 2 && !p.leaving && A && A.mode !== 'walk' && !(A.cheer > 0) && !(A.swing >= 0);
+    p._acc = (p._acc || 0) + dt;
+    const go = !bg || ((fr + p.qi) & 1) === 0;
+    if (p.rig) p.root.matrixWorldAutoUpdate = go;
+    if (go) { updatePerson(p, p._acc); p._acc = 0; }
+  }
+  // 도제: 화면 밖(대장일 클로즈업 컷 등)이면 4프레임에 한 번만, 화면 안이면 두 프레임에 한 번 리그·VRM 갱신(dt 누적)
   _apF.setFromProjectionMatrix(_apM.multiplyMatrices(W.camera.projectionMatrix, W.camera.matrixWorldInverse));
-  for (const p of W.apprentices) {
+  W.apprentices.forEach((p, ai) => {
     _apS.center.copy(p.root.position); _apS.center.y += 0.8; _apS.radius = 1.4;
     const vis = !p.rig || _apF.intersectsSphere(_apS);
-    if (p.rig) { p.root.visible = vis; p.root.matrixWorldAutoUpdate = vis; }   // 화면 밖이면 뼈 행렬 계산·그리기(그림자 포함) 생략 — 마을 NPC와 같은 방식
     p._acc = (p._acc || 0) + dt;
-    if (vis || (p._skip = (p._skip || 0) + 1) >= 4) { updatePerson(p, p._acc); p._acc = 0; p._skip = 0; }
+    const go = vis ? (!half || !p.rig || A_SWINGING(p) || ((fr + ai) & 1) === 0) : (p._skip = (p._skip || 0) + 1) >= 4;
+    if (p.rig) { p.root.visible = vis; p.root.matrixWorldAutoUpdate = vis && go; }   // 화면 밖이면 뼈 행렬 계산·그리기(그림자 포함) 생략 — 마을 NPC와 같은 방식
+    if (go) { updatePerson(p, p._acc); p._acc = 0; p._skip = 0; }
     if (p.working) { p.nextSwing -= dt; if (p.nextSwing <= 0) { p.nextSwing = R(0.8, 1.4); swing(p).then(() => { FX.sparks(W.room.subAnvil.position.clone().add(v3(0, 0.5, 0)), 6, 0.6); }); } }
-  }
+  });
   // 불꽃
   const t = clockT;
   for (const f of W.street ? W.room.alley.flames : W.room.flames) { const k = 1 + Math.sin(t * 9 + f.ph) * 0.18 + Math.sin(t * 23 + f.ph) * 0.08; f.m.scale.set(1, k * (W.fireBoost || 1), 1); f.m.position.y = f.base + (k - 1) * 0.1; }
@@ -499,8 +583,8 @@ export function updateWorld(dt) {
   if (W.cam.name?.startsWith('anvil') && Math.random() < dt * 4) FX.ember(v3(-1.5 + R(-0.4, 0.4), 0.95, -0.72 + R(-0.3, 0.3)));
   // 진열품
   for (const s of W.showItems) {
-    s.m.rotation.y = Math.sin(t * 0.6 + s.ph) * 0.6;
-    s.m.position.y = W.room.slots[W.showItems.indexOf(s)].y + Math.sin(t * 1.2 + s.ph) * 0.02;
+    s.m.rotation.y = Math.sin(t * 0.6 + s.ph) * 0.12;   // 선반 위 진열이라 정면을 보며 아주 살짝만
+    s.m.position.y = s.y0 ?? W.room.slots[W.showItems.indexOf(s)].y;   // 선반에 얹힌 채(위아래로 뜨지 않음)
     if (s.it.g >= 2 && Math.random() < dt * (s.it.g - 1) * 0.8) FX.sparkleAround(s.m.position, GRADES[s.it.g].color, 1, 0.3);
   }
   // 공개 무대
@@ -538,6 +622,7 @@ export function updateWorld(dt) {
 }
 const _cd = new THREE.Vector3(), _cl = new THREE.Vector3();
 const _apF = new THREE.Frustum(), _apM = new THREE.Matrix4(), _apS = new THREE.Sphere();
+const A_SWINGING = p => !!p.anim && (p.anim.swing >= 0 || p.anim.mode === 'walk');   // 망치질·걷기 중엔 반 속도 갱신 안 함(타격 박자·발 미끄러짐 방지)
 /** 큰 소리(망치질 등)에 고양이·손님이 돌아본다 */
 export function startle(a = 1) { W.startle = Math.max(W.startle || 0, a); }
 export function render() { W.composer.render(); }

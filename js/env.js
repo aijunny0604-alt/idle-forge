@@ -360,7 +360,7 @@ function buildAll() {
     P('Cabinet', [-0.66, 0, -0.18], PI, [0.97, 0.95, 1]), P('Cabinet', [0.66, 0, -0.18], PI, [0.97, 0.95, 1]),
     P('Cabinet', [-0.66, 0, 0.18], 0, [0.97, 0.95, 1]), P('Cabinet', [0.66, 0, 0.18], 0, [0.97, 0.95, 1]),
     P('Board', [0, 0.93, 0], 0, [2.85, 0.09, 0.9]),
-    P('Books', [0.35, 1.02, -0.22], 0.2, 0.8), P('Candles', [1.15, 1.02, -0.25], 0, 1.0),
+    P('Books', [1.22, 1.02, 0.12], 0.2, 0.5), P('Candles', [1.2, 1.02, -0.25], 0, 1.0),   // 책: 키 작은 손님 안 가리게 끝쪽·낮게
   ], { name: 'counter' }));
   // 금화 더미: 금속 텍스처 + 금색 (정점색 대신)
   const gold = new THREE.MeshToonMaterial({ color: '#ffc93c', map: MATS.get('MI_Trim_Metal_Vertex')?.map || null, gradientMap: grad, emissive: '#6a4000', emissiveIntensity: 0.25 });

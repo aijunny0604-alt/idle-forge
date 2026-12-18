@@ -1544,6 +1544,19 @@ export async function runDungeon(h, opt = {}) {
     for (const it of level.interact || []) it.el = null;
     fx.dispose(); nav.dispose(); composer.dispose?.(); rt.dispose(); level.dispose?.();
     scene.traverse(o => { if (o.isMesh && o.geometry && !o.isSkinnedMesh) o.geometry.dispose(); });
+    // GPU 정리: 던전 장면의 재질·텍스처·뼈 텍스처도 해제 (왕복마다 텍스처 ~110장씩 쌓이던 누수)
+    // 풀로 돌아가는 플레이어 VRM은 제외. 캐시된 텍스처는 dispose 후 다음에 쓰일 때 다시 올라감
+    const keep = new Set(); person.root.traverse(o => keep.add(o));
+    const seen = new Set();
+    scene.traverse(o => {
+      if (keep.has(o) || !o.material) return;
+      if (o.isSkinnedMesh) { o.skeleton?.boneTexture?.dispose(); o.geometry?.dispose(); }
+      for (const m of [].concat(o.material)) {
+        if (seen.has(m)) continue; seen.add(m);
+        for (const v of [...Object.values(m), ...Object.values(m.uniforms || {}).map(u => u?.value)]) if (v?.isTexture && !v.isRenderTargetTexture && !seen.has(v)) { seen.add(v); v.dispose(); }
+        m.dispose();
+      }
+    });
     hud.dispose();
     scene.remove(person.root);   // VRM 을 풀로 돌려보냄 (다음 맵·던전에서 다시 씀)
     document.body.classList.remove('dg');

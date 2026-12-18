@@ -20,8 +20,20 @@ const TIERS = [
   { prCap: 2, msaa: 4, bloom: true, fxaa: false, particles: 1, lights: 2 },
 ];
 const forced = new URLSearchParams(location.search).get('q');
+/* 그래픽 품질 설정(기기별, 오디오 설정처럼 localStorage): auto(기기 감지 + FPS 낮으면 자동 하향) · high · mid · low
+   - tier: 해상도 상한·MSAA·블룸·파티클 수 / shadows: 그림자 맵 / bgHalf: 배경 인물(도제·뒷줄 손님) 두 프레임에 한 번 갱신
+   설정 창은 setGfxPreset(이름)만 부르면 즉시 적용·저장된다 */
+const GKEY = 'hammer-hearth-gfx';
+const PRESET_TIER = { high: 2, mid: 1, low: 0 };
+export const GFX = {
+  preset: 'auto',
+  get bgHalf() { return this.preset !== 'high'; },
+  get shadows() { return this.preset !== 'low'; },
+};
+try { const g = JSON.parse(localStorage.getItem(GKEY)); if (g && (g.preset in PRESET_TIER || g.preset === 'auto')) GFX.preset = g.preset; } catch (e) {}
+export const GFX_PRESETS = [['auto', '자동'], ['high', '높음'], ['mid', '보통'], ['low', '낮음']];
 export const QUALITY = {
-  tier: forced != null ? Math.max(0, Math.min(2, +forced)) : mobile ? 0 : weak ? 1 : 2,
+  tier: forced != null ? Math.max(0, Math.min(2, +forced)) : GFX.preset in PRESET_TIER ? PRESET_TIER[GFX.preset] : mobile ? 0 : weak ? 1 : 2,
   reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
   get particles() { return TIERS[this.tier].particles; },
   get lights() { return TIERS[this.tier].lights; },
@@ -92,7 +104,8 @@ export function initPost(renderer, scene, camera) {
     fxaa.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
   };
   setSize(innerWidth, innerHeight);
-  P = { composer, bloom, grade, vig, fxaa, setSize, renderer, get pr() { return pr; }, set pr(v) { pr = v; } };
+  P = { composer, bloom, grade, vig, fxaa, setSize, renderer, scene, get pr() { return pr; }, set pr(v) { pr = v; } };
+  if (!GFX.shadows) renderer.shadowMap.enabled = false;
   // 화면 번쩍임(3D 화면 위, UI 아래)
   const fl = document.createElement('div'); fl.id = 'fxFlash';
   renderer.domElement.parentElement?.appendChild(fl);
@@ -111,8 +124,27 @@ export function screenFlash(color = '#fff6d8', strength = 0.6, dur = 0.35) {
 
 /* 자동 품질 조절: 3초 평균 FPS가 42 아래면 한 단계 내린다 (최대 4번) */
 let acc = 0, frames = 0, drops = 0, grace = 4;
+/** 그래픽 품질 바꾸기(설정 창용): 'auto' | 'high' | 'mid' | 'low' — 저장 + 메인 장면에 바로 반영(던전은 다음 입장부터) */
+export function setGfxPreset(name) {
+  if (!(name in PRESET_TIER) && name !== 'auto') return GFX.preset;
+  GFX.preset = name;
+  try { localStorage.setItem(GKEY, JSON.stringify({ preset: name })); } catch (e) {}
+  QUALITY.tier = name in PRESET_TIER ? PRESET_TIER[name] : mobile ? 0 : weak ? 1 : 2;
+  drops = 0; grace = 2;
+  if (P) {
+    const T = TIERS[QUALITY.tier];
+    P.pr = Math.min(devicePixelRatio, T.prCap); P.setSize(innerWidth, innerHeight);
+    P.bloom.enabled = T.bloom; P.fxaa.enabled = T.fxaa;
+    if (P.renderer.shadowMap.enabled !== GFX.shadows) {
+      P.renderer.shadowMap.enabled = GFX.shadows;
+      P.scene?.traverse(o => { for (const m of [].concat(o.material || [])) m.needsUpdate = true; });
+    }
+  }
+  return name;
+}
 export function postTick(dt) {
   if (!P || document.hidden) return;
+  if (GFX.preset !== 'auto') return;   // 사용자가 고른 품질은 자동으로 낮추지 않는다
   if (grace > 0) { grace -= dt; return; }       // 로딩 직후 스파이크 무시
   acc += dt; frames++;
   if (acc < 3) return;
@@ -126,3 +158,4 @@ export function postTick(dt) {
   console.info(`[post] fps ${fps.toFixed(0)} → 품질 낮춤 (pr ${P.pr}, bloom ${P.bloom.enabled}, tier ${QUALITY.tier})`);
 }
 export const POST = () => P;
+window.__gfx = { GFX, setGfxPreset, presets: GFX_PRESETS };   // 설정 창·테스트용 연결 고리
