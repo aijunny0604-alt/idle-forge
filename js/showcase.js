@@ -16,9 +16,10 @@ function init() {
   R = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   R.outputColorSpace = THREE.SRGBColorSpace; R.setClearColor(0x000000, 0);
   scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight('#fff6ea', '#8a6a55', 2.0));
-  const key = new THREE.DirectionalLight('#fff1dc', 2.1); key.position.set(2.2, 3.2, 3.5); scene.add(key);
+  scene.add(new THREE.HemisphereLight('#fff6ea', '#5a4636', 1.25));   // 쇠가 도자기처럼 하얗게 뜨지 않게 아래쪽 반사를 어둡게
+  const key = new THREE.DirectionalLight('#fff1dc', 1.7); key.position.set(2.2, 3.2, 3.5); scene.add(key);
   const fill = new THREE.DirectionalLight('#cfe0ff', 0.7); fill.position.set(-3, 1.2, 1.5); scene.add(fill);
+  const rim = new THREE.DirectionalLight('#e8f0ff', 1.1); rim.position.set(-1.5, 2.0, -3.2); scene.add(rim);   // 뒤쪽 차가운 테두리광: 쇠 윤곽이 금속처럼 반짝 (발광 아님)
   cam = new THREE.PerspectiveCamera(28, 1, 0.1, 40); cam.position.set(0, 1.05, 5.6); cam.lookAt(0, 0.62, 0);
   // 받침대: 나무 받침 + 돌 상판 + 얇은 등급색 테두리 (발광 없음)
   ped = new THREE.Group(); scene.add(ped);
@@ -49,7 +50,7 @@ export function mountShowcase(host, it) {
   const sz = m.userData.size, fs = formScale(it) || [1, 1, 1];
   const long = LONG.includes(it.bp);
   // 세로로 세워 보여 줄 높이에 맞춤 (모양 비율은 맞춘 뒤 곱해서 '더 길다/더 굵다'가 보이게)
-  const k = (long ? 1.75 : 0.95) / Math.max(sz.y, long ? 0.01 : sz.x, 0.01);
+  const k = (long ? 1.85 : 1.15) / Math.max(sz.y, long ? 0.01 : sz.x, 0.01);   // 받침 위에서 조금 크게
   // 외곽선(뒤집힌 껍데기)은 모델 단위 두께라 작은 물건을 크게 키우면 굵어진다 → 많이 키울 땐 숨김
   // → 셰이더 외곽선은 복제해서 두께를 줄인다(캐시된 원본 재질은 그대로)
   m.traverse(o => {

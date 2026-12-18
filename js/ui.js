@@ -812,7 +812,9 @@ function miniLoop(setup) {
 }
 function judgeText(score) { return score >= 0.95 ? ['완벽!', 'perfect'] : score >= 0.65 ? ['좋아!', 'good'] : ['아쉽다…', 'miss']; }
 export function judgePop(x, y, score) {
-  const [t, c] = judgeText(score); floatText(x, y, t, 'judge ' + c);
+  const [t, c] = judgeText(score);
+  x = Math.max(90, Math.min(innerWidth - 90, x)); y = Math.max(90, Math.min(innerHeight - 120, y));   // 근접 샷에서 기준점이 화면 밖이어도 보이게
+  floatText(x, y, t, 'judge ' + c);
   if (c === 'perfect') SFX.perfect(); else if (c === 'good') SFX.good(); else SFX.miss();
 }
 const skillW = () => (1 + Math.min(S.lv, 30) * 0.012);

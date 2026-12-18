@@ -13,7 +13,9 @@ function metalMat(metalId, grade, hot) {
   const m = MT[metalId];
   if (hot) return toon('#ffb36b', { emissive: '#ff6a1a', ei: 1.1, unique: true });
   if (m.glow) return toon(m.c[1], { emissive: m.glow, ei: 0.35 });
-  return toon(m.c[1], grade >= 4 ? { emissive: GRADES[grade].color, ei: 0.12 } : {});
+  // 고철: 팔레트 c[1]은 녹슨 갈색이라 나무처럼 보임 → 거친 쇳빛 회색(forgeart 고철 #9a9188보다 한 톤 어둡게: 툰 단색이라 밝으면 도자기처럼 보임)
+  const col = metalId === 'scrap' ? '#7e7870' : m.c[1];
+  return toon(col, grade >= 4 ? { emissive: GRADES[grade].color, ei: 0.12 } : {});
 }
 function gemMesh(gemId, r = 0.05) {
   const g = GM[gemId];

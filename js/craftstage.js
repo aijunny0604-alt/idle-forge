@@ -65,16 +65,25 @@ function heatColor(h, mat, steel) {
   mat.emissiveIntensity = lerp(a[3], b[3], t);
 }
 
-/** 쇠 표면: 가운데가 밝고 가장자리·비늘 자국은 어둡게 (map·emissiveMap 공용, 흑백) */
-let _scale = null;
-function scaleTex() {
-  if (_scale) return _scale;
+/** 쇠 표면 두 장 (나뭇결처럼 늘어나는 줄무늬 금지 — 둥근 잔점만)
+   map: 흑백, 가운데 밝고 가장자리 살짝 어둡게 (식은 강철에도 그대로 쓰임)
+   heat: 발광용 색 그라데이션 — 가운데 흰노랑 → 주황 → 가장자리·끝 짙은 빨강 */
+let _scale = null, _heat = null;
+function texCanvas(stops, dots) {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-  const r = g.createRadialGradient(64, 64, 6, 64, 64, 92); r.addColorStop(0, '#ffffff'); r.addColorStop(0.55, '#e6e6e6'); r.addColorStop(1, '#9a9a9a');
-  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(40,40,40,${0.08 + Math.random() * 0.16})`; g.beginPath(); g.ellipse(Math.random() * 128, Math.random() * 128, 2 + Math.random() * 7, 1 + Math.random() * 3, Math.random() * 3, 0, 7); g.fill(); }
-  _scale = new THREE.CanvasTexture(c); _scale.colorSpace = THREE.SRGBColorSpace; _scale.wrapS = _scale.wrapT = THREE.RepeatWrapping;
-  return _scale;
+  // 면마다 UV 0..1 → 가로(길이)·세로 양쪽으로 가장자리가 식어 보이게: 두 방향 그라데이션을 곱한다
+  const lin = (x0, y0, x1, y1) => { const l = g.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, col]) => { l.addColorStop(0.5 - o / 2, col); l.addColorStop(0.5 + o / 2, col); }); return l; };
+  g.fillStyle = lin(0, 0, 128, 0); g.fillRect(0, 0, 128, 128);
+  g.globalCompositeOperation = 'multiply'; g.fillStyle = lin(0, 0, 0, 128); g.fillRect(0, 0, 128, 128);
+  g.globalCompositeOperation = 'source-over';
+  for (let i = 0; i < dots; i++) { g.fillStyle = `rgba(30,20,16,${0.05 + Math.random() * 0.08})`; g.beginPath(); g.arc(Math.random() * 128, Math.random() * 128, 0.8 + Math.random() * 1.6, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function scaleTex() {
+  return _scale || (_scale = texCanvas([[0, '#ffffff'], [0.55, '#f0f0f0'], [1, '#a8a8a8']], 40));
+}
+function heatTex() {
+  return _heat || (_heat = texCanvas([[0, '#ffffff'], [0.4, '#ffe9b4'], [0.75, '#ff8a40'], [1, '#a02414']], 0));
 }
 /** 불똥: 작은 입자만(섬광·큰 글로우 없음 — 눈부심 금지) */
 function sparks(p, n, power, hot) { FX.sparksOnly(p, n, 0.7 + power * 0.5); }
@@ -111,7 +120,7 @@ function buildMetal(sel) {
   const g = new THREE.Group(), r = new THREE.Group(); g.add(r);
   r.rotation.set(-Math.PI / 2, 0, Math.PI / 2);   // 물건 공간(+Y 길이, +Z 두께) → 모루 위에 눕힘(길이 = 월드 X)
   const mat = toon('#ffb04a', { emissive: '#ff8a20', ei: 0.6, unique: true });
-  mat.map = scaleTex(); mat.emissiveMap = mat.map; mat.side = THREE.DoubleSide; mat.needsUpdate = true;   // 가운데가 더 뜨겁고 산화 비늘이 낀 쇠
+  mat.map = scaleTex(); mat.emissiveMap = heatTex(); mat.side = THREE.DoubleSide; mat.needsUpdate = true;   // 가운데가 더 뜨겁고 산화 비늘이 낀 쇠
   // 최종 모양: 실제 무기 모델의 금속 부분만(손잡이·보석은 마지막에)
   const fin = buildItem({ ...sel, g: 0 }, true), sz = fin.userData.size;
   const up = UPRIGHT.has(sel.bp);   // 왕관·투구·갑옷은 모루 위에 세워서
@@ -488,6 +497,7 @@ export function tick(dt) {
   if (S.cool) S.heat = Math.max(0.22, S.heat - dt * 0.022);
   if (S.quenching) { S.qT += dt; S.heat = Math.max(0, S.heat - dt * 2.6); }
   heatColor(S.heat, u.mat, u.steel);
+  if (S.heat > 0.3) u.mat.emissiveIntensity *= 1 + 0.06 * Math.sin(S.t * 7.3) + 0.03 * Math.sin(S.t * 17.1);   // 달군 쇠의 은은한 일렁임
   W.fireDim = lerp(W.fireDim ?? 1, S.inFire ? 0.5 : 1, Math.min(1, dt * 4));   // 화덕 옆 근접 샷: 불빛 절반(눈부심 금지)
   tickTongs(); tickRunes(dt);
   if (S.dip) {   // 담금질: 0.12초 만에 수면으로, 이어서 천천히 가라앉음
