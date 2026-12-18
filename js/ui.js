@@ -750,8 +750,8 @@ function pSettings() {
   h += setRow('UI 크기', seg('uiScale', UP.scale, UI_SCALES));
   if (document.fullscreenEnabled) h += setRow('전체 화면', seg('fullscreen', document.fullscreenElement ? 1 : 0, ONOFF));
   h += setRow('움직임 줄이기', seg('calm', UP.calm ? 1 : 0, ONOFF)) + `</div>`;
-  h += `<div class="sec">소리</div><div class="setGrp">${volRow('bgm', '배경음', AUDIO.bgmVol)}${volRow('sfx', '효과음', AUDIO.sfxVol)}`;
-  h += setRow('배경음', seg('bgmOn', AUDIO.bgm ? 1 : 0, ONOFF)) + setRow('효과음', seg('sfxOn', AUDIO.sfx ? 1 : 0, ONOFF)) + `</div>`;
+  h += `<div class="sec">소리</div><div class="setGrp">${volRow('bgm', '배경음 크기', AUDIO.bgmVol)}${volRow('sfx', '효과음 크기', AUDIO.sfxVol)}`;
+  h += setRow('배경음 켜기', seg('bgmOn', AUDIO.bgm ? 1 : 0, ONOFF)) + setRow('효과음 켜기', seg('sfxOn', AUDIO.sfx ? 1 : 0, ONOFF)) + `</div>`;
   h += `<div class="sec">데이터</div><div class="btns"><button class="btn sm" data-act="exportSave">저장 내보내기</button><button class="btn sm" data-act="importSave">저장 불러오기</button></div>`;
   h += `<details class="danger"><summary>위험 구역 · 처음부터 다시</summary><p>모든 진행이 지워지며 되돌릴 수 없어요. 계속하려면 아래 칸에 <b>초기화</b>라고 적어 주세요.</p><div class="dzRow"><input id="resetTxt" type="text" autocomplete="off" spellcheck="false" placeholder="초기화"><button class="btn sm" id="resetBtn" data-act="reset" disabled>모두 지우기</button></div></details>`;
   return h;
