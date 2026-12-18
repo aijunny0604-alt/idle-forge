@@ -285,7 +285,7 @@ function buildAll() {
     P('Sack', [-2.75, 0, 1.75], 1.8, 0.55), P('Sack', [-2.3, 0, 2.05], 0.4, 0.5), P('Crate', [-3.25, 0, 2.15], 0.5, 0.5),
   ], { name: 'foreProps' }));
   // 작업 구역 앞쪽(빈 바닥 → 쓰임 있는 자리): 숫돌, 쇠막대 원자재 상자, 반쯤 된 칼날 올린 작은 작업대
-  // 리네 동선(모루 뒤 ↔ 계산대·물통)과 손님 줄(x≈4.55)을 피해 앞쪽 왼편에만 둔다
+  // 리네 동선(모루 뒤 ↔ 계산대·물통)과 손님 줄(계산대 뒤 오른쪽 안)을 피해 앞쪽 왼편에만 둔다
   const work = new THREE.Group(); work.name = 'workFore'; room.add(work);
   work.add(bake([
     P('Workbench', [-0.42, 0, 0.88], 0.1, [0.4, 0.8, 0.4]),
@@ -466,10 +466,6 @@ function buildAlleyV2() {
     P('Rock', [-1.5, -0.05, -0.7], 0.5, [0.27, 0.24, 0.26]), P('Anvil', [-1.5, 0.5, -0.7], 0, 0.62),
     // 녹슨 양동이
     P('Bucket_Wood', [-3.75, 0, 0.55], 0.3, 1.6),
-    // 상자 노점
-    P('Crate', [3.7, 0, 0.0], 0.05, 0.68), P('Crate', [3.7, 0, 1.1], -0.04, 0.68),
-    P('Board', [3.7, 0.62, 0.55], 0, [0.8, 0.05, 2.15]),
-    P('Board', [4.02, 0.67, 0.55], 0, [0.025, 0.5, 0.025]),
     // 박스 잠자리
     P('Bedroll', [1.3, 0, -2.75], PI / 2, [0.62, 0.5, 0.62]), P('Box_Crate', [2.35, 0, -3.15], 0.2, 0.62), P('Sack', [0.45, 0, -3.15], 0.5, 0.55),
     // 쓰레기 자루
@@ -491,15 +487,25 @@ function buildAlleyV2() {
     P('Board', [-1.55, 3.7, -2.2], 0, [6.1, 0.018, 0.018]),
   ];
   A.add(bake(parts, { name: 'alleyProps' }));
-  A.add(bake([P('Rug_Woven', [3.7, 0.67, 0.55], PI / 2, [0.65, 1, 0.36])], { cast: false, name: 'stallCloth' }));
+  // 상자 노점: 공방 계산대와 같은 방향(손님 쪽 = 오른쪽 안 → 그룹 회전 0.6), 자리는 고물 더미를 피해 조금 왼쪽 앞
+  // (world.js QUEUE_ST가 이 자리 기준). 그룹 로컬은 예전 배치 기준(노점 중심 원점, 손님 쪽 +x, 길이 방향 z)
+  const stall = new THREE.Group(); stall.position.set(1.5, 0, -0.1); stall.rotation.y = 0.6; A.add(stall);
+  stall.add(bake([
+    P('Crate', [0, 0, -0.55], 0.05, 0.68), P('Crate', [0, 0, 0.55], -0.04, 0.68),
+    P('Board', [0, 0.62, 0], 0, [0.8, 0.05, 2.15]),
+    P('Board', [0.1, 0.67, 0.88], 0, [0.025, 0.5, 0.025]),   // 팻말 기둥
+  ], { name: 'stall' }));
+  stall.add(bake([P('Rug_Woven', [0, 0.67, 0], PI / 2, [0.65, 1, 0.36])], { cast: false, name: 'stallCloth' }));
   const wt = waterDisk(0.27, 0.42); wt.position.set(-3.75, 0.42, 0.55); A.add(wt);
   // 노점 팻말 (게임 문구)
   const card = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.45), new THREE.MeshToonMaterial({ gradientMap: grad, map: canvasTex(160, 100, g => {
     g.fillStyle = '#c8a070'; g.fillRect(0, 0, 160, 100); g.strokeStyle = '#8a6a40'; g.lineWidth = 4; g.strokeRect(4, 4, 152, 92);
     g.fillStyle = '#3a2418'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.fillText('칼·편자', 80, 44); g.font = '18px sans-serif'; g.fillText('팝니다!', 80, 76);
   }) }));
-  card.position.set(4.05, 1.05, 0.55); card.rotation.set(0, PI / 2, -0.08); A.add(card);
-  const cardBack = bake([P('Board', [0, -0.23, 0], 0, [0.02, 0.47, 0.72])], { name: 'cardBack' }); cardBack.position.set(4.035, 1.05, 0.55); cardBack.rotation.x = -0.08; A.add(cardBack);
+  // 팻말: 노점 앞쪽 끝에 카메라를 보고 세움(손님 쪽 가장자리에 두면 계산대 뒤 손님을 가림)
+  const sign = new THREE.Group(); sign.position.set(0.1, 1.05, 0.88); sign.rotation.set(-0.08, -0.45, 0); stall.add(sign);
+  card.position.z = 0.012; sign.add(card);
+  sign.add(bake([P('Board', [0, -0.23, 0], 0, [0.72, 0.47, 0.02])], { name: 'cardBack' }));
   // 빨래 (천 조각, 색만 다르게)
   const cloth = KIT.get('Banner_Cloth');
   ['#e8a0a0', '#a0c8e8', '#f0e0a0', '#c0e0b0'].forEach((c, i) => {

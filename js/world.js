@@ -56,8 +56,8 @@ export function initWorld(container) {
   scene.add(sun, sun.target);
 
   W.room = buildRoomV2(scene); // env.js (CC0 에셋 키트), 실패 시 내부에서 buildRoom으로 대체
-  // 계산대를 오른쪽 옆으로 세워 손님 얼굴이 보이게
-  W.room.counter.rotation.y = Math.PI / 2; W.room.counter.position.set(3.7, 0, 0.55);
+  // 계산대: 오른쪽 안쪽에 비스듬히(손님은 계산대 뒤에서 카메라 쪽을 보고 선다 → 얼굴이 보이고 오른쪽 손님 카드에 안 가림)
+  W.room.counter.rotation.y = CTR.r; W.room.counter.position.set(CTR.x, 0, CTR.z); W.room.counter.scale.x = 0.85;
 
   // 주인공
   W.smith = makePerson('rine', { female: true, height: 1.62, skin: '#ffe2cc', hair: '#e8553a', hairStyle: 'ponytail', hairTie: '#ffd166', eye: '#d98a2a', top: '#f6f0e6', sleeve: '#ffe2cc', bottom: '#3d4b6e', legs: '#3d4b6e', boots: '#6a4028', apron: '#8a5232', gloves: '#a86e3e', goggles: true }, 1.62);
@@ -100,12 +100,14 @@ export function initWorld(container) {
 }
 
 /* ---------- 장소·카메라 ---------- */
+/* 계산대 기준(골목 가판대도 같은 자리): 중심 (x,z), 회전 r. 손님 쪽 = 로컬 +z = (sin r, cos r) → 오른쪽 안쪽 */
+export const CTR = { x: 2.0, z: -0.3, r: 2.17 };
 export const SPOT = {
   home:    { p: v3(-1.5, 0, -1.35), r: 0 },
   anvil:   { p: v3(-1.5, 0, -1.35), r: 0 },
   furnace: { p: v3(-2.55, 0, -1.55), r: -2.3 },
   barrel:  { p: v3(-2.85, 0, 0.45), r: -Math.PI / 2 },
-  counter: { p: v3(2.9, 0, 0.55), r: Math.PI / 2 },
+  counter: { p: v3(1.38, 0, 0.12), r: 2.17 },   // 계산대 주인 쪽(CTR - 0.75·손님 방향)
   junk:    { p: v3(3.0, 0, -2.95), r: 0 },
 };
 /* 카메라 프리셋: pos·look·fov. 대장일 장면은 가까운 애니풍 컷(어깨 너머·로우 3/4·물통 클로즈업·히어로 샷) */
@@ -123,7 +125,7 @@ export const CAM = {
   shop:    { pos: v3(1.2, 4.6, 7.8), look: v3(3.6, 1.0, 0.6) },
   junk:    { pos: v3(1.6, 3.3, 3.6), look: v3(3.0, 0.85, -2.4) },
 };
-// 공방(1단계~) 기본 화면은 골목보다 조금 더 낮고 가깝게: 모루·화덕·리네가 주인공 (손님 줄 x≈4.55는 화면 안 유지)
+// 공방(1단계~) 기본 화면은 골목보다 조금 더 낮고 가깝게: 모루·화덕·리네가 주인공 (손님 줄은 계산대 뒤 CTR 주변, 화면 안)
 const HOME_KEYS = ['home', 'homeM', 'homeP'];
 const HOME_BASE = Object.fromEntries(HOME_KEYS.map(k => [k, { pos: CAM[k].pos.clone(), look: CAM[k].look.clone() }]));
 const HOME_IN = { pos: v3(-0.05, -0.45, -0.75), look: v3(-0.05, -0.08, 0) };
@@ -139,6 +141,7 @@ export function setStageLook(stage) {
   R.furnaceLight.position.set(-3.7, street ? 1.4 : 0.9, street ? -1.8 : -1.7);
   W.scene.background.set(street ? '#e9d6bc' : '#f6dcb4'); W.scene.fog.color.set(street ? '#e9d6bc' : '#f6dcb4');
   W.street = street;
+  if (W.customers?.size) { for (const [, p] of W.customers) p.slot = null; layoutQueue(); }   // 골목 ↔ 공방 자리 다시 잡기
 }
 export function camTo(name) { if (W.camera.aspect < 0.8 && CAM[name + 'M']) name += 'M'; const c = CAM[name]; W.cam.tPos.copy(c.pos); W.cam.tLook.copy(c.look); W.cam.tFov = c.fov || 30; W.cam.name = name; }
 export function shake(a = 0.08) { W.cam.shake = Math.max(W.cam.shake, a); }
@@ -313,7 +316,12 @@ function carryGripY(bp, m) {
 /* ---------- 손님 ---------- */
 const HAIRS = ['#3a2a20', '#8a5a2a', '#e8c46a', '#2a2a3a', '#b0503a', '#d0d0d8', '#6a3a7a'];
 const SKINS = ['#ffe2cc', '#f6d0b0', '#e8b890', '#c99a70', '#a8785a'];
-const QUEUE = [v3(4.55, 0, 1.35), v3(4.55, 0, 0.45), v3(4.55, 0, -0.45)];
+// 손님 자리 [x, z, 바라보는 방향]: 1·2번은 계산대 앞(뒤쪽에서 카메라 쪽을 봄), 3·4번은 그 뒤에서 기다림.
+// 1280~2560 폭 모두 화면 안, 오른쪽 손님 카드(x≥화면 88%)·모루·고물 더미·도제 자리를 피함. 5번째부터는 4번 옆으로 비켜 섬
+const slots = a => a.map(([x, z, r]) => ({ p: v3(x, 0, z), r }));
+const QUEUE_IN = slots([[2.66, -0.75, -0.97], [2.27, -1.33, -0.97], [3.2, -1.45, -1.1], [2.95, -2.1, -0.8]]);
+// 골목: 노점이 계산대보다 0.5 왼쪽·0.2 앞(env.js stall (1.5, -0.1)), 오른쪽 안쪽 고물 더미(3.0, -2.15)를 피해 4번은 노점 뒤 끝에
+const QUEUE_ST = slots([[2.16, -0.55, -0.97], [1.77, -1.13, -0.97], [2.75, -1.2, -1.1], [1.6, -1.8, -0.75]]);
 const DOOR = v3(9.5, 0, 3.4);
 const PENDING_SPAWN = new Set();
 // 일반 손님 외형 변형(역할은 그대로, 마을 사람 모습) — 절반 확률
@@ -352,8 +360,9 @@ export function layoutQueue() {
   let i = 0;
   for (const [, p] of W.customers) {
     if (p.leaving) continue;
-    const q = QUEUE[Math.min(i, 2)].clone(); i++;
-    if (!p.slot || !p.slot.equals(q)) { p.slot = q; walkTo(p, q, -Math.PI / 2); }
+    const Q = W.street ? QUEUE_ST : QUEUE_IN;
+    const s = Q[Math.min(i, Q.length - 1)], extra = Math.max(0, i - Q.length + 1), q = s.p.clone().add(v3(-0.45 * extra, 0, 0.3 * extra)); i++;
+    if (!p.slot || !p.slot.equals(q)) { p.slot = q; walkTo(p, q, s.r); }
   }
 }
 export async function customerLeave(cid, happy, item) {
