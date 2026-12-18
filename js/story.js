@@ -34,7 +34,10 @@ export const CHAPTERS = [
     reward: { gold: 60, tix: 1 } },
   { stage: 1, title: '2장 · 골목의 불씨',
     intro: [['sera', '여기가 새로 연 대장간인가? 경비대 칼이 모자라서 말이야.'], ['rine', '칼이라면 자신 있어요! …아마도요.'], ['sera', '"아마도"는 전장에서 안 통해. 쓸 만한 걸 보여 주면 단골이 되지.']],
-    steps: [T({ t: 'bp', bp: 'sword', n: 1, text: '📜 시장에서 장검 도안 사기' }), T({ t: 'make', n: 3, kind: 'weapon', minG: 1, text: '⚔️ 고급 이상 무기 3자루 만들기' }), T({ t: 'hunt', n: 1, text: '🏹 토벌 행군 다녀오기' }), T({ t: 'mine', n: 1, text: '⛏️ 광산 한 번 캐기' }), T({ t: 'stage', n: 2, text: '👑 왕국 명장 시험 통과' })],
+    steps: [T({ t: 'bp', bp: 'sword', n: 1, text: '📜 시장에서 장검 도안 사기' }), T({ t: 'make', n: 3, kind: 'weapon', minG: 1, text: '⚔️ 고급 이상 무기 3자루 만들기' }), T({ t: 'hunt', n: 1, text: '🏹 토벌 행군 다녀오기' }), T({ t: 'mine', n: 1, text: '⛏️ 광산 한 번 캐기' }),
+      // 중반 길잡이(명장 시험까지 빈 시간 메우기) — 옛 세이브 단계 번호가 안 밀리게 시험 바로 앞에 붙인다
+      T({ t: 'make', n: 1, kind: 'armor', text: '🛡️ 방어구 하나 만들어 보기 (방패·건틀릿·장화)' }), T({ t: 'make', n: 3, metal: 2, text: '🔩 강철로 물건 3점 만들기' }),
+      T({ t: 'stage', n: 2, text: '👑 왕국 명장 시험 통과' })],
     outro: [['kael', '골목 출신이 명장 시험을 통과했다고? …운이 좋았겠지.'], ['rine', '운으로 세 번 연속 완벽하게 두드릴 수 있을까요?'], ['kael', '흥. 왕립 공방에서 다시 보자, 리네.']],
     reward: { gold: 2000, guard: 1 } },
   { stage: 2, title: '3장 · 왕실의 문장',
@@ -61,6 +64,31 @@ export const SUBS = [
   { id: 's_luka', who: 'luka', stage: 1, title: '모험 준비', ask: [['luka', '같이 토벌 한 번 가 줄래? 길 좀 알려 주면 좋겠어.']], step: T({ t: 'hunt', n: 2, text: '🏹 토벌 행군 2번' }), done: [['luka', '덕분에 살았어! 다음엔 내가 앞장설게.']], reward: { tix: 2 } },
   { id: 's_dan', who: 'dan', stage: 1, title: '신병들의 첫 칼', ask: [['dan', '저희 분대 신병들이 칼을 사러 올 거예요. 잘 부탁드려요!']], step: T({ t: 'sale', n: 3, kind: 'weapon', text: '⚔️ 무기 3자루 팔기' }), done: [['dan', '다들 자랑하고 다녀요. 리네 대장간 칼이라고!']], reward: { gold: 800 } },
   { id: 's_gwen', who: 'gwen', stage: 1, title: '흥정 수업', ask: [['gwen', '물건은 좋은데 값을 너무 싸게 불러. 한 번 크게 받아 봐.']], step: T({ t: 'sale', n: 1, minPrice: 500, text: '💰 한 번에 500골드 이상 받기' }), done: [['gwen', '그렇지! 좋은 물건엔 좋은 값이 붙는 거야.']], reward: { gold: 500, tix: 1 } },
+  // 2장 중반 부탁: 명성(minRep)이 쌓일 때마다 하나씩 들어온다 — 제작 관련 보상(각인 무늬·강철)과 명성 조금
+  { id: 's_dork2', who: 'dork', stage: 1, minRep: 50, title: '아버지의 표식',
+    ask: [['dork', '네 망치 손잡이 끝에 새겨진 거, 그거 아냐? 옛날 이 골목에 있던 대장장이 표식이다.'], ['rine', '…아버지 거예요. 저도 그 표식을 새길 만큼 잘 두드리고 싶어요.'], ['dork', '그럼 철로 제대로 된 거 하나 두드려 와 봐. 고급 이상으로.']],
+    step: T({ t: 'make', n: 1, metal: 1, minG: 1, text: '🔨 철 이상으로 고급 물건 하나 만들기' }),
+    done: [['dork', '…그래, 그 손놀림이다. 네 아버지도 꼭 그렇게 내려쳤지.'], ['rine', '이제 저도 이 표식을 새겨도 될까요?'], ['dork', '네 물건이니까. 새겨라.']], reward: { engr: '⚒', rep: 15 } },
+  { id: 's_bram2', who: 'bram', stage: 1, minRep: 100, title: '훈련장 건틀릿',
+    ask: [['bram', '훈련장 애송이들이 맨손으로 방패를 치다가 손등이 다 까졌어. 건틀릿 두 켤레 부탁한다.']],
+    step: T({ t: 'make', n: 2, bp: 'gloves', text: '🧤 건틀릿 2개 만들기' }),
+    done: [['bram', '손등이 멀쩡하다고 다들 난리다. 남는 강철 좀 가져가라.']], reward: { gold: 1000, mats: { steel: 6 }, rep: 15 } },
+  { id: 's_mia2', who: 'mia', stage: 1, minRep: 150, title: '야간 순찰 장화',
+    ask: [['mia', '밤 순찰을 돌면 자갈길에 발목이 남아나질 않아요. 튼튼한 장화 하나 부탁해요!']],
+    step: T({ t: 'make', n: 1, bp: 'boots', minG: 1, text: '👢 고급 이상 철갑 장화 만들기' }),
+    done: [['mia', '발소리부터 달라요! 순찰이 산책 같아졌어요.']], reward: { gold: 900, gems: { sapphire: 1 }, rep: 15 } },
+  { id: 's_gwen2', who: 'gwen', stage: 1, minRep: 200, title: '장터의 큰손',
+    ask: [['gwen', '장터에 외지 상인이 왔어. 보는 눈이 있으니 좋은 물건엔 크게 쓸 거야.'], ['rine', '좋은 물건이라면 자신 있어요.'], ['gwen', '그럼 값도 자신 있게 불러 봐.']],
+    step: T({ t: 'sale', n: 1, minPrice: 800, text: '💰 한 번에 800골드 이상 받기' }),
+    done: [['gwen', '봤지? 물건이 말을 하면 값은 따라와. 이 무늬, 장터 상인들이 좋아하더라.']], reward: { engr: '❖', gold: 600, rep: 20 } },
+  { id: 's_sera2', who: 'sera', stage: 1, minRep: 240, title: '경비대 정기 납품',
+    ask: [['sera', '경비대 무기고가 비었어. 다음 교대 전까지 무기 다섯 자루만 팔아 줘.']],
+    step: T({ t: 'sale', n: 5, kind: 'weapon', text: '⚔️ 무기 5자루 팔기' }),
+    done: [['sera', '무기고가 꽉 찼어. 명장 시험 볼 때 내 이름으로 추천서 써 줄게.']], reward: { gold: 1500, guard: 1, rep: 20 } },
+  { id: 's_luka2', who: 'luka', stage: 1, minRep: 270, title: '첫 원정 준비',
+    ask: [['luka', '다음 달에 처음으로 북쪽 원정에 가. 믿을 만한 도끼 한 자루만 만들어 줄래?']],
+    step: T({ t: 'make', n: 1, bp: 'axe', minG: 1, text: '🪓 고급 이상 전투 도끼 만들기' }),
+    done: [['luka', '이거면 눈보라도 쪼갤 수 있겠어! 다녀와서 이야기 들려줄게.'], ['rine', '도끼 날에 해 무늬 새겨 뒀어요. 길 잃지 말라고요.']], reward: { engr: '☀', tix: 1, rep: 25 } },
   { id: 's_hilda', who: 'hilda', stage: 2, title: '기사단 투구', ask: [['hilda', '기사단 신입 둘의 투구를 맡기고 싶소. 희귀 이상이어야 하오.']], step: T({ t: 'make', n: 2, bp: 'helm', minG: 2, text: '⛑️ 희귀 이상 투구 2개' }), done: [['hilda', '훌륭하오. 기사단 이름으로 감사드리오.']], reward: { gold: 15000, guard: 2 } },
   { id: 's_sera', who: 'sera', stage: 2, title: '광맥 조사', ask: [['sera', '광산 쪽에 수상한 소리가 난대. 캐면서 좀 살펴봐 줄래?']], step: T({ t: 'rocks', n: 40, text: '⛏️ 광산에서 바위 40개 깨기' }), done: [['sera', '별일 없었다니 다행이야. 이건 보고서 값.']], reward: { gems: { emerald: 2 }, gold: 3000 } },
   { id: 's_kael', who: 'kael', stage: 2, title: '카엘의 도전장', ask: [['kael', '+7 강화. 왕립 공방에서도 아무나 못 하지. 해 보겠나?'], ['rine', '받아들일게요!']], step: T({ t: 'enhLv', n: 7, text: '⚒️ 아무 장비나 +7 강화' }), done: [['kael', '…해냈군. 약속대로 공방 비축분을 나눠 주지.']], reward: { gold: 20000, tix: 3 } },
@@ -119,10 +147,15 @@ function give(r) {
   if (r.tix) { S.tix = (S.tix || 0) + r.tix; out.push(`🎟️ 티켓 ${r.tix}`); }
   if (r.guard) { S.guard = (S.guard || 0) + r.guard; out.push(`📜 보호 주문서 ${r.guard}`); }
   if (r.gems) for (const [k, n] of Object.entries(r.gems)) { S.gems[k] = (S.gems[k] || 0) + n; out.push(`💎 ${G.GM[k].name} ×${n}`); }
+  if (r.mats) for (const [k, n] of Object.entries(r.mats)) { S.mats[k] = (S.mats[k] || 0) + n; out.push(`⛓️ ${MT[k].name} ×${n}`); }
+  if (r.engr) { unlockEngr(r.engr); out.push(`✒️ 새 각인 무늬 ${r.engr}`); }
+  if (r.rep) { S.rep += r.rep; out.push(`⭐ 명성 ${r.rep}`); }
   G.save();
   return out.join(' · ');
 }
-export const rewardText = r => [r.gold ? `💰 ${fmt(r.gold)}` : '', r.tix ? `🎟️ ×${r.tix}` : '', r.guard ? `📜 ×${r.guard}` : '', ...(r.gems ? Object.entries(r.gems).map(([k, n]) => `💎 ${G.GM[k].name} ×${n}`) : [])].filter(Boolean).join(' ');
+export const rewardText = r => [r.gold ? `💰 ${fmt(r.gold)}` : '', r.tix ? `🎟️ ×${r.tix}` : '', r.guard ? `📜 ×${r.guard}` : '', ...(r.gems ? Object.entries(r.gems).map(([k, n]) => `💎 ${G.GM[k].name} ×${n}`) : []), ...(r.mats ? Object.entries(r.mats).map(([k, n]) => `⛓️ ${MT[k].name} ×${n}`) : []), r.engr ? `✒️ 각인 ${r.engr}` : '', r.rep ? `⭐ ${r.rep}` : ''].filter(Boolean).join(' ');
+// 퀘스트로 얻는 각인 무늬: G.ENGRAVE 배열에 붙여 쇼케이스 각인 줄에 그대로 나온다(세이브 S.engrU)
+function unlockEngr(sym) { const U = S.engrU ||= []; if (!U.includes(sym)) U.push(sym); if (!G.ENGRAVE.includes(sym)) G.ENGRAVE.push(sym); }
 
 /* ---------- 상태 점검(주기) ---------- */
 const queue = [];
@@ -150,6 +183,13 @@ function check() {
     }
     if (moved) onChange();
   }
+  // 새로 들어온 부탁 알림(명성이 쌓여 열린 것 포함) — 한 번만
+  const seen = S.sq.seen ||= {};
+  const fresh = subsOpen().filter(sb => !seen[sb.id]);
+  for (const sb of fresh) seen[sb.id] = 1;
+  // 승급 직후처럼 한꺼번에 여럿 열리면 알림 한 장으로 묶는다
+  if (fresh.length === 1) toast(`💌 새 부탁 — ${CAST[fresh[0].who].name}: ${fresh[0].title} <small>(퀘스트 목록에서 받기)</small>`);
+  else if (fresh.length > 1) toast(`💌 새 부탁 ${fresh.length}건 — ${fresh.map(sb => CAST[sb.who].name).join('·')} <small>(퀘스트 목록에서 받기)</small>`);
   // 서브
   for (const [id, a] of Object.entries(S.sq.act)) {
     const sb = SUB[id]; if (!sb) { delete S.sq.act[id]; continue; }
@@ -162,7 +202,8 @@ function check() {
     }
   }
 }
-export function subsOpen() { return SUBS.filter(s => !S.sq.done[s.id] && !S.sq.act[s.id] && S.stage >= s.stage); }
+const subReady = s => S.stage > s.stage || (S.stage === s.stage && (s.minRep == null || S.rep >= s.minRep));
+export function subsOpen() { return SUBS.filter(s => !S.sq.done[s.id] && !S.sq.act[s.id] && subReady(s)); }
 export function acceptSub(id) {
   const sb = SUB[id]; if (!sb || S.sq.act[id] || S.sq.done[id]) return false;
   if (Object.keys(S.sq.act).length >= SUB_MAX) { toast(`서브 퀘스트는 동시에 ${SUB_MAX}개까지예요`); return false; }
@@ -178,6 +219,9 @@ export function initStory(opts) {
   toast = opts.toast; onChange = opts.onChange;
   // 예전 저장: 이미 지난 장은 건너뛴다(장은 단계를 넘어설 때 끝난다)
   while (CHAPTERS[S.mq.ch] && S.stage > CHAPTERS[S.mq.ch].stage) { S.mq.ch++; S.mq.step = 0; S.mq.prog = 0; S.mq.started = false; }
+  for (const sym of S.engrU || []) if (!G.ENGRAVE.includes(sym)) G.ENGRAVE.push(sym);
+  // 처음 켤 때 이미 열려 있던 부탁은 알림 없이 본 것으로(옛 세이브 알림 폭주 방지)
+  const seen = S.sq.seen ||= {}; for (const sb of subsOpen()) seen[sb.id] = 1;
   G.qHooks.push(onHook);
   setInterval(() => { check(); pump(opts.canTalk); }, 400);
 }
