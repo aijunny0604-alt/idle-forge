@@ -29,7 +29,7 @@ const T = (o) => o;
 export const CHAPTERS = [
   { stage: 0, title: '1장 · 녹슨 망치',
     intro: [['rine', '…쓰레기 더미에서 이런 게 나올 줄이야. 녹슬었는데도 손에 착 감겨.'], ['dork', '어이, 꼬마. 그 망치 버린 거 아니다. …뭐, 쓸 줄 안다면 가져가든가.'], ['rine', '쓸 줄 알아요. 우리 아버지가 대장장이였거든요.'], ['dork', '그럼 증명해 봐. 고물 뒤져서 쇠붙이 모으고, 하나 두드려서 팔아 와.']],
-    steps: [T({ t: 'scav', n: 1, text: '🧺 고물 더미에서 쇠붙이 줍기' }), T({ t: 'make', n: 1, text: '🔨 아무 물건이나 하나 만들기' }), T({ t: 'sale', n: 1, text: '💰 손님에게 처음으로 팔기' }), T({ t: 'stage', n: 1, text: '🏠 골목 대장간 임대하기' })],
+    steps: [T({ t: 'scav', n: 1, skip: true, text: '🧺 고물 더미에서 쇠붙이 줍기' }), T({ t: 'make', n: 1, text: '🔨 아무 물건이나 하나 만들기' }), T({ t: 'sale', n: 1, text: '💰 오른쪽 손님 카드를 눌러 처음으로 팔기' }), T({ t: 'stage', n: 1, text: '🏠 골목 대장간 임대하기' })],
     outro: [['dork', '허, 진짜 대장간을 얻었구나. 비 새는 지붕이지만 네 화로다.'], ['rine', '고마워요, 도르크 아저씨! 이제 진짜 불을 지필 수 있어요!']],
     reward: { gold: 60, tix: 1 } },
   { stage: 1, title: '2장 · 골목의 불씨',
@@ -105,6 +105,9 @@ export const mainStep = () => { const c = mainCh(); return c && c.steps[S.mq.ste
 function onHook(t, v, x) {
   const ms = mainStep();
   if (ms && S.mq.started && match(ms, t, v, x)) S.mq.prog = add(ms, S.mq.prog || 0, t, v);
+  // 순서를 앞질러 한 일(예: 고물을 안 뒤지고 바로 제작)도 뒤 단계 몫으로 기억해 둔다
+  const c = mainCh();
+  if (c && S.mq.started) for (let i = S.mq.step + 1; i < c.steps.length; i++) if (match(c.steps[i], t, v, x)) { const A = S.mq.ahead ||= {}; A[i] = add(c.steps[i], A[i] || 0, t, v); }
   for (const [id, a] of Object.entries(S.sq.act)) { const sb = SUB[id]; if (sb && match(sb.step, t, v, x)) a.prog = add(sb.step, a.prog || 0, t, v); }
   check();
 }
@@ -127,18 +130,21 @@ let toast = () => {}, onChange = () => {};
 function check() {
   // 메인: 해당 단계에 도달하면 장 시작
   const c = mainCh();
-  if (c && !S.mq.started && S.stage >= c.stage) { S.mq.started = true; S.mq.step = 0; S.mq.prog = 0; queue.push({ lines: c.intro, head: c.title, sub: '메인 퀘스트 시작' }); onChange(); }
+  if (c && !S.mq.started && S.stage >= c.stage) { S.mq.started = true; S.mq.step = 0; S.mq.prog = 0; S.mq.ahead = {}; queue.push({ lines: c.intro, head: c.title, sub: '메인 퀘스트 시작' }); onChange(); }
   if (c && S.mq.started) {
     let st = mainStep(), moved = false;
-    while (st && progOf(st, S.mq.prog) >= st.n) {
+    // skip 단계(재료 줍기 같은 길잡이)는 뒤 단계를 이미 해냈으면 건너뛴 것으로 친다
+    const laterDone = () => Object.entries(S.mq.ahead || {}).some(([i, p]) => +i > S.mq.step && p > 0) || (S.mq.ch === 0 && S.stats.crafted > 0);
+    while (st && (progOf(st, S.mq.prog) >= st.n || (st.skip && laterDone()))) {
       toast(`📖 메인 퀘스트 — ✔ ${st.text}`); SFX.good();
-      S.mq.step++; S.mq.prog = 0; moved = true; st = mainStep();
+      S.mq.step++; moved = true; st = mainStep();
+      const A = S.mq.ahead || {}; S.mq.prog = A[S.mq.step] || 0; delete A[S.mq.step];
     }
     if (!st) {
       const got = give(c.reward);
       queue.push({ lines: c.outro, head: c.title, sub: '완료!', reward: got });
       G.emitEv('equipQuest', { id: 'ch' + S.mq.ch, who: c.title });
-      S.mq.ch++; S.mq.step = 0; S.mq.prog = 0; S.mq.started = false; moved = true;
+      S.mq.ch++; S.mq.step = 0; S.mq.prog = 0; S.mq.ahead = {}; S.mq.started = false; moved = true;
       G.chron(`<b>[${c.title}]</b> 이야기를 마쳤다.`);
     }
     if (moved) onChange();

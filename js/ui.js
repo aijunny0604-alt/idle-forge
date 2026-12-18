@@ -235,8 +235,10 @@ function bubbles() {
     const arrived = arrivedOf(c), m = matchOf(c);
     b.classList.toggle('away', !arrived); b.classList.toggle('on', c === act);
     b.classList.toggle('hurry', c.patience < 30); b.classList.toggle('match', m);
+    const guide = arrived && m && !c.quest && c === act && (S.stats.sold || 0) < 3;   // 처음 몇 번: 팔 수 있는 손님 카드를 은은하게 짚어 줌
+    b.classList.toggle('guide', guide);
     b.querySelector('.pb i').style.width = Math.max(0, c.patience) + '%';
-    b.querySelector('.cqH').textContent = !arrived ? '오는 중…' : c.quest ? '눌러서 의뢰 보기' : m ? '창고에 맞는 물건이 있어요 — 눌러서 흥정' : '맞는 물건이 없어요 — 제작해 보세요';
+    b.querySelector('.cqH').textContent = !arrived ? '오는 중…' : c.quest ? '눌러서 의뢰 보기' : guide ? '👉 이 카드를 눌러 만든 물건을 팔아 보세요' : m ? '창고에 맞는 물건이 있어요 — 눌러서 흥정' : '맞는 물건이 없어요 — 제작해 보세요';
     // 머리 위 번호표
     let t = box.querySelector(`.hTag[data-cid="${id}"]`);
     if (!t) { t = document.createElement('div'); t.className = 'hTag'; t.dataset.cid = id; t.dataset.act = 'cust'; t.dataset.id = c.id; box.appendChild(t); }

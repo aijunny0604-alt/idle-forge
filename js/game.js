@@ -386,8 +386,8 @@ function spawnRegular(R) {
   S.customers.push(c);
   emitEv('custIn', c);
 }
-function spawnCustomer() {
-  if (Math.random() < REG_CHANCE) {
+function spawnCustomer(forceKind) {
+  if (!forceKind && Math.random() < REG_CHANCE) {
     const here = new Set(S.customers.map(c => c.reg));
     const cand = REGULARS.filter(r => r.stage <= S.stage && !here.has(r.id));
     if (cand.length) return spawnRegular(pick(cand));
@@ -398,6 +398,7 @@ function spawnCustomer() {
   for (let i = 0; i < roles.length; i++) { if (x < w[i]) { role = roles[i]; break; } x -= w[i]; }
   let kind = pick(role.wants);
   if (kind !== 'any' && !BLUEPRINTS.some(b => b.kind === kind && S.bps[b.id])) kind = BLUEPRINTS.filter(b => S.bps[b.id]).map(b => b.kind)[0];
+  if (forceKind) { kind = forceKind; role = roles[0]; }   // 첫 판매 길잡이 손님: 가장 소박한 손님이 방금 만든 종류를 찾아옴
   const maxMetal = Math.max(...METALS.filter(m => metalOpen(m.id)).map(m => m.tier));
   const showBoost = S.show.filter(x => x.g >= 2).length * 0.04 + fameBoost();
   const c = {
@@ -905,17 +906,26 @@ export function perSec() {
   const rv = refValue();
   let branch = 0;
   for (const b of S.branches) branch += rv * 0.02 * S.demand[b.kind];
-  branch *= Math.pow(1.5, S.up.manager) * Math.pow(1.12, S.up.route);
+  branch *= Math.pow(1.25, S.up.manager) * Math.pow(1.12, S.up.route);   // 지점은 '곁들이' 수입 — 직접 단조가 주 수입(2026-12-18 재조정)
   return {
     branch,
     rep: S.show.reduce((a, it) => a + GRADES[it.g].rep * 0.03, 0) + S.branches.length * 0.5,
     star: S.up.mineStar * 0.15, abyss: S.up.mineAbyss * 0.03,
   };
 }
-export const workInterval = () => 14 / Math.max(1, S.up.appr) * Math.pow(0.88, S.up.furnace);
+/* 도제 속도: 사람이 늘수록 체감(√에 가깝게) — 예전 14/명수·0.88^화로는 14명·화로9에서 0.3초마다 1점이 나와 방치 수입이 직접 판매의 6배를 넘었음 */
+export const workInterval = () => 54 / Math.pow(Math.max(1, S.up.appr), 0.45) * Math.pow(0.96, S.up.furnace);
+export const OFFLINE_EFF = 0.6, OFFLINE_MAX_H = 8;   // 자리를 비운 동안은 6할만, 최대 8시간
+let apprRestNoted = false, firstBuyerAt = 0;
 function apprenticeCraft(quiet) {
   const sel = S.work;
   if (!S.bps[sel.bp] || !canCraft(sel)) return null;
+  // 창고에 쌓아 두라고 했는데 창고가 꽉 찼으면 쉰다(예전엔 꽉 차면 전부 도매로 넘겨 무한 수입이 됐음)
+  if (sel.dest !== 'sell' && S.inv.length >= invCap()) {
+    if (!quiet && !apprRestNoted) { apprRestNoted = true; emitEv('toast', '🧺 창고가 가득 차 도제들이 쉬고 있어요 — 손님에게 팔거나 도제 공방에서 「일반·고급은 바로 도매」로 바꿔 주세요'); }
+    return null;
+  }
+  apprRestNoted = false;
   payCraft(sel);
   const g = rollGrade(0.3, sel.gem, false);
   const it = makeItem(sel, g, 0.3);
@@ -964,6 +974,12 @@ export function step(dt) {
     if (ready && S.customers.filter(c => !c.quest).length < maxQ) spawnCustomer();   // 의뢰 손님은 줄 자리를 차지하지 않음
     S.nextCustAt = t + rnd(0.7, 1.3) * interval * (ready ? 1 : 0.15);
   }
+  // 첫 판매 길잡이: 아직 한 번도 못 팔았는데 창고 물건을 원하는 손님이 없으면, 그걸 찾는 손님을 곧 부른다
+  // (플레이테스트: 첫 물건을 만든 뒤 단검·무기 손님만 와서 첫 판매까지 4분 넘게 걸림)
+  if (!S.stats.sold && S.inv.length && !S.customers.some(c => !c.quest && S.inv.some(it => custMatches(c, it)))) {
+    // 바로 부른다 → 공개 진열장에 「🤝 ○○에게 팔러 가기」가 첫 버튼으로 뜬다. 같은 손님이 그냥 떠나면 30초 뒤 다시
+    if (t >= firstBuyerAt) { firstBuyerAt = t + 30000 / SPEED; spawnCustomer(BP[S.inv[0].bp].kind); }
+  }
   for (const c of [...S.customers]) {
     if (HOLD) c.born += dt * 1000 / SPEED;
     c.patience = Math.max(0, 100 - (t - c.born) / (c.life / SPEED) * 100);
@@ -978,8 +994,9 @@ export function step(dt) {
   tickAuction(); tickReviews(); tickQuests(); tickShop(); tickBounty(); tickLot();
 }
 export function offline() {
-  const el = Math.min((now() - (S.last || now())) / 1000, 8 * 3600);
-  if (el < 30) return null;
+  const away = Math.min((now() - (S.last || now())) / 1000, OFFLINE_MAX_H * 3600);
+  if (away < 30) return null;
+  const el = away * OFFLINE_EFF;   // 비운 시간의 6할만큼 일한 것으로
   const before = { gold: S.gold, rep: S.rep, crafted: S.stats.crafted };
   const p = perSec();
   S.gold += p.branch * el; S.stats.earned += p.branch * el; S.rep += p.rep * el;
@@ -991,7 +1008,7 @@ export function offline() {
   }
   if (S.auction) tickAuction();
   const revs = []; for (const p of [...S.pendingRev]) { S.pendingRev = S.pendingRev.filter(x => x !== p); revs.push(genReview(p)); }
-  return { revs, el, gold: S.gold - before.gold, rep: S.rep - before.rep, n, best: made.sort((a, b) => b.g - a.g).slice(0, 3) };
+  return { revs, el: away, gold: S.gold - before.gold, rep: S.rep - before.rep, n, best: made.sort((a, b) => b.g - a.g).slice(0, 3) };
 }
 export function chron(html) { S.chron.push({ t: now(), html }); if (S.chron.length > 200) S.chron.shift(); emitEv('chron'); }
 export function teaser() {

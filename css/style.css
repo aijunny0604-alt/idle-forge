@@ -585,3 +585,8 @@ body.town .comboPill,body:has(#modal:not(.hidden)) .comboPill{display:none}
 @keyframes kenburns{from{transform:scale(1.02)}to{transform:scale(1.1) translate(-1.5%,-1%)}}
 .introTitle{text-align:center;position:relative;z-index:1}
 .introTitle+.sub{text-align:center}
+
+/* 첫 판매 길잡이: 팔 수 있는 손님 카드를 은은한 황동 숨결로 짚어 줌(처음 3번만, ui.js .cq.guide) */
+#custQ .cq.guide{outline:1px solid var(--fg-brass2,#e6c88a);outline-offset:2px;animation:cqGuide 1.6s ease-in-out infinite}
+#custQ .cq.guide .cqH{color:var(--fg-brass2,#e6c88a);font-weight:600}
+@keyframes cqGuide{0%,100%{outline-color:rgba(230,200,138,.35)}50%{outline-color:rgba(230,200,138,.95)}}
