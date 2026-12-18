@@ -28,8 +28,8 @@ export const CAST = {
 const T = (o) => o;
 export const CHAPTERS = [
   { stage: 0, title: '1장 · 녹슨 망치',
-    intro: [['rine', '…쓰레기 더미에서 이런 게 나올 줄이야. 녹슬었는데도 손에 착 감겨.'], ['dork', '어이, 꼬마. 그 망치 버린 거 아니다. …뭐, 쓸 줄 안다면 가져가든가.'], ['rine', '쓸 줄 알아요. 우리 아버지가 대장장이였거든요.'], ['dork', '그럼 증명해 봐. 고물 뒤져서 쇠붙이 모으고, 하나 두드려서 팔아 와.']],
-    steps: [T({ t: 'scav', n: 1, skip: true, text: '🧺 고물 더미에서 쇠붙이 줍기' }), T({ t: 'make', n: 1, text: '🔨 아무 물건이나 하나 만들기' }), T({ t: 'sale', n: 1, text: '💰 오른쪽 손님 카드를 눌러 처음으로 팔기' }), T({ t: 'stage', n: 1, text: '🏠 골목 대장간 임대하기' })],
+    intro: [['rine', '…쓰레기 더미에서 이런 게 나올 줄이야. 녹슬었는데도 손에 착 감겨.'], ['dork', '어이, 꼬마. 그 망치 버린 거 아니다. …뭐, 쓸 줄 안다면 가져가든가.'], ['rine', '쓸 줄 알아요. 우리 아버지가 대장장이였거든요.'], ['dork', '그럼 증명해 봐. 거기 쇠붙이로 하나 두드려서 팔아 와.']],
+    steps: [T({ t: 'scav', n: 1, skip: true, auto: true, text: '🧺 고물 더미에서 쇠붙이 줍기' }), T({ t: 'make', n: 1, text: '🔨 아무 물건이나 하나 만들기' }), T({ t: 'sale', n: 1, text: '💰 오른쪽 손님 카드를 눌러 처음으로 팔기' }), T({ t: 'stage', n: 1, text: '🏠 골목 대장간 임대하기' })],
     outro: [['dork', '허, 진짜 대장간을 얻었구나. 비 새는 지붕이지만 네 화로다.'], ['rine', '고마워요, 도르크 아저씨! 이제 진짜 불을 지필 수 있어요!']],
     reward: { gold: 60, tix: 1 } },
   { stage: 1, title: '2장 · 골목의 불씨',
@@ -135,8 +135,9 @@ function check() {
     let st = mainStep(), moved = false;
     // skip 단계(재료 줍기 같은 길잡이)는 뒤 단계를 이미 해냈으면 건너뛴 것으로 친다
     const laterDone = () => Object.entries(S.mq.ahead || {}).some(([i, p]) => +i > S.mq.step && p > 0) || (S.mq.ch === 0 && S.stats.crafted > 0);
-    while (st && (progOf(st, S.mq.prog) >= st.n || (st.skip && laterDone()))) {
-      toast(`📖 메인 퀘스트 — ✔ ${st.text}`); SFX.good();
+    // auto 단계(1장 고물 줍기): 시작 재료로 바로 만들 수 있으니 첫 제작 앞을 막지 않게 조용히 넘긴다(고물 뒤지기는 도르크 서브 퀘스트로)
+    while (st && (st.auto || progOf(st, S.mq.prog) >= st.n || (st.skip && laterDone()))) {
+      if (!st.auto) { toast(`📖 메인 퀘스트 — ✔ ${st.text}`); SFX.good(); }
       S.mq.step++; moved = true; st = mainStep();
       const A = S.mq.ahead || {}; S.mq.prog = A[S.mq.step] || 0; delete A[S.mq.step];
     }

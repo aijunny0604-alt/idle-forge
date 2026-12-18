@@ -179,12 +179,12 @@ async function forge() {
   { const s = toScreen(v3(-3.6, 1.6, 0.5)); U.judgePop(s.x, s.y, quench); }
   CS.quench(v3(-3.75, 0.75, 0.55));
   FX.splash(v3(-3.75, 0.75, 0.55)); SFX.hiss(); shake(0.02);
-  await wait(0.9);
+  await wait(0.6);
   smith.anim.carry = false; CS.drop();
-  // 4. 공개
+  // 4. 공개 — 쇼케이스 카드가 바로 뜨고, 리네는 그 뒤에서 모루로 돌아간다(걷는 동안 빈 화면 대기 없앰)
   const q = 0.25 * heat + 0.5 * (hits.reduce((a, b) => a + b, 0) / 3) + 0.25 * quench + ham.q;
   const items = G.finishForge(job, q, false, sp);
-  await walkTo(smith, SPOT.anvil.p, SPOT.anvil.r);
+  const back = walkTo(smith, SPOT.anvil.p, SPOT.anvil.r);
   camTo('reveal'); let sellTo = null;
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
@@ -195,6 +195,7 @@ async function forge() {
     const r = await U.revealCard(it, i, items.length);
     if (r === 'show') G.toShowcase(it.id); else if (r === 'sell') G.wholesale(it); else if (r?.startsWith?.('cust:')) sellTo = +r.slice(5);
   }
+  await back;
   hideReveal(); hideRevealFx(); U.closeModal(); camTo('home');
   smith.anim.faceR = SPOT.home.r;
   CS.end();

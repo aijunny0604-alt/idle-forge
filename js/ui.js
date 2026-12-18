@@ -172,6 +172,7 @@ const qBar = (p, n) => `<div class="qBar"><i style="width:${Math.min(100, p / n 
 function goalHtml() {
   const c = Q.mainCh(), st = Q.mainStep();
   let h = `<button class="gTog" data-act="goalTog" aria-label="퀘스트 펼치기/접기"></button>`;
+  document.body.classList.toggle('firstMake', !!(st && S.mq.started && st.t === 'make' && !S.stats.crafted));   // 첫 제작 전: 하단 '제작' 버튼을 은은하게 짚어 준다
   if (c && S.mq.started && st) {
     const p = Q.progOf(st, S.mq.prog);
     h += `<div class="qM" data-act="quests"><div class="gl"><span class="qTag main">메인</span>${c.title}</div><b>${st.text}</b>${st.n > 1 ? qBar(p, st.n) : ''}</div>`;
@@ -192,7 +193,7 @@ function pQuest() {
   const c = Q.mainCh();
   let h = '<div class="sec">📖 메인 퀘스트</div>';
   if (c) {
-    h += `<div class="qCard main"><b class="qcT">${c.title}</b>${!S.mq.started ? '<p class="hint">곧 이야기가 시작돼요.</p>' : ''}<ol class="qSteps">${c.steps.map((st, i) => { const done = S.mq.started && i < S.mq.step, cur = S.mq.started && i === S.mq.step; return `<li class="${done ? 'ok' : cur ? 'cur' : ''}">${done ? '✔' : cur ? '▶' : '○'} ${st.text}${cur && st.n > 1 ? ` <em>${fmt(Q.progOf(st, S.mq.prog))}/${fmt(st.n)}</em>` : ''}</li>`; }).join('')}</ol><div class="qRew">🎁 장 보상 ${Q.rewardText(c.reward)}</div></div>`;
+    h += `<div class="qCard main"><b class="qcT">${c.title}</b>${!S.mq.started ? '<p class="hint">곧 이야기가 시작돼요.</p>' : ''}<ol class="qSteps">${c.steps.map((st, i) => { if (st.auto) return ''; const done = S.mq.started && i < S.mq.step, cur = S.mq.started && i === S.mq.step; return `<li class="${done ? 'ok' : cur ? 'cur' : ''}">${done ? '✔' : cur ? '▶' : '○'} ${st.text}${cur && st.n > 1 ? ` <em>${fmt(Q.progOf(st, S.mq.prog))}/${fmt(st.n)}</em>` : ''}</li>`; }).join('')}</ol><div class="qRew">🎁 장 보상 ${Q.rewardText(c.reward)}</div></div>`;
   } else h += '<p class="hint">모든 장을 마쳤어요. 이제는 자유롭게 — 신화 등급 왕관에 도전해 보세요!</p>';
   const act = Object.entries(S.sq.act), open = Q.subsOpen();
   h += `<div class="sec">📗 진행 중인 부탁 <small>${act.length}/3</small></div>`;
@@ -855,11 +856,19 @@ export const CRAFT_STYLE = {
 const STYLE_OF = { horseshoe: 'ring', axe: 'ring', dagger: 'grind', sword: 'grind', rapier: 'grind', great: 'grind', spear: 'grind', shield: 'dent', helm: 'dent', armor: 'dent', crown: 'set' };
 export const craftStyle = bp => CRAFT_STYLE[STYLE_OF[bp] || 'ring'];
 export const craftStyleId = bp => STYLE_OF[bp] || 'ring';
-/** 처음 만나는 제작법이면 하는 법 카드를 먼저 보여 준다 */
+/** 처음 만나는 제작법이면 하는 법을 알려 준다.
+    단조 무대(쇠 위 판정)에선 판정 고리 아래에 하는 법이 이미 뜨므로, 막는 카드 대신 위쪽에 짧은 한 줄만 잠깐 띄운다 */
 export function craftHowFirst(bp) {
   const id = craftStyleId(bp), st = CRAFT_STYLE[id];
   if (S.firsts['craft_' + id]) return Promise.resolve();
   S.firsts['craft_' + id] = 1; G.save();
+  if (document.body.classList.contains('forgeFocus')) {   // 단조 무대 중(곧 MGW.dieg로 쇠 위 판정)
+    const tip = document.createElement('div'); tip.className = 'howTip';
+    tip.innerHTML = `<span class="new">새 제작법</span><b>${st.icon} ${st.name}</b><small>세 번에 걸쳐 모양을 잡아요 · 하는 법은 아래 띠에</small>`;
+    document.body.appendChild(tip); SFX.good();
+    setTimeout(() => tip.classList.add('out'), 5200); setTimeout(() => tip.remove(), 5800);
+    return Promise.resolve();
+  }
   return new Promise(res => {
     const box = document.createElement('div'); box.className = 'howCard';
     box.innerHTML = `<div class="hc"><span class="new">새 제작법</span><div class="hi">${st.icon}</div><h3>${st.name}</h3><p>${st.tip}</p><div class="hk">${st.how}</div><button class="btn primary big">알겠어요!</button></div>`;
