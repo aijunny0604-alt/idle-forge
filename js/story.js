@@ -189,7 +189,7 @@ function check() {
   for (const sb of fresh) seen[sb.id] = 1;
   // 승급 직후처럼 한꺼번에 여럿 열리면 알림 한 장으로 묶는다
   if (fresh.length === 1) toast(`💌 새 부탁 — ${CAST[fresh[0].who].name}: ${fresh[0].title} <small>(퀘스트 목록에서 받기)</small>`);
-  else if (fresh.length > 1) toast(`💌 새 부탁 ${fresh.length}건 — ${fresh.map(sb => CAST[sb.who].name).join('·')} <small>(퀘스트 목록에서 받기)</small>`);
+  else if (fresh.length > 1) toast(`💌 새 부탁 ${fresh.length}건 — ${[...new Set(fresh.map(sb => CAST[sb.who].name))].join('·')} <small>(퀘스트 목록에서 받기)</small>`);
   // 서브
   for (const [id, a] of Object.entries(S.sq.act)) {
     const sb = SUB[id]; if (!sb) { delete S.sq.act[id]; continue; }
