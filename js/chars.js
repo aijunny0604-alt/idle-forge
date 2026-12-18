@@ -788,6 +788,7 @@ export function buildCharPerson(name, opts = {}) {
       tb[ua].quaternion.copy(_q.copy(rq[pa]).invert().multiply(nu));
       tb[la].quaternion.copy(_q.copy(nu).invert().multiply(nl));
       rq[ua].copy(nu); rq[la].copy(nl);
+      if (vrm) vrm.humanoid?.update?.();   // vrm.update()가 이미 정규화→원본 본 복사를 끝낸 뒤라 다시 반영(안 하면 화면에 안 보임)
     },
   };
   // ---- VRM: 표정(자동 깜빡임·기분), 시선, 스프링본 ----

@@ -261,9 +261,46 @@ function updateChar(p, dt) {
     if (A.swing >= A.swingImpact + 0.2 || !A.swingAct) { Rg.stopOneShot(0.15); A.swingAct = null; A.swing = -1; if (A.swingRes) { const r = A.swingRes; A.swingRes = null; r(); } }
   }
   Rg.update(dt);
-  // 들고 가기: 왼팔을 앞으로 (클립 위에 덮어쓰기)
+  // 들고 가기 (클립 위에 덮어쓰기): 자루 있는 무기는 왼손 주먹에 세워 쥐고, 나머지는 두 팔로 가슴 앞에 안는다
   A.carryW = lerp(A.carryW || 0, A.carry ? 1 : 0, Math.min(1, dt * 8));
-  if (A.carryW > 0.01) Rg.armPose('L', [0.08, -0.75, 0.66], [0.05, 0.05, 1], A.carryW);
+  if (A.carryW > 0.01) {
+    const w = A.carryW, m = A.carryM, hug = m && A.carryGrip == null;
+    if (hug) {
+      Rg.armPose('L', [0.22, -0.82, 0.5], [-0.62, 0.2, 0.76], w);
+      Rg.armPose('R', [-0.22, -0.82, 0.5], [0.62, 0.2, 0.76], w);
+      Rg.grip = { r: 0.5 * w, l: 0.5 * w };
+    } else {
+      Rg.armPose('L', [0.2, -0.86, 0.4], [0.06, 0.45, 0.89], w);
+      Rg.grip = { r: 0, l: w };
+    }
+    if (m) placeCarry(p, m, hug, A.carryGrip);
+  }
+}
+/** 들고 가는 물건을 손(또는 두 손 사이)에 맞춘다 — 손 부착점 좌표계와 상관없이 몸 기준으로 세움 */
+const _caC = new THREE.Vector3(), _cbC = new THREE.Vector3(), _cqC = new THREE.Quaternion(), _ceC = new THREE.Euler();
+function placeCarry(p, m, hug, gripY) {
+  const [aR, aL] = p.P.arms;
+  aL.hand.updateWorldMatrix(true, false); p.root.worldToLocal(aL.hand.getWorldPosition(_caC));
+  if (hug) {
+    aR.hand.updateWorldMatrix(true, false); p.root.worldToLocal(aR.hand.getWorldPosition(_cbC));
+    _caC.add(_cbC).multiplyScalar(0.5); _caC.z -= 0.04; _caC.y -= m.userData.carryH * 0.18;   // 두 손 사이(중심 기준 아이템), 손이 위쪽을 받치게 살짝 아래·가슴 쪽
+    m.position.copy(_caC); m.rotation.set(-0.12, 0, 0);
+  } else {
+    // 칼날이 위로, 어깨 쪽으로 살짝 기대게. 쥐는 점(gripY)이 주먹 중심에 오도록
+    _cqC.setFromEuler(_ceC.set(-0.3, 0, 0.28));   // 머리(칼끝)는 얼굴을 가리지 않게 바깥으로
+    m.quaternion.copy(_cqC);
+    m.position.copy(_caC).sub(_cbC.set(0, gripY * m.scale.y, 0).applyQuaternion(_cqC));
+  }
+}
+/** 자루 있는 무기 → 쥐는 높이(아이템 좌표, buildItem이 중심 맞춘 뒤 기준). 그 외는 null = 두 팔로 안고 간다 */
+const HILTED = new Set(['dagger', 'sword', 'great', 'rapier', 'axe', 'spear']);
+function carryGripY(bp, m) {
+  if (!HILTED.has(bp)) return null;
+  let best = null, bh = 0;   // 제일 긴 원기둥 = 손잡이(가죽 감개/나무 자루)
+  m.traverse(o => { const h = o.isMesh && o.geometry.type === 'CylinderGeometry' && o.geometry.parameters.height; if (h > bh) { bh = h; best = o; } });
+  if (!best) return null;
+  const y = best.position.y + best.parent.position.y;
+  return bh > 0.5 ? y - bh * 0.28 : y;   // 긴 자루(도끼·창)는 아래쪽을 쥔다
 }
 
 /* ---------- 손님 ---------- */
@@ -316,7 +353,13 @@ export async function customerLeave(cid, happy, item) {
   const p = W.customers.get(cid); if (!p) return;
   p.leaving = true; layoutQueue();
   if (happy) {
-    if (item) { const m = buildItem(item); m.scale.setScalar(0.5); m.rotation.z = -0.6; p.P.arms[1].hand.add(m); p.anim.carry = true; }
+    if (item && p.rig) {
+      const m = buildItem(item), gy = carryGripY(item.bp, m);
+      const sz = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
+      if (gy == null) { const k = Math.min(0.5, 0.34 / Math.max(sz.x, sz.y, sz.z, 0.01)); m.scale.setScalar(k); m.userData.carryH = sz.y * k; }
+      else m.scale.setScalar(0.5);
+      p.root.add(m); Object.assign(p.anim, { carry: true, carryM: m, carryGrip: gy });
+    } else if (item) { const m = buildItem(item); m.scale.setScalar(0.5); m.rotation.z = -0.6; p.P.arms[1].hand.add(m); p.anim.carry = true; }
     p.setMood('smile'); cheer(p, 0.7); FX.hearts(p.root.position.clone().add(v3(0, 1.8, 0)), 6);
     await wait(1.1);
   } else { p.setMood('sad'); await wait(0.5); }

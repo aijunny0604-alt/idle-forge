@@ -190,6 +190,17 @@ export function nameItem(id, name, engr) {
 const rollLikes = () => Math.random() < 0.55 ? pick(['light', 'heavy']) : undefined;
 export const likesIt = (c, it) => !!(c && c.likes && it && (it.form || 'std') === c.likes);
 
+/** 종류별로 말이 되는 무작위 옵션만 (검에 막기 확률 같은 조합 방지). 옛 세이브의 옵션 문자열은 그대로 둔다 */
+const OPT_BY = {
+  weapon: ['치명타 확률', '공격 속도', '내구도', '기절 확률', '생명력 흡수', '방어 관통'],
+  shield: ['막기 확률', '내구도', '기절 확률', '행운'],
+  armor:  ['내구도', '이동 속도', '막기 확률', '행운'],
+  tool:   ['내구도', '행운', '이동 속도', '치명타 확률'],
+  acc:    ['치명타 확률', '생명력 흡수', '행운', '이동 속도', '공격 속도'],
+};
+const OPT_BP = { boots: ['이동 속도', '내구도', '행운', '막기 확률'], gloves: ['공격 속도', '치명타 확률', '내구도', '막기 확률'], cloak: ['이동 속도', '내구도', '행운', '생명력 흡수'], helm: ['내구도', '기절 확률', '막기 확률', '행운'] };
+const optPool = bp => [...(OPT_BP[bp] || (bp === 'shield' ? OPT_BY.shield : OPT_BY[BP[bp]?.kind]) || OPTS)];
+
 export function makeItem(sel, g, q) {
   const bp = BP[sel.bp], m = MT[sel.metal], gm = GM[sel.gem];
   let name = `${m.name} ${bp.name}`;
@@ -197,8 +208,9 @@ export function makeItem(sel, g, q) {
   if (g >= 3) name += ` 「${pick(EPITHET)}」`;
   const opts = [];
   if (gm.opt) opts.push(`${gm.opt} +${Math.round(rnd(5, 10 + g * 6))}%`);
-  const pool = [...OPTS];
-  for (let i = 0; i < [0, 1, 1, 2, 3, 4][g]; i++) opts.push(`${pool.splice(Math.floor(Math.random() * pool.length), 1)[0]} +${Math.round(rnd(2, 5 + g * 6))}%`);
+  const fm0 = formOf(sel), taken = [gm.opt, fm0.id === 'std' ? null : fm0.opt];
+  const pool = optPool(sel.bp).filter(o => !taken.includes(o));
+  for (let i = 0; i < [0, 1, 1, 2, 3, 4][g] && pool.length; i++) opts.push(`${pool.splice(Math.floor(Math.random() * pool.length), 1)[0]} +${Math.round(rnd(2, 5 + g * 6))}%`);
   let k = (1 + m.tier * 0.9) * Math.pow(GRADES[g].mult, 0.5) * (0.8 + 0.4 * q);
   const u = sel.uniq && UQ[sel.uniq];
   if (u) { name = `${u.pre} ${name} ✦`; opts.unshift(`${u.icon} ${u.opt}`); k *= 1 + (u.mult - 1) * 0.25; }
