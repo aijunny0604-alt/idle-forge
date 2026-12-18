@@ -356,11 +356,13 @@ function calibrate(rig, src, tgt, map, hipsT, hipsS) {
     hipsParentQ: relQuat(ht.parent, rig, new THREE.Quaternion()),
   };
 }
+const _qRig = new THREE.Quaternion();
 /** 보정 정보로 src 현재 포즈를 tgt 본에 적용. rq: 이름→리그 기준 월드 회전(출력) */
 function applyRetarget(C, rig, src, sb, tb, rq, hipK = 0.5, soft = 0) {
-  rig.updateMatrixWorld(true);
-  const rigInv = rig.getWorldQuaternion(new THREE.Quaternion()).invert();
-  src.updateMatrixWorld(true);
+  // 성능: 리그 자신·조상만 갱신(예전엔 rig 하위 VRM 본 수백 개를 매 프레임 강제 재계산) — 아래에서 쓰는 건 src 트리 월드 행렬뿐
+  rig.updateWorldMatrix(true, false);
+  const rigInv = rig.getWorldQuaternion(_qRig).invert();
+  const g = src._allow; src._allow = 1; src.updateMatrixWorld(true); src._allow = g;
   for (const c of C.cal) {
     sb[c.s].matrixWorld.decompose(_v, _q, _s);
     const w = _q.premultiply(rigInv).multiply(c.qs).multiply(c.qt);
@@ -815,8 +817,14 @@ export function buildCharPerson(name, opts = {}) {
     if (vrm.lookAt) {
       if (CH.lookTarget && vrm.lookAt.target !== CH.lookTarget) { vrm.lookAt.target = CH.lookTarget; vrm.lookAt.autoUpdate = true; }
     }
-    vrm.update(dt);
+    // 성능: 손님·도제(springLow)는 머리카락·치마 흔들림을 약 40Hz 이하로만 계산(dt 누적 → 물리 속도는 같음). 리네는 매 프레임
+    const sbm = vrm.springBoneManager;
+    if (!opts.springLow || !sbm) { vrm.update(dt); return; }
+    sbAcc += dt;
+    vrm.springBoneManager = null; vrm.update(dt); vrm.springBoneManager = sbm;
+    if (sbAcc >= 0.024) { sbm.update(Math.min(sbAcc, 0.05)); sbAcc = 0; }
   }
+  let sbAcc = 0;
   R.setBase('idle', 0);
   if (R.base) R.base.time = Math.random() * R.base.getClip().duration;
   R.update(0);
@@ -835,6 +843,10 @@ export function buildCharPerson(name, opts = {}) {
     });
   }
 
+  // 성능: src(애니메이션 원본 뼈 68개)는 applyRetarget에서 이미 이번 프레임 월드 행렬을 계산했다 →
+  // 렌더 직전 장면 전체 갱신 때 같은 트리를 다시 돌지 않게 막는다(인물 10명이면 프레임당 행렬 약 700개 절약)
+  src.updateMatrixWorld = function (force) { if (this._allow) THREE.Object3D.prototype.updateMatrixWorld.call(this, force); };
+  src._allow = 0; R._src = src;
   const person = {
     root, P, s: 1, rig: R, glb: name, meshes, vrm,
     setMood(m) { person.mood = m; person.moodT = 0; moodKey = MOOD[m] || null; moodT = moodKey ? 2.5 : 0; },

@@ -14,7 +14,7 @@ await Promise.race([charsReady, new Promise(r => setTimeout(r, 12000))]);
 /** GLB가 있으면 리깅 캐릭터, 없으면 기존 절차 모델 */
 export function makePerson(glbName, procOpts, height) {
   if (glbName && hasChar(glbName)) {
-    try { const p = buildCharPerson(glbName, { height }); shareSkeletons(p.root); return p; } catch (e) { console.warn('[chars] build failed', glbName, e); }
+    try { const p = buildCharPerson(glbName, { height, springLow: glbName !== 'rine' }); shareSkeletons(p.root); return p; } catch (e) { console.warn('[chars] build failed', glbName, e); }
   }
   return buildPerson(procOpts);
 }
@@ -76,6 +76,9 @@ export function initWorld(container) {
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 7, bottom: -7, near: 1, far: 30 });
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+  // 성능: 그림자 맵(드로콜 약 135개)은 두 프레임에 한 번만 다시 그린다 — 빛·방은 고정이고 인물 그림자 1프레임 지연은 눈에 안 띔
+  // (렌더러는 던전과 공유하므로 렌더러 전체 autoUpdate가 아니라 이 빛 하나만)
+  sun.shadow.autoUpdate = false; sun.shadow.needsUpdate = true; W.sun = sun;
   scene.add(sun, sun.target);
 
   W.room = buildRoomV2(scene); // env.js (CC0 에셋 키트), 실패 시 내부에서 buildRoom으로 대체
@@ -537,6 +540,15 @@ export function workpiece(sel, stage) {
   return m;
 }
 
+/* 성능: three는 '반투명 + 양면' 재질을 뒷면·앞면 두 번 그리며 그때마다 needsUpdate(프로그램 조회)를 건다 → 매 프레임 재질 11개 × 2회 × 그림자·후처리 패스.
+   방 안 얇은 판(창유리·햇살 기둥·불꽃)은 한 번에 그려도 모양이 같아 forceSinglePass로 묶는다. 방 에셋이 비동기로 늘어나므로 가끔 다시 훑는다 */
+function singlePassRoom() {
+  const room = W._roomG || (W._roomG = W.scene.getObjectByName('roomV2'));
+  const set = m => { if (m.transparent && m.side === THREE.DoubleSide && !m.forceSinglePass) m.forceSinglePass = true; };
+  room?.traverse(o => { if (o.material) [].concat(o.material).forEach(set); });
+  for (const f of W.room?.alley?.flames || []) if (f.m?.material) [].concat(f.m.material).forEach(set);
+}
+
 /* ---------- 매 프레임 ---------- */
 export function updateWorld(dt) {
   clockT += dt;
@@ -545,6 +557,8 @@ export function updateWorld(dt) {
   // 성능: 배경 인물(줄 3번째부터 서서 기다리는 손님·도제)은 두 프레임에 한 번 갱신(dt 누적) + 건너뛰는 프레임엔
   // 그 인물 하위 노드(뼈 수백 개)의 월드 행렬 재계산도 생략. 앞줄 손님·걷는 손님·리네는 매 프레임 그대로
   const fr = W._fr = ((W._fr || 0) + 1) & 1023, half = GFX.bgHalf;
+  if ((fr & 127) === 1) singlePassRoom();
+  if ((fr & 1) === 0 || !half) W.sun.shadow.needsUpdate = true;   // '높음' 프리셋이면 매 프레임
   for (const [, p] of W.customers) {
     const A = p.anim, bg = half && p.rig && (p.qi ?? 0) >= 2 && !p.leaving && A && A.mode !== 'walk' && !(A.cheer > 0) && !(A.swing >= 0);
     p._acc = (p._acc || 0) + dt;
