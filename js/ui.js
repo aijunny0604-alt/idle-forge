@@ -358,7 +358,7 @@ function pCraft() {
         <div class="cstyle">제작법 <b>${craftStyle(sel.bp).icon} ${craftStyle(sel.bp).name}</b> <small>${craftStyle(sel.bp).how}</small></div>
         <div>예상가 <b>${fmt(lo)} ~ ${fmt(hi)}</b> <small>(신화면 ${fmt(top)})</small></div>
         <div class="probs">${GRADES.map((g, i) => `<span style="--gc:${g.color}" title="${g.name}">${g.name} ${(pn[i] * 100).toFixed(pn[i] < .01 ? 2 : 1)}%<em>→${(pr[i] * 100).toFixed(pr[i] < .01 ? 2 : 1)}%</em></span>`).join('')}</div>
-        <small class="dim">보통 솜씨 → 완벽한 단조일 때 확률</small></div>` : ''}
+        <small class="dim">보통 솜씨 → 완벽한 단조일 때 확률</small><button class="probTog in" data-act="probTog">접기 ▴</button></div>` : ''}
     </div></div>`;
   const ms = G.mastery(sel);
   if (G.isMastered(sel)) h += `<div class="mastery done"><div><b>⚡ 숙련 완료</b> <small>손이 기억하는 조합 · 미니게임 없이 품질 ${Math.round(G.quickQ(sel) * 100)}%로 제작</small></div>
@@ -639,23 +639,27 @@ export function heartCard(ev) {
   const box = document.createElement('div'); box.className = 'battle heart'; box.dataset.act = 'dock'; box.dataset.id = 'rev';
   const g = ev.gift ? [...Object.entries(ev.gift.gems || {}).map(([k, n]) => `💎 ${GM[k].name} ×${n}`), ...Object.entries(ev.gift.mats || {}).map(([k, n]) => `⛏️ ${MT[k].name} ×${n}`)].join(' · ') : '';
   box.innerHTML = `<div class="bt">♥ 호감 상승</div><div class="bb"><div class="bi big">${ev.R.icon}</div><div class="bx"><b>${esc(ev.R.name)}</b> ${hearts(ev.heart)}<p>${esc(ev.line)}</p>${g ? `<div class="gift">🎁 선물: ${g}</div>` : ''}</div></div>`;
-  $('#battleBox').appendChild(box);
-  setTimeout(() => { box.classList.add('out'); setTimeout(() => box.remove(), 500); }, 6500);
+  placeCard(box, 6500);
 }
+/* 소식 카드(호감·전설·전투)도 제작 창·쇼케이스·미니게임이 열려 있으면 모아 뒀다가 닫힌 뒤 하나씩 */
+const cardHeld = [];
+function placeCard(box, ms, onShow) {
+  if (focusOpen()) { cardHeld.push([box, ms, onShow]); return; }
+  $('#battleBox').appendChild(box); onShow?.();
+  setTimeout(() => { box.classList.add('out'); setTimeout(() => box.remove(), 500); }, ms);
+}
+setInterval(() => { if (cardHeld.length && !focusOpen() && !$('#battleBox').children.length) placeCard(...cardHeld.shift()); }, 1200);
 export function legendCard({ e, L }) {
   const box = document.createElement('div'); box.className = 'battle legend'; box.dataset.act = 'dock'; box.dataset.id = 'rev';
   box.innerHTML = `<div class="bt">🎵 ${L.name} 무기 탄생</div><div class="bb"><div class="bi"><img src="${itemIcon(e.it, 96)}"></div><div class="bx"><b style="color:${GRADES[e.it.g].color}">${esc(e.it.name)}</b><p>${esc(e.owner)}의 손에서 적 ${e.kills}을 쓰러뜨렸다. 사람들이 이 무기를 만든 대장간을 묻기 시작했다.</p></div></div>`;
-  $('#battleBox').appendChild(box);
-  setTimeout(() => { box.classList.add('out'); setTimeout(() => box.remove(), 500); }, 7000);
+  placeCard(box, 7000);
 }
 /** 전투 소식 카드 (별 4개 이상) */
 export function battleNews(r) {
   const box = document.createElement('div'); box.className = 'battle'; box.dataset.act = 'dock'; box.dataset.id = 'rev';
   box.innerHTML = `<div class="bt">⚔️ 전투 소식</div><div class="bb"><div class="bi"><img src="${itemIcon(r.it, 96)}"><i class="slash"></i></div>
     <div class="bx"><b>${esc(r.who)}</b> ${stars(r.stars)}<p>${esc(r.text)}</p>${r.dmg ? `<div class="dmg big">💥 <span>0</span></div>` : ''}</div></div>`;
-  $('#battleBox').appendChild(box);
-  if (r.dmg) { const el = box.querySelector('.dmg span'); const t0 = performance.now(); const up = () => { const k = Math.min(1, (performance.now() - t0) / 900); el.textContent = Math.round(r.dmg * (1 - Math.pow(1 - k, 3))).toLocaleString(); if (k < 1) requestAnimationFrame(up); }; setTimeout(up, 500); }
-  setTimeout(() => { box.classList.add('out'); setTimeout(() => box.remove(), 500); }, 7000);
+  placeCard(box, 7000, () => { if (r.dmg) { const el = box.querySelector('.dmg span'); const t0 = performance.now(); const up = () => { const k = Math.min(1, (performance.now() - t0) / 900); el.textContent = Math.round(r.dmg * (1 - Math.pow(1 - k, 3))).toLocaleString(); if (k < 1) requestAnimationFrame(up); }; setTimeout(up, 500); } });
 }
 export function questOpen(cid) {
   const c = S.customers.find(x => x.id === cid), q = G.questOf(c); if (!q) return;
@@ -812,7 +816,7 @@ export function heatGame(diff, anchor) {
     html: `<div class="mg heat" style="left:${Math.min(innerWidth - 120, pos.x + 120)}px;top:${Math.max(40, pos.y - 260)}px">
       <div class="mgT">🔥 가열</div><div class="therm"><div class="zone" style="bottom:${(c - hw) * 100}%;height:${hw * 200}%"><i style="bottom:30%;height:40%"></i></div><div class="needle"></div></div>
       <div class="mgH">빨갛게 달아오르면<br><kbd>Space</kbd> / 클릭!</div></div>`,
-    frame(t, box) { const x = 0.5 - 0.5 * Math.cos(t / T * Math.PI * 2); box.querySelector('.needle').style.bottom = (x * 100) + '%'; this.x = x; W.fireBoost = 1 + x * 0.9; mgw('heat', { x, c, hw }); if (t > T * 3.5) return { score: 0.15 }; },
+    frame(t, box) { const x = 0.5 - 0.5 * Math.cos(t / T * Math.PI * 2); box.querySelector('.needle').style.bottom = (x * 100) + '%'; this.x = x; W.fireBoost = 1 + x * 0.4; mgw('heat', { x, c, hw }); if (t > T * 3.5) return { score: 0.15 }; },
     press() { const d = Math.abs(this.x - c); return { score: d < hw * 0.4 ? 1 : d < hw ? 0.75 : Math.max(0.15, 0.55 - d * 2) }; },
   });
 }
@@ -1146,7 +1150,7 @@ document.addEventListener('click', e => {
   if (a === 'craftStep') { stop(); UI.craftStep = Math.max(0, Math.min(CRAFT_LAST, +el.dataset.id)); SFX.click(); renderPanel(); }
   else if (a === 'selBp') UI.craftStep = 1;
   else if (a === 'selForm') { stop(); S.sel.form = el.dataset.id; UI.craftStep = 2; SFX.click(); renderPanel(); }
-  else if (a === 'probTog') { stop(); UI.probOpen = !UI.probOpen; SFX.click(); renderPanel(); if (UI.probOpen) setTimeout(() => $('#panel .probBox')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 30); }
+  else if (a === 'probTog') { stop(); UI.probOpen = !UI.probOpen; SFX.click(); renderPanel(); if (UI.probOpen) setTimeout(() => $('#panel .probBox')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 30); }   // 가운데 정렬은 작은 화면에서 '자세히'를 머리띠 밑으로 밀어 올림
   else if (a === 'selMetal') UI.craftStep = 3;
   else if (a === 'selGem') UI.craftStep = 4;
   else if (a === 'scSug') { stop(); const inp = $('#card .scName'); if (inp) { inp.value = el.dataset.n; inp.dispatchEvent(new Event('input')); inp.classList.remove('pop'); void inp.offsetWidth; inp.classList.add('pop'); } SFX.click(); }

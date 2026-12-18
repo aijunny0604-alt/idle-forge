@@ -462,7 +462,7 @@ export function updateWorld(dt) {
   // 불꽃
   const t = clockT;
   for (const f of W.street ? W.room.alley.flames : W.room.flames) { const k = 1 + Math.sin(t * 9 + f.ph) * 0.18 + Math.sin(t * 23 + f.ph) * 0.08; f.m.scale.set(1, k * (W.fireBoost || 1), 1); f.m.position.y = f.base + (k - 1) * 0.1; }
-  W.room.furnaceLight.intensity = (5 + Math.sin(t * 13) * 0.8 + Math.sin(t * 7.3) * 0.6) * (W.fireBoost || 1);
+  W.room.furnaceLight.intensity = (5 + Math.sin(t * 13) * 0.8 + Math.sin(t * 7.3) * 0.6) * (W.fireBoost || 1) * (W.fireDim ?? 1);   // fireDim: 가열 근접 샷에서 화덕 앞이 하얗게 날아가지 않게(craftstage)
   if (Math.random() < dt * 6 * (W.fireBoost || 1)) FX.ember(W.firePos);
   if (Math.random() < dt * (W.street ? 1.6 : 0.8)) FX.smoke(W.smokePos, 1, W.street ? '#c8c0b8' : '#e8ded4');
   if (Math.random() < dt * 3) FX.dust(v3(R(-1, 1), R(0.5, 3), R(-2.5, 0)));

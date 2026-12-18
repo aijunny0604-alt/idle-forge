@@ -51,6 +51,12 @@ const HEAT = [
 ].map(([h, c, e, i]) => [h, new THREE.Color(c), new THREE.Color(e), i]);
 function heatColor(h, mat, steel) {
   h = clamp(h, 0, 1);
+  if (steel && h < 0.38) {   // 식는 쇠: 강철 회색 위에 남은 열이 붉게 살짝 비침(검붉은 갈색 금지)
+    const k = clamp((h - 0.1) / 0.28, 0, 1), kk = k * k;
+    mat.color.copy(steel).lerp(HEAT[2][1], kk * 0.7);
+    mat.emissive.copy(HEAT[2][2]); mat.emissiveIntensity = 0.5 * kk;
+    return;
+  }
   let i = 0; while (i < HEAT.length - 2 && h > HEAT[i + 1][0]) i++;
   const a = HEAT[i], b = HEAT[i + 1], t = (h - a[0]) / (b[0] - a[0]);
   mat.color.copy(a[1]).lerp(b[1], t);
@@ -110,7 +116,8 @@ function buildMetal(sel) {
   const fin = buildItem({ ...sel, g: 0 }, true), sz = fin.userData.size;
   const up = UPRIGHT.has(sel.bp);   // 왕관·투구·갑옷은 모루 위에 세워서
   const L = SPAN * (LONG.has(sel.bp) ? 1.16 : 1), sc = up ? 0.25 / Math.max(sz.x, sz.y, sz.z, 0.01) : L / Math.max(sz.x, sz.y, 0.01);
-  fin.scale.setScalar(sc);
+  const thick = LONG.has(sel.bp) && !up ? [1.2, 1.4] : [1, 1];   // [날 폭, 두께] (물건 공간 X, Z)
+  fin.scale.set(sc * thick[0], sc, sc * thick[1]);
   fin.traverse(o => {
     if (!o.isMesh || o.userData.isOutline) return;
     const e = o.material?.emissive;
@@ -118,7 +125,7 @@ function buildMetal(sel) {
     else o.visible = false;
   });
   // 거친 반제품(최종 실루엣의 바닥 면적을 따라감) / 처음 막대
-  const fw = Math.max(0.05, Math.min(0.24, sz.x * sc)), fl = Math.max(0.12, sz.y * sc);
+  const fw = Math.max(0.05, Math.min(0.24, sz.x * sc * thick[0])), fl = Math.max(0.12, sz.y * sc);
   const blank = new THREE.Mesh(new THREE.BoxGeometry(lerp(0.075, fw, 0.6), lerp(0.3, fl, 0.8), 0.04), mat);
   const bar = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.3, 0.055), mat);
   const ol = (m, t) => { const o = new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({ color: '#2b1d16', side: THREE.BackSide })); o.scale.setScalar(1 + t); o.userData.isOutline = true; m.add(o); };
@@ -154,7 +161,7 @@ function roughOf(sel, fin, sc, mat, ol, up) {
   const r = fin.clone(true);
   if (bp === 'crown') r.scale.set(sc * 1.04, sc * 0.55, sc * 1.04);
   else if (up) r.scale.set(sc * 1.08, sc * 0.72, sc * 1.08);
-  else r.scale.set(sc * 1.06, sc * 0.86, sc * 1.18);
+  else r.scale.set(fin.scale.x * 1.06, sc * 0.86, fin.scale.z * 1.18);
   return r;
 }
 const _ba = new THREE.Box3(), _bb = new THREE.Box3(), _bc = new THREE.Vector3(), _bd = new THREE.Vector3();
@@ -461,7 +468,7 @@ export function quench(pos) {
 export function drop() { S.dip = null; if (S.m) { S.m.removeFromParent(); } }
 
 export function end(silent) {
-  MGW.on = null; MGW.dieg = false; clearTimeout(zoomT); S.zoom = null; S.inFire = null;
+  MGW.on = null; MGW.dieg = false; clearTimeout(zoomT); S.zoom = null; S.inFire = null; W.fireDim = 1;
   if (S.tongs) S.tongs.removeFromParent();
   clearRunes();
   if (S.ind) { S.ind.g.removeFromParent(); S.ind.gem.removeFromParent(); S.ind = null; }
@@ -481,6 +488,7 @@ export function tick(dt) {
   if (S.cool) S.heat = Math.max(0.22, S.heat - dt * 0.022);
   if (S.quenching) { S.qT += dt; S.heat = Math.max(0, S.heat - dt * 2.6); }
   heatColor(S.heat, u.mat, u.steel);
+  W.fireDim = lerp(W.fireDim ?? 1, S.inFire ? 0.5 : 1, Math.min(1, dt * 4));   // 화덕 옆 근접 샷: 불빛 절반(눈부심 금지)
   tickTongs(); tickRunes(dt);
   if (S.dip) {   // 담금질: 0.12초 만에 수면으로, 이어서 천천히 가라앉음
     const d = S.dip; d.t += dt;

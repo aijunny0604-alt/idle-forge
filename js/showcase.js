@@ -10,6 +10,7 @@ import { formScale } from './game.js';
 let R = null, scene, cam, ped, ring, holder, back, raf = 0, cur = null;
 const ease = k => 1 - Math.pow(1 - k, 3);
 const LONG = ['sword', 'dagger', 'great', 'rapier', 'spear', 'axe'];
+const BLADE = ['sword', 'great', 'rapier'];
 
 function init() {
   R = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -57,7 +58,8 @@ export function mountShowcase(host, it) {
     if (t) { o.material = o.material.clone(); o.material.uniforms.thickness.value = t.value * 0.4; }
     else if (k > 2.2) o.visible = false;
   });
-  m.scale.set(k * fs[0], k * fs[1], k * fs[2]);
+  const wide = BLADE.includes(it.bp) ? 1.4 : 1;   // 긴 칼날은 세로로 키우면 바늘처럼 가늘어 보임 → 폭·두께만 보강
+  m.scale.set(k * fs[0] * wide, k * fs[1], k * fs[2] * wide);
   const inner = new THREE.Group(); inner.add(m); holder.add(inner);
   const h = sz.y * k * fs[1];
   inner.position.y = -0.4 + h / 2 + 0.06;

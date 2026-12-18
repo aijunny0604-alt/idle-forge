@@ -1075,6 +1075,8 @@ body.forgeFocus #mini .mg.quench{top:auto!important;bottom:calc(5.2vh + 14px)!im
 }
 .recipe{position:relative}
 .recipe .probTog{position:absolute;top:10px;right:14px;margin:0}
+.recipe .probTog.in{position:static;display:block;margin:6px 0 0 auto}
+.probBox{scroll-margin:84px 0 110px}   /* 펼쳤을 때 위 머리띠·아래 '직접 단조하기' 버튼에 가리지 않게 */
 #modal.showcase .icName{display:none}
 .scQ{bottom:auto;top:56px;left:auto;right:16px;text-align:right;animation:scPop .5s .65s var(--cz-bounce) backwards}
 .scQ b{font-size:17px}

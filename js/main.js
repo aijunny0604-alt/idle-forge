@@ -477,7 +477,7 @@ Q.preloadPortraits();
 Q.initStory({
   toast: m => U.toast(m),
   onChange: () => { if (UI.panel === 'quest') U.renderPanel(); },
-  canTalk: () => document.body.classList.contains('ready') && !UI.busy && !W.mg && document.getElementById('modal').classList.contains('hidden') && !document.querySelector('.howCard,.vn,.enhMg,.runeMg,.uqPop,.scavMg,.mineMg,#fade'),
+  canTalk: () => document.body.classList.contains('ready') && document.body.dataset.panel !== 'craft' && !document.body.classList.contains('forgeFocus') && !document.body.classList.contains('mgOn') && !UI.busy && !W.mg && document.getElementById('modal').classList.contains('hidden') && !document.querySelector('.howCard,.vn,.enhMg,.runeMg,.uqPop,.scavMg,.mineMg,#fade'),
 });
 // 마지막에 마을에 있었으면 마을에서 시작 (?town 으로 강제)
 if (!fresh && (/[?&]town/.test(location.search) || G.S.town?.at === 'town')) setTimeout(() => import('./town/index.js').then(m => m.enterTown({ map: new URLSearchParams(location.search).get('town') || G.S.town?.map || 'town' })), 300);
