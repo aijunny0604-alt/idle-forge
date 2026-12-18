@@ -356,25 +356,41 @@ const PENDING_SPAWN = new Set();
 const CUST_VARIANTS = { farmer: ['cust_baker', 'cust_fisher', 'cust_miner', 'cust_elder', 'cust_granny', 'cust_girl', 'cust_boy'], wanderer: ['cust_miner', 'cust_fisher', 'cust_merchant'], adventurer: ['cust_merchant'], collector: ['cust_elder', 'cust_granny', 'cust_merchant'], noble: ['cust_merchant'] };
 const VARIANT_OF = new Map();
 const vrmOk = g => CH.vrmNames?.has(g) && !CH.vrmFailed?.has(g);
-const activeGlbs = () => [...W.customers.values()].filter(p => !p.leaving).map(p => p.glb);
+/* 겉모습 가족: 파일은 달라도 같은 바탕 모델이라 나란히 서면 쌍둥이로 보이는 것끼리(2026-12-19 라인업 캡처로 확인)
+   - 엘프 전신복: adventurer(초록 머리)·mia·sera(남색 머리, 사실상 동일)
+   - 분홍 프릴 드레스: hilda·cust_granny·noble */
+const LOOK = { adventurer: 'elfSuit', mia: 'elfSuit', sera: 'elfSuit', hilda: 'frill', cust_granny: 'frill', noble: 'frill' };
+const lookOf = g => LOOK[g] || g;
+const glbOfCust = c => c.reg ? c.reg.replace(/^r_/, '') : (VARIANT_OF.get(c.id) || c.role);
+/** 지금 줄에 있는(도착 전 VRM 로딩 중인 손님 포함) 겉모습 가족 — 로딩 중인 손님을 빼면 둘이 동시에 같은 모습을 고르는 틈이 생겼다 */
+function usedLooks(exceptId) {
+  const s = new Set();
+  for (const p of W.customers.values()) if (!p.leaving && p.cid !== exceptId) s.add(lookOf(p.glb));
+  for (const c of gameS.customers) if (c.id !== exceptId && !W.customers.has(c.id) && (c.reg || VARIANT_OF.has(c.id))) s.add(lookOf(glbOfCust(c)));
+  return s;
+}
 function customerGlb(c) {
   if (c.reg) return c.reg.replace(/^r_/, '');
   if (!VARIANT_OF.has(c.id)) {
-    // 줄에 똑같은 사람이 나란히 서지 않게: 지금 서 있는 손님과 겹치지 않는 모습을 먼저 고른다(역할 기본형 반·마을 사람 변형 반)
-    const used = new Set(activeGlbs()), vs = (CUST_VARIANTS[c.role] || []).filter(vrmOk);
-    const free = vs.filter(g => !used.has(g)), roleFree = !used.has(c.role);
+    // 줄에 똑같은(또는 쌍둥이처럼 닮은) 사람이 서지 않게: 겹치지 않는 겉모습 가족을 먼저 고른다(역할 기본형 반·마을 사람 변형 반)
+    const used = usedLooks(c.id), vs = (CUST_VARIANTS[c.role] || []).filter(vrmOk);
+    const free = vs.filter(g => !used.has(lookOf(g))), roleFree = !used.has(lookOf(c.role));
     let v;
-    if (roleFree && (!free.length || Math.random() < 0.5)) v = null;
+    if (roleFree && (!free.length || Math.random() < 0.5)) v = c.role;
     else if (free.length) v = free[Math.floor(Math.random() * free.length)];
-    else v = vs.length && Math.random() < 0.5 ? vs[Math.floor(Math.random() * vs.length)] : null;   // 다 겹치면 아무거나 + 색 변형(spawnCustomerModel)
+    else {   // 역할 모습·변형이 다 겹치면: 아무 마을 사람 변형 중 안 겹치는 것 → 그래도 없으면 색 변형(spawnCustomerModel)
+      const any = [...new Set(Object.values(CUST_VARIANTS).flat())].filter(g => vrmOk(g) && !used.has(lookOf(g)));
+      v = any.length ? any[Math.floor(Math.random() * any.length)] : c.role;
+    }
     VARIANT_OF.set(c.id, v);
   }
   const v = VARIANT_OF.get(c.id);
   return v && vrmOk(v) ? v : c.role;
 }
 /* 같은 모습이 이미 줄에 있으면 머리·옷 색을 바꿔 다른 사람처럼(VRM 재질은 인스턴스 전용이라 다른 손님에 번지지 않음) */
-const HAIR_TINT = ['#ffffff', '#b98a62', '#8fa6d6', '#d48a78', '#9a9a9a'];
-const CLOTH_TINT = ['#ffffff', '#a9cf9a', '#d4a8dc', '#9fbedf', '#e0c27a'];
+// 곱하기라 어둡게만 바뀜 → 예전 옅은 색(초록×연갈색 = 그대로 초록)은 구분이 안 돼서 색 방향이 확실히 다른 값으로
+const HAIR_TINT = ['#ffffff', '#8a5a36', '#ff9a6a', '#6a7ab8', '#4a4040'];
+const CLOTH_TINT = ['#ffffff', '#c8604a', '#5a7ad0', '#e0b04a', '#8a6aa8'];
 function tintPerson(p, k) {
   if (!k) return;
   const h = new THREE.Color(HAIR_TINT[k % HAIR_TINT.length]), cl = new THREE.Color(CLOTH_TINT[k % CLOTH_TINT.length]);
@@ -404,11 +420,16 @@ export function spawnCustomerModel(c) {
   }, CH.meta[glb]?.h ? CH.meta[glb].h * (c.reg ? 1 : R(0.96, 1.04)) : undefined);
   setupAnimator(p);
   if (p.rig) p.idleClip = ['idle', 'wait', 'idle', 'talk'][Math.floor(Math.random() * 4)];
-  if (p.rig && !c.reg) {   // 같은 모습끼리 아직 안 쓴 가장 작은 색 번호(0 = 원래 색)
-    const usedK = new Set([...W.customers.values()].filter(q => !q.leaving && q.glb === glb).map(q => q.tintK || 0));
-    let k = 0; while (usedK.has(k)) k++;
-    p.tintK = k; tintPerson(p, k);
+  if (p.rig) {   // 같은 겉모습 가족끼리 아직 안 쓴 가장 작은 색 번호(0 = 원래 색). 단골은 고유 모습이라 색을 안 바꾼다
+    const kin = [...W.customers.values()].filter(q => !q.leaving && q.rig && lookOf(q.glb) === lookOf(glb));
+    const usedK = new Set(kin.map(q => q.tintK || 0)), nextK = () => { let k = 1; while (usedK.has(k)) k++; usedK.add(k); return k; };
+    if (!c.reg) { const k = usedK.has(0) ? nextK() : 0; usedK.add(k); p.tintK = k; tintPerson(p, k); }
+    else {   // 단골이 왔는데 원래 색 그대로인 닮은 손님이 서 있으면 그 손님 쪽 색을 바꾼다
+      p.tintK = 0;
+      for (const q of kin) if (!q.isReg && !q.tintK) { q.tintK = nextK(); tintPerson(q, q.tintK); }
+    }
   }
+  p.isReg = !!c.reg;
   p.glb = glb;
   // 성능: 손님 VRM은 그림자 맵 패스 생략(발밑 원형 그림자 있음) — 손님 4명이 그림자 패스에 메쉬 ~66개를 더하던 비용
   if (p.rig) p.root.traverse(o => { if (o.isMesh) o.castShadow = false; });
@@ -418,10 +439,20 @@ export function spawnCustomerModel(c) {
   layoutQueue();
   return p;
 }
+/* 줄 순서 = 게임 손님 목록(S.customers) 순서 — 머리 위 번호표·손님 카드와 같은 기준.
+   (예전엔 W.customers 삽입 순서를 써서, VRM 로딩이 늦은 손님이 나중에 등장하면 번호 2가 1보다 왼쪽에 서는 역전이 생김)
+   목록에서 막 빠졌지만 아직 떠나기 전(말풍선 0.9초)인 손님은 원래 자리를 지킨다(이전 순번 - 0.5). */
+function queueOrder() {
+  const ord = new Map(gameS.customers.map((c, i) => [c.id, i]));
+  return [...W.customers.values()].filter(p => !p.leaving)
+    .map(p => ({ p, k: ord.has(p.cid) ? ord.get(p.cid) : (p.qi ?? 99) - 0.5 }))
+    .sort((a, b) => a.k - b.k).map(e => e.p);
+}
 export function layoutQueue() {
   let i = 0;
-  for (const [, p] of W.customers) {
-    if (p.leaving) continue;
+  const list = queueOrder();
+  W._qSig = list.map(p => p.cid).join();
+  for (const p of list) {
     const Q = W.street ? QUEUE_ST : QUEUE_IN;
     p.qi = i;   // 줄 순서(성능: 3번째부터는 배경 인물로 보고 반 속도 갱신)
     const s = Q[Math.min(i, Q.length - 1)], extra = Math.max(0, i - Q.length + 1), q = s.p.clone().add(v3(-0.3 * extra, 0, -0.5 * extra)); i++;   // 5번째부터: 4번 뒤쪽으로(카드·노점 쪽으로 밀려나지 않게)
@@ -558,6 +589,8 @@ export function updateWorld(dt) {
   // 그 인물 하위 노드(뼈 수백 개)의 월드 행렬 재계산도 생략. 앞줄 손님·걷는 손님·리네는 매 프레임 그대로
   const fr = W._fr = ((W._fr || 0) + 1) & 1023, half = GFX.bgHalf;
   if ((fr & 127) === 1) singlePassRoom();
+  // 손님 목록 순서가 바뀌면(앞 손님이 떠남·늦게 로딩된 손님 등장) 줄을 다시 세운다 — 번호표 순서와 서 있는 순서를 항상 맞춤
+  if (W.customers.size && (fr & 7) === 0 && queueOrder().map(p => p.cid).join() !== W._qSig) layoutQueue();
   if ((fr & 1) === 0 || !half) W.sun.shadow.needsUpdate = true;   // '높음' 프리셋이면 매 프레임
   for (const [, p] of W.customers) {
     const A = p.anim, bg = half && p.rig && (p.qi ?? 0) >= 2 && !p.leaving && A && A.mode !== 'walk' && !(A.cheer > 0) && !(A.swing >= 0);
