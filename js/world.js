@@ -123,9 +123,15 @@ export const CAM = {
   shop:    { pos: v3(1.2, 4.6, 7.8), look: v3(3.6, 1.0, 0.6) },
   junk:    { pos: v3(1.6, 3.3, 3.6), look: v3(3.0, 0.85, -2.4) },
 };
+// 공방(1단계~) 기본 화면은 골목보다 조금 더 낮고 가깝게: 모루·화덕·리네가 주인공 (손님 줄 x≈4.55는 화면 안 유지)
+const HOME_KEYS = ['home', 'homeM', 'homeP'];
+const HOME_BASE = Object.fromEntries(HOME_KEYS.map(k => [k, { pos: CAM[k].pos.clone(), look: CAM[k].look.clone() }]));
+const HOME_IN = { pos: v3(-0.05, -0.45, -0.75), look: v3(-0.05, -0.08, 0) };
 /** 단계별 무대 전환: 0단계 = 골목 노숙 터 */
 export function setStageLook(stage) {
   const street = stage === 0, R = W.room;
+  for (const k of HOME_KEYS) { CAM[k].pos.copy(HOME_BASE[k].pos); CAM[k].look.copy(HOME_BASE[k].look); if (!street) { CAM[k].pos.add(HOME_IN.pos); CAM[k].look.add(HOME_IN.look); } }
+  if (W.cam && CAM[W.cam.name] && W.cam.name.startsWith('home')) { W.cam.tPos.copy(CAM[W.cam.name].pos); W.cam.tLook.copy(CAM[W.cam.name].look); }
   for (const o of R.indoor) o.visible = !street;
   R.alley.visible = street;
   W.firePos = street ? v3(-3.7, 1.0, -2.2) : v3(-3.7, 0.5, -2.05);
@@ -412,6 +418,8 @@ export function syncShowcase(items) {
     m.scale.setScalar(sc); m.position.copy(slot);
     W.scene.add(m); W.showItems.push({ m, it, ph: Math.random() * 6 });
   });
+  // 선반 채움 소품: 내 물건이 놓인 칸은 비켜 준다
+  (W.room.shelfFill || []).forEach((f, i) => { f.visible = i >= items.length; });
 }
 
 /* ---------- 아이템 공개 ---------- */

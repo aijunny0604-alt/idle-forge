@@ -146,7 +146,7 @@ function buildMetal(sel) {
   stages.forEach((s, i) => { s.visible = i === 0; (up && i >= 2 ? rUp : r).add(s); });
   centerOn(fin, up);   // 손잡이를 뺀 쇠 부분이 모루 가운데(망치 아래)에 오게 (도끼 머리가 모루 끝에 걸리지 않게)
   alignTo(rough, fin, up);
-  g.userData = { r, mat, stages, steel: new THREE.Color(MT[sel.metal]?.c?.[1] || '#9aa0a8'), L };
+  g.userData = { r, mat, stages, steel: new THREE.Color(sel.metal === 'scrap' ? '#7e7870' : (MT[sel.metal]?.c?.[1] || '#9aa0a8')), L };   // 고철 c[1]은 녹슨 갈색 → 식으면 나무처럼 보여 쇳빛 회색(models.js metalMat과 같은 값)
   return g;
 }
 /** 2단계 모양: 물건마다 '만드는 중'으로 읽히게

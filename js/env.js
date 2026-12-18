@@ -104,6 +104,7 @@ function normGeo(g) {
 /* ---------- 배치 헬퍼 ----------
    P(name, [x,y,z], ry=0, s=1|[sx,sy,sz], rx=0, rz=0) */
 const P = (n, p, ry = 0, s = 1, rx = 0, rz = 0) => ({ n, p, r: [rx, ry, rz], s: Array.isArray(s) ? s : [s, s, s] });
+const SHELF_Y = 1.98;   // 공방 긴 선반 위 진열품 중심 높이
 const _q = new THREE.Quaternion(), _e = new THREE.Euler();
 function partMatrix(pt) {
   _e.set(pt.r[0], pt.r[1], pt.r[2], 'YXZ'); _q.setFromEuler(_e);
@@ -276,13 +277,45 @@ function buildAll() {
   room.add(bake(props, { name: 'props' }));
   // 러그 (Blender에서 짠 테두리 무늬 러그)
   // → 모루와 계산대 사이 통로 깔개로 조금 작게 (가운데 덩그러니 → 동선 위에)
-  room.add(bake([P('Rug_Woven', [0.55, 0.012, 0.45], 0, [0.82, 1, 0.8])], { cast: false, name: 'rug' }));
+  room.add(bake([P('Rug_Woven', [0.95, 0.012, 0.5], 0, [0.74, 1, 0.74])], { cast: false, name: 'rug' }));
   // 앞쪽 양옆: 계산대 옆 팔 물건 통(칼·도끼·방패) + 왼쪽 광석 자루·상자 (가운데는 비워 동선·UI)
   room.add(bake([
     P('Barrel', [2.2, 0, 1.6], 0.3, [0.72, 0.7, 0.72]), P('Crate', [2.2, 0.64, 1.6], 0.4, 0.38),
     P('Shield', [2.75, 0.02, 1.75], -0.6, 0.7, -0.3),
     P('Sack', [-2.75, 0, 1.75], 1.8, 0.55), P('Sack', [-2.3, 0, 2.05], 0.4, 0.5), P('Crate', [-3.25, 0, 2.15], 0.5, 0.5),
   ], { name: 'foreProps' }));
+  // 작업 구역 앞쪽(빈 바닥 → 쓰임 있는 자리): 숫돌, 쇠막대 원자재 상자, 반쯤 된 칼날 올린 작은 작업대
+  // 리네 동선(모루 뒤 ↔ 계산대·물통)과 손님 줄(x≈4.55)을 피해 앞쪽 왼편에만 둔다
+  const work = new THREE.Group(); work.name = 'workFore'; room.add(work);
+  work.add(bake([
+    P('Workbench', [-0.42, 0, 0.88], 0.1, [0.4, 0.8, 0.4]),
+    P('Box_Crate', [-0.75, 0, -0.1], 0.35, 0.5),
+    P('Bucket_Wood', [-1.25, 0, 1.2], 0.4, 0.5),
+  ], { name: 'workForeKit' }));
+  {
+    const ironM = new THREE.MeshToonMaterial({ color: '#6b6560', gradientMap: grad });
+    const darkM = new THREE.MeshToonMaterial({ color: '#3e3934', gradientMap: grad });
+    const woodM = new THREE.MeshToonMaterial({ color: '#8a5a32', gradientMap: grad });
+    const stoneM = new THREE.MeshToonMaterial({ color: '#a29a8c', gradientMap: grad });
+    const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; work.add(m); return m; };
+    // 상자 위로 삐죽 나온 쇠막대(원자재)
+    for (let i = 0; i < 5; i++) add(new THREE.BoxGeometry(0.045, 0.56, 0.045), i % 2 ? darkM : ironM, -0.85 + i * 0.05, 0.45, -0.15 + (i % 3) * 0.045, 0.12 - i * 0.05, 0, (i - 2) * 0.06);
+    // 작업대 위: 반쯤 다듬은 칼날(검은 단조 표면) + 손잡이 감기 전 슴베 + 집게
+    const top = 0.8 * 0.95, bz = 0.84, bx = -0.42;
+    add(new THREE.BoxGeometry(0.5, 0.016, 0.065), darkM, bx, top, bz, 0, 0.16, 0);
+    add(new THREE.BoxGeometry(0.13, 0.025, 0.025), woodM, bx - 0.31, top + 0.004, bz + 0.05, 0, 0.16, 0);
+    add(new THREE.BoxGeometry(0.34, 0.012, 0.02), ironM, bx + 0.08, top + 0.01, bz + 0.16, 0, -0.35, 0);
+    add(new THREE.BoxGeometry(0.34, 0.012, 0.02), ironM, bx + 0.08, top + 0.01, bz + 0.19, 0, -0.28, 0);
+    // 숫돌: 돌 바퀴 + 나무 틀 + 손잡이 (물통 왼쪽 앞, 리네 담금질 자리와 떨어지게)
+    const gs = new THREE.Group(); gs.position.set(-2.05, 0, 1.45); gs.rotation.y = 0.65; gs.scale.setScalar(0.85); work.add(gs);
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.11, 20), stoneM); wheel.rotation.x = PI / 2; wheel.rotation.z = PI / 2; wheel.position.y = 0.52; wheel.castShadow = true; gs.add(wheel);
+    for (const s of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.56, 0.06), woodM); leg.position.set(s * 0.11, 0.28, 0); leg.castShadow = true; gs.add(leg);
+      const ft = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.5), woodM); ft.position.set(s * 0.11, 0.025, 0); ft.castShadow = true; gs.add(ft); }
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.36, 8), darkM); axle.rotation.z = PI / 2; axle.position.y = 0.52; gs.add(axle);
+    const crank = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.03), darkM); crank.position.set(0.19, 0.45, 0); gs.add(crank);
+    const trough = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.46), woodM); trough.position.set(0, 0.24, 0); trough.castShadow = true; gs.add(trough);
+    R.grindWheel = wheel;
+  }
   // 모루 둘레 바닥 그을음(오래 일한 자리)
   const wear = new THREE.Mesh(new THREE.CircleGeometry(1.15, 32), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(128, 128, (g, w, h) => {
     const r = g.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2); r.addColorStop(0, 'rgba(40,22,12,.42)'); r.addColorStop(0.6, 'rgba(40,22,12,.2)'); r.addColorStop(1, 'rgba(40,22,12,0)');
@@ -307,11 +340,19 @@ function buildAll() {
     P('Shelf_Bottles', [0, 2.55, -0.03], 0, 1.05),
     P('Books', [0.38, 3.23, -0.02], 0.3, 0.8), P('Bottle', [-0.42, 3.23, 0], 0, 0.8), P('Vase', [-0.15, 3.23, -0.02], 0, 0.45),
   ], { name: 'shelf' }));
+  // 진열 슬롯: 0~3 = 긴 선반(눈높이, 먼저 채움), 4~7 = 장 위
   R.slots = [];
-  for (let r = 0; r < 2; r++) {
-    const y = 0.95 + r * 1.0;
-    for (let c = 0; c < 4; c++) R.slots.push(V(3.3 - 0.9 + c * 0.6, y + 0.32, -3.2));
-  }
+  for (let c = 0; c < 4; c++) R.slots.push(V(3.3 - 0.9 + c * 0.6, SHELF_Y, -3.28));
+  for (let c = 0; c < 4; c++) R.slots.push(V(3.3 - 0.9 + c * 0.6, 1.27, -3.2));
+  // 빈 선반 자리 채움(완성품 진열): 플레이어가 진열한 물건이 그 칸을 차지하면 숨김 (world.syncShowcase)
+  R.shelfFill = [
+    bake([P('Sword', [0, 0, 0], 0, 0.5, 0, 0.18)], { name: 'fill0' }),
+    bake([P('Shield', [0, 0, 0], 0, 0.42, -0.25)], { name: 'fill1' }),
+    bake([P('Axe', [0, 0, 0], 0, 0.6, 0, -0.35)], { name: 'fill2' }),
+    bake([P('Pickaxe', [0, 0, 0], 0.3, 0.5, 0, 0.3)], { name: 'fill3' }),
+  ];
+  const fillY = [0.22, 0.2, 0.22, 0.2];
+  R.shelfFill.forEach((f, i) => { const s = R.slots[i]; f.position.set(s.x - 3.3, SHELF_Y - 0.27 + fillY[i], s.z + 3.42 - 0.04); shelf.add(f); });
 
   /* --- 계산대 (world.js가 y=π/2 회전, (3.7,0,0.55)로 옮김; 로컬 -z = 주인 쪽) --- */
   const counter = new THREE.Group(); counter.position.set(3.0, 0, 1.25); room.add(counter); R.counter = counter;
@@ -328,7 +369,8 @@ function buildAll() {
 
   /* --- 랜턴 (흔들림: 그룹 원점 = 매달린 점) --- */
   const lantern = new THREE.Group(); lantern.position.set(1.0, 4.05, 0.2); room.add(lantern); R.lantern = lantern;
-  const lmesh = bake([P('Lantern_Hanging', [0, -0.8, 0], 0, 0.57)], { name: 'lantern' }); lantern.add(lmesh);
+  // 랜턴은 그림자를 드리우지 않음(햇빛에 바닥 가운데 검은 얼룩이 생기던 원인)
+  const lmesh = bake([P('Lantern_Hanging', [0, -0.8, 0], 0, 0.57)], { name: 'lantern', cast: false }); lantern.add(lmesh);
   const ll = new THREE.PointLight('#ffd08a', 2.2, 5, 1.8); ll.position.y = -0.62; lantern.add(ll);
 
   /* --- 간판 (오른쪽 벽 끝 기둥에 매단 팔) --- */
