@@ -270,9 +270,18 @@ export function openPanel(name) {
   $('#panel').classList.remove('hidden'); $('#panel').dataset.p = name; document.body.dataset.panel = name;
   $('#panelTitle').textContent = PANELS[name];
   document.querySelectorAll('#dock button').forEach(b => b.classList.toggle('on', b.dataset.id === name));
+  $('#moreBtn')?.classList.toggle('on', !!$(`#dockMoreBox [data-id="${name}"]`));
   renderPanel(); W.onPanel?.(true);
 }
 export function closePanel() { popScene('market'); W.onPanel?.(false); UI.panel = null; UI.live = null; $('#panel').classList.add('hidden'); delete document.body.dataset.panel; document.querySelectorAll('#dock button').forEach(b => b.classList.remove('on')); }
+/** 하단 메뉴 '더보기' — 자주 안 쓰는 5개(도감·성장·사업·후기·연대기)를 접어 둔 작은 서랍 */
+export function dockMore(open) {
+  const box = $('#dockMoreBox'), btn = $('#moreBtn'); if (!box) return;
+  const on = open ?? box.classList.contains('hidden');
+  box.classList.toggle('hidden', !on); btn.classList.toggle('open', on); btn.setAttribute('aria-expanded', on);
+}
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.dockMore')) dockMore(false); }, true);
+addEventListener('keydown', e => { if (e.key === 'Escape') dockMore(false); });
 export function renderPanel() {
   const b = $('#panelBody'); UI.live = null;
   const f = { hunt: pHunt, craft: pCraft, inv: pInv, market: pMarket, codex: pCodex, grow: pGrow, biz: pBiz, rev: pRev, chron: pChron, quest: pQuest }[UI.panel];

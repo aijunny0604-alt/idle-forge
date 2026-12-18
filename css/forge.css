@@ -145,6 +145,22 @@ h1,h2,h3,.sec,.gl,#panel h2,#card h2,.vnName b,#banner{font-family:var(--fg-seri
 #dock button.on span{color:var(--fg-brass2)}
 #dock button.on::before{left:8px;right:8px;bottom:-1px;width:auto;height:2px;margin:0;border-radius:0;background:var(--fg-brass);box-shadow:none}
 #dock button .bdg,#dock button i.n,#dock button .dot{border-radius:2px}
+/* 더보기 서랍: 도감·성장·사업·후기·연대기를 접어 두는 작은 황동 선반 (독 바로 위, 오른쪽 맞춤) */
+#dock{overflow:visible}
+#dock .dockMore{position:relative;display:flex;margin-left:3px;padding-left:5px;border-left:1px solid var(--fg-brassL)}
+#moreBtn em{color:var(--fg-brass)}
+#moreBtn em svg{display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,.55))}
+#moreBtn.open{background:rgba(201,162,92,.12);box-shadow:inset 0 0 0 1px var(--fg-brassD)}
+#moreBtn.open span,#moreBtn.on span{color:var(--fg-brass2)}
+#dockMoreBox{position:absolute;right:-4px;bottom:calc(100% + 9px);display:flex;gap:2px;padding:4px;border-radius:3px;
+  background:rgba(17,12,9,.94);box-shadow:inset 0 0 0 1px var(--fg-brassD),0 6px 20px rgba(0,0,0,.5);animation:fgMoreIn .16s var(--cz-ease) both}
+#dockMoreBox.hidden{display:none}
+#dockMoreBox::after{content:'';position:absolute;right:28px;bottom:-5px;width:8px;height:8px;background:rgba(17,12,9,.94);
+  box-shadow:1px 1px 0 var(--fg-brassD);transform:rotate(45deg)}
+#dockMoreBox button{min-width:56px}
+#dockMoreBox [data-tip]::after,#moreBtn.open[data-tip]::after,#moreBtn.open[data-tip]::before{display:none}
+@media (max-width:760px){#dock .dockMore{flex:1 1 0;margin-left:0;padding-left:0}#dock .dockMore>#moreBtn{flex:1}#dockMoreBox{right:0}#dockMoreBox button{min-width:52px;flex:none}}
+@keyframes fgMoreIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 
 /* ===================== 패널 ===================== */
 #panel{width:min(380px,calc(100vw / var(--ui-scale) - 32px));bottom:96px;border-radius:4px;

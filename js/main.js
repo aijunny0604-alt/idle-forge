@@ -336,7 +336,8 @@ document.addEventListener('click', e => {
   const itemOf = iid => S.inv.find(x => x.id === iid) || S.show.find(x => x.id === iid);
   SFX.click();
   switch (a) {
-    case 'dock': UI.panel === id ? U.closePanel() : U.openPanel(id); break;
+    case 'dock': U.dockMore(false); UI.panel === id ? U.closePanel() : U.openPanel(id); break;
+    case 'dockMore': U.dockMore(); break;
     case 'town': if (!UI.busy) import('./town/index.js').then(m => m.enterTown()); break;   // 마을·들판 (js/town)
     case 'closePanel': U.closePanel(); break;
     case 'selBp': S.sel.bp = id; U.renderPanel(); break;
