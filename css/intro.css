@@ -74,7 +74,7 @@
 .itroCast{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin:6px 0 14px}
 .itroCastC{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 6px 9px;border:0;border-radius:var(--cz-r-sm,12px);
   background:var(--cz-paper,#fff);box-shadow:var(--cz-sh-card),inset 0 0 0 3px color-mix(in srgb,var(--ac,#ccc) 55%,#fff);font:inherit;color:var(--cz-ink,#5B4036);cursor:var(--cur-hand);overflow:hidden}
-.itroCastC img,.itroCastC span{width:64px;height:64px;border-radius:50%;object-fit:cover;object-position:50% 12%;background:color-mix(in srgb,var(--ac,#ccc) 30%,#fff);display:grid;place-items:center;font-size:28px}
+.itroCastC img,.itroCastC span{width:64px;height:64px;border-radius:50%;object-fit:cover;object-view-box:inset(7% 14% 43% 14%);background:color-mix(in srgb,var(--ac,#ccc) 30%,#fff);display:grid;place-items:center;font-size:28px}
 .itroCastC b{font-family:var(--fd);font-weight:400;font-size:16px}.itroCastC small{font-size:11px;color:var(--cz-dim,#A88D7F);text-align:center}
 .itroCastC:hover{transform:translateY(-2px)}
 .itroCastC.lock{opacity:.55;cursor:var(--cur-def);--ac:#ccc}

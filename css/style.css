@@ -569,7 +569,7 @@ body.town .comboPill,body:has(#modal:not(.hidden)) .comboPill{display:none}
 /* ---------- 일러스트 초상(단골·등장인물) ---------- */
 .av{overflow:hidden}
 .qWho{overflow:hidden;width:60px;height:60px}
-.av img.pt,.qWho img.pt{width:100%;height:100%;object-fit:cover;object-position:50% 8%;display:block;transform:scale(1.25);transform-origin:50% 0}
+.av img.pt,.qWho img.pt{width:100%;height:100%;object-fit:cover;object-view-box:inset(7% 14% 43% 14%);display:block;transform:none}
 .cust .av:has(img.pt){background:radial-gradient(circle at 50% 30%,#fff6e6,#f3c48e)}
 
 /* ---------- 그린 아이콘(독·HUD) ---------- */

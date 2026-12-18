@@ -677,7 +677,7 @@ body #dg .dgEnd .lootList span{border-radius:var(--cz-pill);background:#fff;box-
 #lvBox{cursor:var(--cur-hand);transition:transform .25s var(--cz-bounce)}
 #lvBox:hover{transform:translateY(-2px) scale(1.03)}
 #lvBox .ic.pt{overflow:hidden;background:radial-gradient(circle at 50% 30%,#fff,var(--cz-peach2))!important;box-shadow:0 0 0 3px #fff,0 0 0 5px var(--cz-coral)}
-#lvBox .ic.pt img{width:100%!important;height:100%!important;object-fit:cover;object-position:50% 6%;transform:scale(1.35);transform-origin:50% 0;filter:none}
+#lvBox .ic.pt img{width:100%!important;height:100%!important;object-fit:cover;object-view-box:inset(9% 17% 47% 17%);transform:none;filter:none}
 #lvBox b{color:var(--cz-coral2)}
 #lvBox .bar{width:96px}
 #lvBox small{font-size:11.5px}
@@ -827,7 +827,7 @@ body[data-panel=craft] #custQ{opacity:0;pointer-events:none}
 #modal.csM #card{width:min(860px,calc(100vw / var(--ui-scale) - 24px));padding:20px 22px 16px}
 .csTop{display:flex;gap:16px;align-items:center;padding-bottom:14px;border-bottom:var(--cz-stitch)}
 .csPt{flex:none;width:84px;height:84px;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 50% 30%,#fff,var(--cz-peach2));box-shadow:0 0 0 4px #fff,0 0 0 7px var(--cz-coral)}
-.csPt img{width:100%;height:100%;object-fit:cover;object-position:50% 6%;transform:scale(1.35);transform-origin:50% 0}
+.csPt img{width:100%;height:100%;object-fit:cover;object-view-box:inset(7% 12% 40% 12%)}
 .csId{flex:1;min-width:0}
 .csId>b{font-family:var(--fd);font-weight:400;font-size:26px}
 .csLv{font-family:var(--fd);font-size:20px;color:#fff;background:var(--cz-coral);border-radius:var(--cz-pill);padding:2px 12px;margin-left:6px;vertical-align:3px}

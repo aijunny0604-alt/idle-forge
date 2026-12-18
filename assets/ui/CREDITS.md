@@ -7,7 +7,7 @@ Steam 상용 배포 기준. 외부 자료는 CC0 이거나 상업 이용이 허�
 | 파일 | 모델 | 라이선스 | 가공 |
 |---|---|---|---|
 | `i_adv.webp` `i_biz.webp` `i_book.webp` `i_chron.webp` `i_coin.webp` `i_craft.webp` `i_fire.webp` `i_grow.webp` `i_inv.webp` `i_market.webp` `i_rep.webp` `i_review.webp` (HUD·독 아이콘 12종) | **stabilityai/stable-diffusion-xl-base-1.0** + VAE `madebyollin/sdxl-vae-fp16-fix` | CreativeML Open RAIL++-M (상업 이용 가능, 사용 제한 조항 준수) · VAE 는 MIT | 후보 4장 중 선별 → rembg(isnet-general-use)로 배경 제거 → 160px webp |
-| `keyart.webp` (타이틀 키아트, 여주인공 리네) | **cagliostrolab/animagine-xl-4.0** | CreativeML Open RAIL++-M (모델 카드: SDXL 원본 라이선스 그대로, 추가 제한 없음 — 상업 이용 가능) | 후보 8장 중 선별, webp 변환 |
+| `keyart.webp` (타이틀 키아트, 여주인공 리네) | **cagliostrolab/animagine-xl-4.0** | CreativeML Open RAIL++-M (모델 카드: SDXL 원본 라이선스 그대로, 추가 제한 없음 — 상업 이용 가능) | 2026-12-18 재제작: 이전 키아트를 원본으로 img2img(강도 0.72) + IP-Adapter(h94/IP-Adapter plus, Apache-2.0)로 새 리네 초상 참조 → 3D 모델과 같은 디자인(포니테일·크림 블라우스·가죽 앞치마)으로. 후보 6장 중 선별, webp 변환 |
 | ~~`kit2/*`~~ (아래 3행) | 2026-12 코지 개편으로 **미사용** — 어떤 CSS/JS 도 참조하지 않음, 정리 후보 | | |
 | `kit2/fr_panel.webp` `kit2/cf0~cf5.webp` | SDXL base 1.0 로 생성한 황동 액자 → 모서리/변을 잘라 9-slice 로 재구성 (cf0~5 는 등급별 색 매핑) | 위와 동일 | 배경 제거, 좌우·상하 미러, 대칭 조립 |
 | `kit2/rb.webp` (리본) `kit2/dv.webp` (장식 구분선) `kit2/gem_r/g/b/d.webp` (보석 소켓 4색) `kit2/dk.webp` (조각 나무 레일) `kit2/iv_tl/tr/bl/br.webp` (담쟁이 양피지 모서리) | SDXL base 1.0 | 위와 동일 | 검정 배경 키잉/배경 제거, 색상 변형(gem), 크롭 |
