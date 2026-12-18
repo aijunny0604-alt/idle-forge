@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { roulWheelHtml } from './roulette.js';
 import * as Q from './story.js';
 import * as G from './game.js';
@@ -150,6 +151,13 @@ export function hud(dt) {
 }
 
 /* ---------- 손님 대사 (머리 위 말풍선) ---------- */
+// 머리 꼭대기 월드 좌표: VRM은 실제 머리 뼈 위치(+머리 크기), 나무인형은 예전 키 기준. (VRM은 p.s=1이라 1.95m+로 잡혀 번호표가 벽 선반까지 떴음)
+const _hp = new THREE.Vector3();
+function headTop(p) {
+  const hb = p.vrm?.humanoid?.getNormalizedBoneNode('head');
+  if (hb) { hb.getWorldPosition(_hp); return _hp.setY(_hp.y + 0.22); }
+  return p.root.position.clone().setY(p.s * 1.95 + 0.25);
+}
 const SAYS = new Map();
 export function say(cid, text, ms = 3200) {
   let e = SAYS.get(cid)?.el;
@@ -162,7 +170,7 @@ function sayTick() {
   for (const [cid, r] of SAYS) {
     const p = W.customers.get(cid);
     if (!p || t > r.until) { r.el.classList.add('out'); setTimeout(() => r.el.remove(), 300); SAYS.delete(cid); continue; }
-    const s = toScreen(p.root.position.clone().setY(p.s * 1.95 + 0.25));
+    const s = toScreen(headTop(p));
     const w = r.el.offsetWidth / 2 + 12; r.el.style.transform = `translate(${Math.min(innerWidth - w, Math.max(w, s.x))}px,${s.y - 70}px) translateX(-50%)`;
   }
 }
@@ -223,6 +231,7 @@ function bubbles() {
   const arrivedOf = c => W.customers.get(c.id).anim.mode === 'idle';
   const matchOf = c => S.inv.some(it => G.custMatches(c, it));
   const act = list.find(c => arrivedOf(c) && matchOf(c)) || list.find(arrivedOf);
+  const tags = [];
   list.forEach((c, i) => {
     const p = W.customers.get(c.id), id = String(c.id); seen.add(id);
     let b = q.querySelector(`.cq[data-cid="${id}"]`);
@@ -244,9 +253,13 @@ function bubbles() {
     let t = box.querySelector(`.hTag[data-cid="${id}"]`);
     if (!t) { t = document.createElement('div'); t.className = 'hTag'; t.dataset.cid = id; t.dataset.act = 'cust'; t.dataset.id = c.id; box.appendChild(t); }
     t.textContent = i + 1; t.classList.toggle('on', c === act); t.classList.toggle('match', m);
-    const s2 = toScreen(p.root.position.clone().setY(p.s * 1.95 + 0.25));
-    t.style.transform = `translate(${s2.x}px,${s2.y - 6}px) translate(-50%,-100%) scale(${arrived ? 1 : 0.001})`;
+    const s2 = toScreen(headTop(p));
+    tags.push({ t, x: s2.x, y: s2.y - 6, arrived });
   });
+  // 번호표 겹침 풀기: 화면 x 순으로 훑으며 가까운(34px 안·높이 비슷) 이웃을 옆으로 밀어 줌
+  const vis = tags.filter(g => g.arrived).sort((a, b) => a.x - b.x);
+  for (let k = 1; k < vis.length; k++) { const a = vis[k - 1], b = vis[k]; if (Math.abs(a.y - b.y) < 30 && b.x - a.x < 34) b.x = a.x + 34; }
+  for (const g of tags) g.t.style.transform = `translate(${g.x}px,${g.y}px) translate(-50%,-100%) scale(${g.arrived ? 1 : 0.001})`;
   // 순서가 바뀌었을 때만 다시 정렬 (매 프레임 옮기면 애니메이션이 다시 시작됨)
   const want = list.map(c => String(c.id)), have = [...q.querySelectorAll('.cq')].map(e => e.dataset.cid).filter(x => seen.has(x));
   if (want.join() !== have.join()) want.forEach(id => q.appendChild(q.querySelector(`.cq[data-cid="${id}"]`)));

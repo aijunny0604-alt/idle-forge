@@ -374,6 +374,17 @@ body.forgeFocus #toasts .toast{opacity:.9}
 #custQ .cq.match.on{box-shadow:inset 0 0 0 1px #7fc6a4,0 4px 14px rgba(0,0,0,.45)}
 #custQ .cq.away{opacity:.8}
 #custQ .cq .cqT b{color:var(--fg-ink)}
+/* 손님 카드 줄을 얇게: 지금 응대할 손님(.on)만 펼치고, 기다리는 손님은 번호·이름·✓만 있는 한 줄(인내심은 아래 2px 선).
+   마우스를 올리거나 키보드로 고르면 그 카드만 잠깐 펼침. 1280에서 4장 330px → 약 210px */
+#custQ .cq:not(.on){padding:4px 8px 5px 5px;align-items:center;animation:none}
+#custQ .cq:not(.on) .cqN{width:20px;height:20px;font-size:12px}
+#custQ .cq:not(.on) .cqT b{font-size:13px}
+#custQ .cq:not(.on) .rqs,#custQ .cq:not(.on) .cqH{display:none}
+#custQ .cq:not(.on) .pb{position:absolute;left:4px;right:4px;bottom:2px;height:2px;margin:0}
+#custQ .cq:not(.on):is(:hover,:focus-visible) .rqs{display:flex}
+#custQ .cq:not(.on):is(:hover,:focus-visible) .pb{position:static;height:4px;margin-top:5px}
+#custQ .cq:not(.on) .okB{padding:1px 6px;font-size:11px}
+@media (max-width:1440px){#custQ{width:196px}}
 /* 골드 아이콘 (위 공통 아이콘 칸 규칙보다 우선) */
 #hud #goldIcon.coinI{background:url(../assets/ui/i_coin.webp) center/26px no-repeat,linear-gradient(180deg,#2c2118,#1a130e)!important}
 /* 작은 글자 가독성 하한 */
