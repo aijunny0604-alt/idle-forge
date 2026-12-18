@@ -39,3 +39,4 @@ Steam 상용 배포 기준. 외부 자료는 CC0 이거나 상업 이용이 허�
 | `vendor/fonts/Jua-Regular.woff2` (제목·숫자용 둥근 한글 글꼴) | Jua — The Jua Project Authors, Google Fonts 저장소 (https://github.com/google/fonts/tree/main/ofl/jua) · TTF → woff2 변환만 함 | SIL Open Font License 1.1 (전문: `vendor/fonts/OFL-Jua.txt`) — 상업 게임에 번들 가능, 글꼴 단독 판매 금지 |
 | `vendor/fonts/PretendardVariable.woff2` (본문) | Pretendard | SIL OFL 1.1 |
 | `vendor/fonts/GmarketSansBold.woff` (Jua 대체 글꼴) | Gmarket Sans | 지마켓 무료 폰트 라이선스 |
+| `vendor/fonts/NotoSerifKR-SemiBold-sub.woff2` (제목용 세리프) | Noto Serif KR — Adobe/Google (Windows 동봉 NotoSerifKR-VF.ttf) · wght 600 고정 + 게임 글자·KS X 1001 2350자 서브셋, woff2 변환 | SIL Open Font License 1.1 (전문: `vendor/fonts/OFL-NotoSerifKR.txt`) |

@@ -22,8 +22,8 @@ function init() {
   cam = new THREE.PerspectiveCamera(28, 1, 0.1, 40); cam.position.set(0, 1.05, 5.6); cam.lookAt(0, 0.62, 0);
   // 받침대: 나무 받침 + 돌 상판 + 얇은 등급색 테두리 (발광 없음)
   ped = new THREE.Group(); scene.add(ped);
-  const wood = new THREE.MeshStandardMaterial({ color: '#8a5a36', roughness: 0.85 });
-  const stone = new THREE.MeshStandardMaterial({ color: '#e9dccb', roughness: 0.7 });
+  const wood = new THREE.MeshStandardMaterial({ color: '#3a2417', roughness: 0.6 });   // 흑단 받침 (UI 흑단·황동 톤)
+  const stone = new THREE.MeshStandardMaterial({ color: '#57493d', roughness: 0.45 });
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.86, 0.22, 40), wood); base.position.y = -0.62; ped.add(base);
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.72, 0.12, 40), stone); top.position.y = -0.46; ped.add(top);
   ring = new THREE.Mesh(new THREE.TorusGeometry(0.69, 0.018, 8, 64), new THREE.MeshStandardMaterial({ color: '#cfc7ba', roughness: 0.4, metalness: 0.3 }));
