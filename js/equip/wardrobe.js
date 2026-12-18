@@ -134,7 +134,7 @@ document.addEventListener('click', e => {
   else if (a === 'wdBuy') { const r = EQ.buyShop(k, id); if (!r) G.emitEv('toast', '💰 골드가 모자라요'); else G.save(); }
   rerender();
 });
-G.on('wardrobeNew', r => { if (r.type !== 'cloth') G.emitEv('toast', `${r.icon} <b>${esc(r.name)}</b>을(를) 옷장에 넣었어요 — 🏹 모험 › 👗 옷장`); });
+G.on('wardrobeNew', r => { if (r.type !== 'cloth') G.emitEv('toast', `${r.icon} <b>${esc(r.name)}</b>${G.jo(r.name, '을').slice(r.name.length)} 옷장에 넣었어요 — 🏹 모험 › 👗 옷장`); });
 equipReady.then(() => { if (PV.person) dressPreview(); });
 if (typeof window !== 'undefined') window.__wardrobe = { WD, PV, dressPreview };
 

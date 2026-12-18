@@ -104,6 +104,20 @@ export function josa(w, a, b) {
   for (let i = w.length - 1; i >= 0; i--) { const c = w.charCodeAt(i); if (c >= 0xac00 && c <= 0xd7a3) return w + ((c - 0xac00) % 28 ? a : b); }
   return w + a;
 }
+/** 받침 보고 조사 붙이기: jo('검','을') → '검을', jo('도끼','을') → '도끼를'. t = 을·이·은·과·으로·이에요
+    (으)로는 ㄹ 받침도 '로'. 태그·숫자가 섞여도 마지막 한글 글자로 판단 */
+const JO = { 을: ['을', '를'], 이: ['이', '가'], 은: ['은', '는'], 과: ['과', '와'], 으로: ['으로', '로'], 이에요: ['이에요', '예요'] };
+export function jo(w, t) {
+  const [a, b] = JO[t] || [t, t]; w = String(w);
+  const p = w.replace(/<[^>]*>/g, '');
+  for (let i = p.length - 1; i >= 0; i--) {
+    const c = p.charCodeAt(i), d = p[i];
+    if (c >= 0xac00 && c <= 0xd7a3) { const f = (c - 0xac00) % 28; return w + (f && !(t === '으로' && f === 8) ? a : b); }
+    if (/[0-9]/.test(d)) return w + ('013678'.includes(d) && !(t === '으로' && '178'.includes(d)) ? a : b);   // 영·일·삼·육·칠·팔 → 받침
+    if (/[a-zA-Z]/.test(d)) break;
+  }
+  return w + a;
+}
 export const invCap = () => 12 + 4 * S.up.storage;
 export const showCap = () => S.stage === 0 ? 0 : Math.min(8, 2 + S.up.showcase);
 export const metalOpen = m => MT[m].stage <= S.stage;
@@ -319,7 +333,7 @@ export function finishForge(job, q, quick = false, sp = 0) {
     it.quick = quick;
     S.inv.push(it); items.push(it);
     bountyProg('craft', it.g); qProg('make', 1, it);
-    if (uq) chron(`${uq.icon} ${uq.name}을(를) 녹여 넣었다 — 「${it.name}」.`);
+    if (uq) chron(`${uq.icon} ${jo(uq.name, '을')} 녹여 넣었다 — 「${it.name}」.`);
   }
   if (q >= 0.95 && !quick) S.stats.perfect++;
   if (n === 2) emitEv('toast', '🌅 새벽 단조! 한 번에 두 점이 나왔습니다');
@@ -433,8 +447,8 @@ function heartGain(id, x) {
       if (g.mats) for (const [k, n] of Object.entries(g.mats)) S.mats[k] += n;
       ev.gift = g;
     }
-    if (st.heart === 5) chron(`<b>${R.name}</b>이(가) 평생 단골이 되었다. "${R.lines[5].replace(/"/g, '')}"`);
-    else if (st.heart === 3) chron(`${R.name}이(가) 선물을 들고 왔다.`);
+    if (st.heart === 5) chron(`<b>${R.name}</b>${jo(R.name, '이').slice(R.name.length)} 평생 단골이 되었다. "${R.lines[5].replace(/"/g, '')}"`);
+    else if (st.heart === 3) chron(`${jo(R.name, '이')} 선물을 들고 왔다.`);
     emitEv('heart', ev);
   }
 }
@@ -572,7 +586,7 @@ export function fulfillQuest(cid, itemId) {
   if (R.uniq) giveUniq(R.uniq, `${q.who}의 의뢰`);
   if (R.bp && !S.bps[R.bp]) { S.bps[R.bp] = true; chron(`${q.who}에게서 「${BP[R.bp].name}」 도안을 선물받았다.`); }
   S.quests.done[q.id] = true; emitEv('equipQuest', { id: q.id, who: q.who });
-  chron(`<b>특별 의뢰 완료</b> — ${q.who}에게 ${it.name}을(를) 건넸다.`);
+  chron(`<b>특별 의뢰 완료</b> — ${q.who}에게 ${jo(it.name, '을')} 건넸다.`);
   if (R.gold) gotMoney(R.gold, it, 'customer');
   scheduleReview(it, c, q.id, addLedger(it, c, R.gold || 0));
   return { q, it, c };
@@ -755,7 +769,7 @@ export function applyHunt(h, res) {
   S.huntCD = now() + (res.won ? 45000 : 90000) / SPEED;
   if (res.boss) { S.tix = (S.tix || 0) + 1; bountyProg('boss', 1); const bu = BOSS_UNIQ[h.id]; if (bu && Math.random() < bu[1]) { giveUniq(bu[0], res.bossName); res.uniq = bu[0]; } }
   if (!res.equipRolled) emitEv('equipHunt', { h, res });   // 의상·망치·천 드롭 (js/equip/state.js)
-  if (res.boss && H.boss === 1) { chron(`${h.name}의 ${res.bossName}을(를) 쓰러뜨렸다${w ? ` — 손에 든 건 직접 벼린 ${w.name}` : ''}.`); emitEv('banner', `🏹 ${h.name} 정복! ${res.bossName} 격파`); }
+  if (res.boss && H.boss === 1) { chron(`${h.name}의 ${jo(res.bossName, '을')} 쓰러뜨렸다${w ? ` — 손에 든 건 직접 벼린 ${w.name}` : ''}.`); emitEv('banner', `🏹 ${h.name} 정복! ${res.bossName} 격파`); }
   if (!S.firsts.hunt) { S.firsts.hunt = 1; chron(`처음으로 사냥에 나섰다. ${h.name}에서 ${res.kills}마리를 잡았다.`); }
 }
 export function sellLoot(k, n) {
@@ -1078,7 +1092,7 @@ export function giveUniq(id, from) {
   const u = UQ[id]; if (!u) return;
   const first = !S.uniq[id] && !(S.firsts['u_' + id]);
   S.uniq[id] = (S.uniq[id] || 0) + 1; S.firsts['u_' + id] = 1;
-  chron(`${u.icon} <b>유니크 소재 「${u.name}」</b>을(를) 얻었다${from ? ` — ${from}` : ''}.`);
+  chron(`${u.icon} <b>유니크 소재 「${u.name}」</b>${jo(u.name, '을').slice(u.name.length)} 얻었다${from ? ` — ${from}` : ''}.`);
   emitEv('uniq', { u, first });
 }
 
@@ -1161,7 +1175,7 @@ export function enhance(id, useGuard) {
       it.en = Math.max(0, en - 1);
     } else {
       res = 'broke'; removeItem(it.id);
-      chron(`+${en} ${it.name.replace(/^\+\d+ /, '')}이(가) 강화 중에 산산이 부서졌다…`);
+      chron(`+${en} ${jo(it.name.replace(/^\+\d+ /, ''), '이')} 강화 중에 산산이 부서졌다…`);
     }
   }
   if (res !== 'broke') nameEn(it);

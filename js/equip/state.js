@@ -39,7 +39,7 @@ export function grant(type, id, from = '', n = 1) {
   const r = { type, id, n: 1, name: nameOf(type, id), icon: iconOf(type, id), isNew };
   if (isNew) {
     const what = { outfit: '새 옷', hammer: '새 망치', hat: '머리 장식', dye: '염료', acc: '장신구', setbp: '세트 설계도' }[type];
-    G.chron(`${r.icon} ${what} 「${r.name}」을(를) 손에 넣었다${from ? ` — ${from}` : ''}.`);
+    G.chron(`${r.icon} ${what} 「${r.name}」${G.jo(r.name, '을').slice(r.name.length)} 손에 넣었다${from ? ` — ${from}` : ''}.`);
     G.emitEv('banner', `${r.icon} ${what} 획득 — 「${r.name}」`);
     G.emitEv('wardrobeNew', r);
   }
@@ -104,7 +104,7 @@ export function craftSetPiece(setId, i) {
   if (p.slot === 'acc') { const r = grant('acc', p.id, `${st.name} 세트 공방`); G.save(); return r; }
   const th = st.theme, it = G.makeItem({ bp: p.bp, metal: th.metal, gem: th.gem }, th.g, 1.05);
   it.set = setId; it.name = `${st.icon} ${p.name}`; it.opts.unshift(`⚜️ ${st.name} 세트`);
-  S.inv.push(it); G.chron(`⚜️ 세트 조각 「${p.name}」을(를) 벼려 냈다.`); G.emitEv('toast', `⚜️ 세트 조각 <b>${p.name}</b> 완성 — 장착하면 세트 효과!`); G.save();
+  S.inv.push(it); G.chron(`⚜️ 세트 조각 「${p.name}」${G.jo(p.name, '을').slice(p.name.length)} 벼려 냈다.`); G.emitEv('toast', `⚜️ 세트 조각 <b>${p.name}</b> 완성 — 장착하면 세트 효과!`); G.save();
   return it;
 }
 /** 세트 완성 감지 → 연출 이벤트 + 첫 완성 보상 */

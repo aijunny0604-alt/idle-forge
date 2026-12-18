@@ -37,7 +37,7 @@ export function createHud(L, h, { onSkill, onDodge, onPotion, onExit }) {
       </div>
       <div class="orb mp"><i></i><span></span></div>
     </div>
-    <div class="dgHint">${h.hint || `🖱️ 누르고 있기: 이동 · 적 클릭: 공격(누르고 있으면 연계) · <kbd>Shift</kbd>+클릭: 제자리 공격 · <kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd><kbd>R</kbd> 기술 · <kbd>Space</kbd> 구르기 · <kbd>1</kbd> 물약 · <kbd>2</kbd>~<kbd>7</kbd> 마법 바꿔 쓰기(테스트) · <kbd>T</kbd> 귀환`}</div>
+    <div class="dgHint">${h.hint || `🖱️ 누르고 있기: 이동 · 적 클릭: 공격(누르고 있으면 연계) · <kbd>Shift</kbd>+클릭: 제자리 공격 · <kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd><kbd>R</kbd> 기술 · <kbd>Space</kbd> 구르기 · <kbd>1</kbd> 물약 · <kbd>T</kbd> 귀환`}</div>
     <div class="dgEnd"></div>
     <div class="dgLoad"><div><b>${h.loadTitle || `${h.icon} ${esc(h.name)} — 지하 묘실`}</b><small>${h.loadSub || '횃불을 켜는 중…'}</small><i></i></div></div>`;
   document.body.appendChild(root);

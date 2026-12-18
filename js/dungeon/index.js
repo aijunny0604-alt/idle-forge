@@ -98,7 +98,7 @@ const MOVE = {
   kk: { idle: 'KK_Idle_A', idle2h: 'KK_Melee_2H_Idle', run: 'KK_Running_A', dodge: 'KK_Dodge_Forward', hurt: ['KK_Hit_A', 'KK_Hit_B'], death: 'KK_Death_A', cast: 'KK_Ranged_Magic_Shoot', raise: 'KK_Ranged_Magic_Raise',
     block: 'KK_Melee_Block', cry: 'KK_Melee_Block_Attack', spin: 'KK_Melee_2H_Attack_Spin', flurry: 'KK_Melee_Dualwield_Attack_Slice', dash: 'KK_Melee_2H_Attack_Stab', leap: 'KK_Melee_1H_Attack_Jump_Chop', slam: 'KK_Melee_2H_Attack_Chop', chop: 'KK_Melee_1H_Attack_Jump_Chop', swing: 'KK_Melee_1H_Attack_Chop', stab: 'KK_Melee_1H_Attack_Stab', heavy: 'KK_Melee_2H_Attack_Chop', slash: 'KK_Melee_1H_Attack_Slice_Horizontal', recall: 'KK_Interact' },
   ual: { idle: 'idle', idle2h: 'KKV_Melee_2H_Idle', run: 'Jog_Fwd_Loop', walk: 'Walk_Loop', sprint: 'Sprint_Loop', dodge: 'Roll', hurt: ['Hit_Chest', 'Hit_Head'], death: 'Death01', knock: 'Hit_Knockback', getup: 'LayToIdle',
-    cast: 'Spell_Simple_Shoot', castIn: 'Spell_Simple_Enter', raise: 'KKV_Ranged_Magic_Raise', block: 'KKV_Melee_Block', cry: 'Melee_Hook', spin: 'Sword_Regular_Combo', flurry: 'Sword_Regular_Combo', dash: 'Sword_Dash_RM', leap: 'NinjaJump_Start', slam: 'Hammer_Strike', chop: 'Sword_Regular_C', swing: 'Hammer_Strike', stab: 'Punch_Cross', heavy: 'Sword_Attack', slash: 'Sword_Regular_A', recall: 'Spell_Simple_Shoot' },
+    cast: 'Spell_Simple_Shoot', castIn: 'Spell_Simple_Enter', raise: 'Spell_Simple_Enter', block: 'KKV_Melee_Block', cry: 'Melee_Hook', spin: 'Sword_Regular_Combo', flurry: 'Sword_Regular_Combo', dash: 'Sword_Dash_RM', leap: 'NinjaJump_Start', slam: 'Hammer_Strike', chop: 'Sword_Regular_C', swing: 'Hammer_Strike', stab: 'Punch_Cross', heavy: 'Sword_Attack', slash: 'Sword_Regular_A', recall: 'Spell_Simple_Shoot' },
 };
 
 /* ---------- 클립 측정: 맞는 순간(손 속도 최고점) · 달리기 보폭 속도 ----------
@@ -520,8 +520,8 @@ export async function runDungeon(h, opt = {}) {
   const up = () => { mouse.down = false; mouse.onEnemy = null; if (P.atkQueued === 'here') P.atkQueued = false; };
   view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
   view.addEventListener('contextmenu', e => e.preventDefault());
-  // 테스트 기간: 숫자 2~7 = 마법 6종을 바로 바꿔서 시전 (보석 없이도). 정식 출시 땐 보석 장착으로만
-  const TEST_SPELLS = { Digit2: 'starfall', Digit3: 'ruby', Digit4: 'sapphire', Digit5: 'emerald', Digit6: 'amethyst', Digit7: 'dragon' };
+  // 개발용 단축키: 숫자 2~7 = 마법 6종 바로 시전 (?nodev·출시판에서는 꺼짐, 안내 문구에도 안 나옴)
+  const TEST_SPELLS = /[?&]nodev\b/.test(location.search) ? {} : { Digit2: 'starfall', Digit3: 'ruby', Digit4: 'sapphire', Digit5: 'emerald', Digit6: 'amethyst', Digit7: 'dragon' };
   function testSpell(id) {
     const base = SPELLS[id]; if (!base) return;
     if (L.spell?.name !== base.name) { L.spell = { ...base, gem: id, pow: L.spell?.pow || L.atk }; cds.w.left = 0; cds.w.max = base.cd; cds.w.mana = base.mana; hud.feed(`${base.icon} <b>${base.name}</b> 준비`); const ic = document.querySelector('#dg [data-sk="w"] em'); if (ic) ic.textContent = base.icon; }
@@ -1117,7 +1117,7 @@ export async function runDungeon(h, opt = {}) {
     const c = e.m.clipOf ? e.m.clipOf(clip) : ASSETS.clips[clip];
     e.play(clip, { fade: 0.1, speed: c ? clamp(c.duration * 0.45 / windup, 0.4, 2.5) : 1 });
     e.an.setBase('2H_Melee_Idle', 1, 0.2);
-    if (e.boss && e.move === 'summon') hud.feed(`💀 ${e.name}이(가) 망자를 부른다!`);
+    if (e.boss && e.move === 'summon') hud.feed(`💀 ${G.jo(e.name, '이')} 망자를 부른다!`);
   }
   function enemyAttackHit(e) {
     const d = e.def; e.tele = null;
@@ -1224,14 +1224,14 @@ export async function runDungeon(h, opt = {}) {
   function fieldSlow(p) { for (const f of fields) if (f.kind === 'ice' && dist2(p, f.pos) < f.r) return 1 - f.slow; return 1; }
   function bossIntro(e) {
     e.state = 'intro'; e.t = 2.4; e.inv = true;
-    hud.feed(`👑 <b>${e.name}</b>이(가) 깨어났다!`); SFX.bell(); shake(0.3);
+    hud.feed(`👑 <b>${e.name}</b>${G.jo(e.name, '이').slice(e.name.length)} 깨어났다!`); SFX.bell(); shake(0.3);
     setTimeout(() => { if (result) return; e.play('Taunt', { speed: 1 }); fx.spawnFx('soul', e.pos.clone().setY(1), 14, { color: '#c06aff' }); SFX.fanfare(); }, 900);
     camZoom = 0.82;
   }
   function bossPhase2(e) {
     e.phase = 2; e.state = 'intro'; e.t = 1.8; e.inv = true; e.tele?.cancel();
     e.play('Taunt', { speed: 1.2 });
-    hud.feed(`🔥 <b>${e.name}</b>이(가) 분노했다! (2페이즈)`);
+    hud.feed(`🔥 <b>${e.name}</b>${G.jo(e.name, '이').slice(e.name.length)} 분노했다! (2페이즈)`);
     fx.explode(e.pos, 3); fx.spawnFx('soul', e.pos.clone().setY(1.2), 20, { color: '#c06aff' }); shake(0.5); stop(0.2); SFX.fanfare();
     e.aura = fx.loop('auraFlame', e.pos.clone(), 20, { color: '#b06aff', radius: 0.9 });
     for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2, p = e.pos.clone().add(v3(Math.cos(a) * 4, 0, Math.sin(a) * 4)); if (level.walkable(p.x, p.z, 0.5)) { const m = spawnEnemy(i % 2 ? 'rogue' : 'minion', p, 5, { state: 'wake' }); m.t = 1.2; } }

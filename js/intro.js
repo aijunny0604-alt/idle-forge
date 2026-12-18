@@ -86,7 +86,7 @@ export function introForCustomer(c, delay = 1400) {
 const DUR = 3.2;
 // 제작 창·쇼케이스(모달)·미니게임·단조 집중 중엔 컷인을 미룬다 (ui.js focusOpen과 같은 조건, 강제 재생=도감 다시 보기는 예외)
 // 스토리 대화(.vn)가 이미 떠 있으면 그 대화가 부른 첫 등장 컷인 → 기다리지 않음(대화 자체가 canTalk로 이미 보류됨)
-const busyForge = () => { const b = document.body, m = document.getElementById('modal'); if (document.querySelector('.vn')) return false; return b.dataset.panel === 'craft' || b.classList.contains('mgOn') || b.classList.contains('forgeFocus') || (m && !m.classList.contains('hidden')); };
+const busyForge = () => { const b = document.body, m = document.getElementById('modal'); if (document.querySelector('.vn')) return false; return b.dataset.panel === 'craft' || b.classList.contains('mgOn') || b.classList.contains('forgeFocus') || b.classList.contains('dg') || (m && !m.classList.contains('hidden')); };
 const whenFree = () => new Promise(r => { const t = () => busyForge() ? setTimeout(t, 500) : r(); t(); });
 async function run(key, force) {
   const p = PROFILES[key];

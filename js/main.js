@@ -59,7 +59,7 @@ G.on('review', r => {
   if (r.stars <= 2) SFX.sad();
   if (UI.panel === 'rev') U.renderPanel();
 });
-G.on('custLeave', ({ c }) => { U.say(c.id, '오늘은 그냥 갈게요…', 2000); setTimeout(() => customerLeave(c.id, false), 900); U.toast(`😞 ${c.name}이(가) 원하던 ${G.josa(U.wantText(c), '을', '를')} 못 찾고 떠났어요`); });
+G.on('custLeave', ({ c }) => { U.say(c.id, '오늘은 그냥 갈게요…', 2000); setTimeout(() => customerLeave(c.id, false), 900); U.toast(`😞 ${G.jo(c.name, '이')} 원하던 ${G.josa(U.wantText(c), '을', '를')} 못 찾고 떠났어요`); });
 // 도제 작업 알림: 반짝임은 0.6초에 한 번, '좋은 물건 만들었어요' 알림은 4초 동안 모아 한 줄로
 let apprPopAt = 0, apprGood = [], apprGoodT = 0;
 const apprSpark = it => { const t = performance.now(); if (t - apprPopAt > 600 || it.g >= 3) { apprPopAt = t; apprPop(it); } };
@@ -69,7 +69,7 @@ G.on('apprMade', it => {
   apprGood.push(it);
   if (!apprGoodT) apprGoodT = setTimeout(() => {
     const list = apprGood.splice(0), best = list.reduce((a, b) => b.g > a.g ? b : a, list[0]); apprGoodT = 0;
-    U.toast(`🧑‍🏭 도제가 ${tagName(best)}${list.length > 1 ? ` 외 ${list.length - 1}점` : ''}을(를) 만들었어요!`);
+    U.toast(`🧑‍🏭 도제가 ${tagName(best)}${list.length > 1 ? ` 외 ${list.length - 1}점` : ''}${((t) => G.jo(t, '을').slice(t.length))(list.length > 1 ? '점' : best.name)} 만들었어요!`);
   }, 4000);
 });
 G.on('apprSold', ({ it, p }) => { apprSpark(it); });
@@ -77,7 +77,7 @@ G.on('codex', it => { const s = toScreen(v3(-1.5, 2.2, -0.7)); });
 G.on('news', n => { U.banner(`📰 ${n.text}`); });
 G.on('scav_old', got => {
   const parts = [`고철 ${got.scrap}`]; if (got.iron) parts.push(`철 ${got.iron}`); if (got.ruby) parts.push('💎 루비!');
-  U.toast(`🧺 고물 더미에서 ${parts.join(', ')}을(를) 찾았어요`); SFX.pop();
+  U.toast(`🧺 고물 더미에서 ${G.jo(parts.join(', '), '을')} 찾았어요`); SFX.pop();
   const r = document.getElementById('scavBtn').getBoundingClientRect(); U.floatText(r.x + r.width / 2, r.y, `+${got.scrap} 고철`, 'gain');
   if (UI.panel) U.renderPanel();
 });
@@ -98,7 +98,7 @@ G.on('auctionEnd', ({ A, price }) => { U.banner(`🔨 낙찰! ${A.it.name} — $
 const lotRefresh = () => { if (UI.panel === 'market' && UI.mktTab === 'lot') { const w = document.querySelector('#panel .lotWrap'); if (w) { w.innerHTML = U.lotCardHtml(); w.firstElementChild.classList.add('flash'); } } };
 G.on('lotNew', L => { lotRefresh(); if (UI.panel === 'market') U.renderPanel(); });
 G.on('lotBid', () => { SFX.pop(); lotRefresh(); });
-G.on('lotOutbid', L => { U.toast(`🔨 재료 경매 — ${L.who}이(가) 값을 올렸어요! 건 돈은 돌려받았어요`); SFX.sad(); });
+G.on('lotOutbid', L => { U.toast(`🔨 재료 경매 — ${G.jo(L.who, '이')} 값을 올렸어요! 건 돈은 돌려받았어요`); SFX.sad(); });
 G.on('lotWon', ({ L, save }) => { U.banner(`🔨 낙찰! ${G.lootName(L.k)} ${G.fmt(L.n)}개${save > 0 ? ` — 시세보다 ${G.fmt(save)} 싸게` : ''}`); SFX.fanfare(); lotRefresh(); });
 G.on('lotEnd', () => lotRefresh());
 G.on('shopNew', () => { if (UI.panel === 'market') U.renderPanel(); });
@@ -268,7 +268,7 @@ async function scavengeRun() {
   clearInterval(dig); smith.anim.work = false;
   const got = G.applyScav(loot);
   const names = Object.entries(got).map(([k, n]) => `${k === 'gold' ? '💰' : k in S.gems ? '💎 ' + G.lootName(k) : G.lootName(k)} ${n}`);
-  U.toast(names.length ? `🧺 고물 더미에서 <b>${names.join(', ')}</b>을(를) 건졌어요!` : '🧺 이번엔 건진 게 없어요…');
+  U.toast(names.length ? `🧺 고물 더미에서 <b>${names.join(', ')}</b>${G.jo(names.join(', '), '을').slice(names.join(', ').length)} 건졌어요!` : '🧺 이번엔 건진 게 없어요…');
   if (loot.length >= 6) cheer(smith, 0.8); else smith.setMood(loot.length ? 'smile' : 'sad');
   camTo('home'); await walkTo(W.smith, SPOT.home.p, SPOT.home.r);
 }
