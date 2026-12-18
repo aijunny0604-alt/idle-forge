@@ -7,6 +7,7 @@ import { toon, mk, rbox } from './toon.js';
 import { W } from './world.js';
 import { createFx } from './fx.js';
 import { emoSrc } from './emoji.js';
+import { priceIdx } from './data.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -271,7 +272,7 @@ export function marchGame(h) {
       if (Math.abs(x - e.x) > 1.6) return;
       e.objs.forEach(o => o.visible = false); { const cp = new THREE.Vector3(e.x, 0.6, e.z); fx.rockBreak(cp, '#c08a4a'); fx.coins(cp, 10); }
       const got = G.rollDrops(e.foe); for (const k in got) got[k] = Math.max(1, Math.round(got[k] * 0.6));
-      if (!Object.keys(got).length) got.gold = Math.round(rnd(3, 8) * (1 + h.stage * h.stage * 6));
+      if (!Object.keys(got).length) got.gold = Math.max(1, Math.round(rnd(3, 8) * (1 + h.stage * h.stage * 6) / priceIdx(h.stage)));
       const [sx, sy] = toScr(new THREE.Vector3(e.x, 1, e.z));
       addLoot(got, sx, sy - 40); SFX.coin(3);
     }

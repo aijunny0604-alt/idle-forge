@@ -2,6 +2,7 @@
    기본은 자유 플레이. 퀘스트는 길잡이와 보상일 뿐 막지 않는다. 등장인물·대사는 모두 오리지널. */
 import * as G from './game.js';
 import { S, fmt, BP, GRADES, KINDS, STAGES, MT } from './game.js';
+import { dStage } from './data.js';
 import { SFX, pushScene, popScene } from './audio.js';
 import { emoSrc } from './emoji.js';
 import { needsIntro, playIntro } from './intro.js';
@@ -65,6 +66,12 @@ export const SUBS = [
   { id: 's_kael', who: 'kael', stage: 2, title: '카엘의 도전장', ask: [['kael', '+7 강화. 왕립 공방에서도 아무나 못 하지. 해 보겠나?'], ['rine', '받아들일게요!']], step: T({ t: 'enhLv', n: 7, text: '⚒️ 아무 장비나 +7 강화' }), done: [['kael', '…해냈군. 약속대로 공방 비축분을 나눠 주지.']], reward: { gold: 20000, tix: 3 } },
   { id: 's_oswin', who: 'oswin', stage: 3, title: '길드 견본품', ask: [['oswin', '길드 박람회에 걸 견본품 두 점. 영웅급이어야 하오.']], step: T({ t: 'make', n: 2, minG: 3, text: '🟣 영웅 이상 2점 만들기' }), done: [['oswin', '박람회 손님들이 줄을 섰소. 수익을 나누겠소.']], reward: { gold: 200000 } },
 ];
+// 경제 디플레이션(data.js): 장·서브 보상과 '얼마 이상 받기' 조건을 그 단계 물가로 환산
+for (const c of [...CHAPTERS, ...SUBS]) {
+  if (c.reward?.gold) c.reward.gold = dStage(c.reward.gold, c.stage);
+  for (const st of c.step ? [c.step] : c.steps || []) if (st.minPrice) { const np = dStage(st.minPrice, c.stage); st.text = st.text.replace(fmtPlain(st.minPrice), fmtPlain(np)); st.minPrice = np; }
+}
+function fmtPlain(n) { return String(n); }
 export const SUB = Object.fromEntries(SUBS.map(s => [s.id, s]));
 const SUB_MAX = 3;
 

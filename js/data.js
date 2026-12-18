@@ -310,3 +310,54 @@ export const VEINS = [
   { id: 'rift', name: '심연 광맥', icon: '🌀', stage: 4, bg: ['#5a3a8a', '#120820'], rock: ['#5e4a7e', '#271a3e'], desc: '세상의 바닥에서 빛나는 심연석.',
     ores: [{ k: 'star', w: 55, n: [2, 4], c: '#7fb0ff' }, { k: 'abyss', w: 18, n: [1, 2], deep: 4, c: '#c27bff' }, { k: 'shard', w: 1, n: [1, 1], deep: 0.12, c: '#8a4dff', gem: 1 }] },
 ];
+
+/* ---------- 경제 디플레이션 (2026-12-18) ----------
+   억 단위 숫자가 아늑한 톤과 안 맞아서, 단계가 오를수록 숫자가 폭발하던 곡선을 눌렀다.
+   · 단가(금속·보석·전리품·천): p → p^0.55 (고철 1 · 철 2.7 · 강철 5.7 · 은 12 · 별철 27 · 심연석 62)
+   · 단계 물가 지수 priceIdx(t): 그 단계 대표 금속이 줄어든 비율 (1 · 4.2 · 7.6 · 15 · 29)
+   · 비용·보상은 그 단계 지수로 나눔 → 같은 단계 안의 "몇 번 팔아야 사나"(=진행 속도)는 그대로.
+   · 금액 크기로 단계 추정(costTier): 옛 승급액 150 · 8천 · 25만 · 2천만 기준.
+   옛 세이브는 game.js migrateEcon()이 한 번 환산한다(S.econ). */
+const PX = 0.55;
+export const dUnit = p => p <= 1 ? p : Math.max(1, Math.round(Math.pow(p, PX)));
+export const ECON_OLD = { metal: Object.fromEntries(METALS.map(m => [m.id, m.price])) };
+const D_T = [0, 1, 2, 3, 4].map(t => Math.max(1, ...METALS.filter(m => m.stage === t).map(m => m.price / dUnit(m.price))));
+const COST_ANCHOR = [150, 8000, 250000, 20000000, 1.6e9];
+export function costTier(c) {
+  if (c <= COST_ANCHOR[0]) return 0;
+  for (let i = 1; i < COST_ANCHOR.length; i++) if (c <= COST_ANCHOR[i]) return i - 1 + Math.log(c / COST_ANCHOR[i - 1]) / Math.log(COST_ANCHOR[i] / COST_ANCHOR[i - 1]);
+  return 4 + Math.log(c / COST_ANCHOR[4]) / Math.log(80);
+}
+/** 단계 t(소수 가능)의 물가 지수 */
+export function priceIdx(t) {
+  if (t <= 0) return 1;
+  if (t >= 4) return D_T[4] * Math.pow(2, t - 4);
+  const a = Math.floor(t), f = t - a;
+  return D_T[a] * Math.pow(D_T[a + 1] / D_T[a], f);
+}
+/** 손으로 매긴 값처럼: 100 미만은 그대로, 1000 미만은 5 단위, 그 위는 유효숫자 2자리 */
+export function niceGold(x) {
+  if (x < 100) return Math.max(1, Math.round(x));
+  if (x < 1000) return Math.round(x / 5) * 5;
+  const p = Math.pow(10, Math.floor(Math.log10(x)) - 1);
+  return Math.round(x / p) * p;
+}
+/** 옛 금액 c(비용·보상) → 새 금액. t: 그 금액이 속한 최소 단계(크기로도 단계를 추정해 더 큰 쪽) */
+export const dCost = (c, t = 0) => c ? niceGold(c / priceIdx(Math.max(t, costTier(c)))) : 0;
+/** 단계가 확실한 금액(보상 등): 그 단계 지수로만 나눔 */
+export const dStage = (c, t) => c ? niceGold(c / priceIdx(t)) : 0;
+
+for (const m of METALS) m.price = dUnit(m.price);
+for (const g of GEMS) g.price = dUnit(g.price);
+for (const k in LOOT) LOOT[k].price = dUnit(LOOT[k].price);
+for (const b of BLUEPRINTS) b.cost = dCost(b.cost, b.stage);
+STAGES.forEach((s, i) => { if (s.next) s.next.gold = dCost(s.next.gold, i); });
+// 강화 레벨: 앞쪽(초반 진행에 쓰는 구간)은 옛 비율 그대로 환산, 그 뒤는 레벨당 증가율을 눌러
+// 억·조 단위로 치솟던 꼬리를 자른다.
+const flat = (f, st, L0, g) => l => l <= L0 ? dCost(f(l), st) : niceGold(dCost(f(L0), st) * Math.pow(g, l - L0));
+for (const u of UPGRADES) u.cost = flat(u.cost, u.stage, 6, 1.45);
+const BIZ_G = { manager: 1.6, route: 1.45, mineStar: 1.12, mineAbyss: 1.12 };
+for (const u of BIZUP) u.cost = flat(u.cost, u.stage, 2, BIZ_G[u.k]);
+for (const q of QUESTS) if (q.reward?.gold) q.reward.gold = dStage(q.reward.gold, q.stage);
+for (const h of HUNTS) for (const f of h.foes) for (const d of f.drops) if (d.k === 'gold') d.n = d.n.map(x => Math.max(1, Math.round(x / priceIdx(h.stage))));
+FEEL.splice(0, FEEL.length, { v: 300000, n: '성', u: '채' }, { v: 8000, n: '저택', u: '채' }, { v: 300, n: '군마', u: '마리' }, { v: 2, n: '빵', u: '덩이' });

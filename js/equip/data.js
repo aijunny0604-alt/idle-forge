@@ -1,5 +1,6 @@
+import { dCost, dUnit } from '../data.js';   // 경제 디플레이션 환산 (data.js도 import 없는 순수 데이터라 순환 없음)
 /* =========================================================
-   장비 비주얼 · 대장장이 망치 · 옷장 데이터 (순수 데이터, import 없음 — game.js가 써도 순환 없음)
+   장비 비주얼 · 대장장이 망치 · 옷장 데이터 (순수 데이터 — game.js가 써도 순환 없음)
    의상은 전부 오리지널 디자인(이름·배색·구성). 3D 부품은 assets/equip/equip_kit.glb(CC0) + 코드로 만든 소품.
    ========================================================= */
 
@@ -198,3 +199,10 @@ export function migrateWardrobe(w) {
 }
 /** 장착한 망치의 단조 보너스 (game.js / main.js 가 씀) */
 export function hammerOf(S) { return HAM[S?.wardrobe?.ham] || HAM.rusty; }
+
+/* ---------- 경제 디플레이션 (js/data.js 참고): 골드 값만 그 단계 물가로 환산 ---------- */
+for (const k in CLOTH) CLOTH[k].price = dUnit(CLOTH[k].price);
+for (const d of DYES) d.price = dCost(d.price, 0);
+for (const r of TAILOR) if (r.cost.gold) r.cost.gold = dCost(r.cost.gold, r.stage);
+for (const x of OUTFIT_SHOP) x.price = dCost(x.price, x.stage);
+for (const o of OUTFITS) if (o.src?.type === 'shop' && o.src.price) o.src.price = OUTFIT_SHOP.find(x => x.id === o.id)?.price ?? dCost(o.src.price, 0);

@@ -5,6 +5,7 @@
    setBonuses({w,a}?) → { mods, flags, sets:[{id, n, total, tiers}] }   (game.js 에서 G.setBonuses 로 재수출)
    ========================================================= */
 import { S, equipOf } from '../game.js';
+import { dCost } from '../data.js';
 
 /* 장신구 (세트 전용) */
 export const ACCS = [
@@ -60,6 +61,9 @@ export const SET = Object.fromEntries(SETS.map(s => [s.id, s]));
 export const SET_BP_QUEST = { ch1: 'smith', q_dora: 'guard', ch3: 'master', s_hilda: 'guard' };
 export const SET_BP_DROPS = { forest: [{ id: 'grove', p: 0.25 }], mine: [{ id: 'smith', p: 0.3 }], swamp: [{ id: 'storm', p: 0.2 }], frost: [{ id: 'frost', p: 0.25 }], abyss: [{ id: 'master', p: 0.08 }, { id: 'ember', p: 0.25 }], sewer: [{ id: 'smith', p: 0.2 }] };
 export const SET_BP_SHOP = [{ id: 'smith', price: 1500, stage: 0 }, { id: 'ember', price: 6000, stage: 1 }, { id: 'frost', price: 6000, stage: 1 }, { id: 'grove', price: 6000, stage: 1 }];
+// 경제 디플레이션 (js/data.js): 세트 제작비·설계도 값을 그 세트 단계 물가로 환산
+for (const s of SETS) if (s.cost?.gold) s.cost.gold = dCost(s.cost.gold, s.stage || 0);
+for (const x of SET_BP_SHOP) x.price = dCost(x.price, x.stage);
 
 /* ---------- 계산 ---------- */
 const inv = id => id == null ? null : (S.inv || []).find(x => x.id === id) || (S.show || []).find(x => x.id === id);

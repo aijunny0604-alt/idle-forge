@@ -1,5 +1,5 @@
 /* 게임 규칙·경제 (화면과 분리된 순수 로직) */
-import { GRADES, METALS, GEMS, BLUEPRINTS, STAGES, ROLES, GIVEN, BIDDERS, BRANCH_TOWNS, PREFIX, EPITHET, OPTS, FLAVOR, NEWS, AWAKEN, FEEL, UPGRADES, BIZUP, KINDS, BP, MT, GM, QUESTS, FOES, PLACES, GEM_FX, REGULARS, TRAITS, REG_CHANCE, LEGEND, HUNTS, LOOT, VEINS, UNIQUES, UQ, BOSS_UNIQ, BOUNTY_T } from './data.js';
+import { GRADES, METALS, GEMS, BLUEPRINTS, STAGES, ROLES, GIVEN, BIDDERS, BRANCH_TOWNS, PREFIX, EPITHET, OPTS, FLAVOR, NEWS, AWAKEN, FEEL, UPGRADES, BIZUP, KINDS, BP, MT, GM, QUESTS, FOES, PLACES, GEM_FX, REGULARS, TRAITS, REG_CHANCE, LEGEND, HUNTS, LOOT, VEINS, UNIQUES, UQ, BOSS_UNIQ, BOUNTY_T, dCost, dStage, priceIdx, ECON_OLD, niceGold } from './data.js';
 import { freshWardrobe, migrateWardrobe, hammerOf } from './equip/data.js';
 import { EQ_SLOTS, SLOT_OF, slotOfBp } from './data.js';
 import { setBonuses } from './equip/sets.js';
@@ -23,7 +23,7 @@ export function emitEv(t, d) { (listeners[t] || []).forEach(f => f(d)); }
 /* ---------- 상태 ---------- */
 export function fresh() {
   return {
-    v: 2, gold: 20, rep: 0, lv: 1, xp: 0, stage: 0,
+    v: 2, econ: 2, gold: 20, rep: 0, lv: 1, xp: 0, stage: 0,
     mats: Object.fromEntries(METALS.map(m => [m.id, m.id === 'scrap' ? 8 : 0])),
     gems: Object.fromEntries(GEMS.map(g => [g.id, 0])),
     bps: { horseshoe: true, dagger: true },
@@ -47,13 +47,42 @@ export function load() {
   const f = fresh();
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (d && d.v === 2) S = { ...f, ...d, mats: { ...f.mats, ...d.mats }, gems: { ...f.gems, ...d.gems }, up: { ...f.up, ...d.up }, stats: { ...f.stats, ...d.stats }, quests: { ...f.quests, ...d.quests }, mastery: { ...d.mastery }, regs: { ...d.regs }, ledger: d.ledger || [], loot: { ...d.loot }, equip: { ...f.equip, ...d.equip }, hunts: { ...d.hunts }, mines: { ...d.mines }, roul: { ...f.roul, ...d.roul }, uniq: { ...d.uniq }, fold: { ...f.fold, ...d.fold }, mq: { ...f.mq, ...d.mq }, sq: { ...f.sq, ...d.sq }, revStat: { ...f.revStat, ...d.revStat }, demand: { ...f.demand, ...d.demand }, matMod: { ...f.matMod, ...d.matMod } };
+    if (d && d.v === 2) S = { ...f, ...d, mats: { ...f.mats, ...d.mats }, gems: { ...f.gems, ...d.gems }, up: { ...f.up, ...d.up }, stats: { ...f.stats, ...d.stats }, quests: { ...f.quests, ...d.quests }, mastery: { ...d.mastery }, regs: { ...d.regs }, ledger: d.ledger || [], loot: { ...d.loot }, equip: { ...f.equip, ...d.equip }, hunts: { ...d.hunts }, mines: { ...d.mines }, roul: { ...f.roul, ...d.roul }, uniq: { ...d.uniq }, fold: { ...f.fold, ...d.fold }, mq: { ...f.mq, ...d.mq }, sq: { ...f.sq, ...d.sq }, revStat: { ...f.revStat, ...d.revStat }, demand: { ...f.demand, ...d.demand }, matMod: { ...f.matMod, ...d.matMod }, econ: d.econ || 0 };
     else S = f;
   } catch (e) { S = f; }
+  if (S.econ !== 2) migrateEcon(S);
   S.wardrobe = migrateWardrobe(S.wardrobe); // 옷장·망치 (js/equip)
   migrateEquip(S);
   S.customers = []; S.nextCustAt = now() + 4000; // 손님은 접속 때 새로 옴
   return S;
+}
+/* 옛 세이브(억 단위 경제) → 디플레이션 경제 한 번 환산 (data.js '경제 디플레이션' 참고)
+   · 물건 값(base)은 금속 단가가 줄어든 비율만큼 → 새로 만든 물건과 같은 기준
+   · 가진 골드·기록 금액은 지금 단계의 물가 지수로 나눔(같은 단계 안의 구매력 유지)
+   · 다음 승급액의 3배를 넘게 쌓아 둔 골드는 부드럽게 눌러, 환산 직후 모든 걸 한 번에 사 버리지 않게 */
+function migrateEcon(S) {
+  const dm = m => (ECON_OLD.metal[m] || 1) / (MT[m]?.price || 1);
+  const idx = priceIdx(S.stage || 0);
+  const seen = new Set();
+  (function walk(o) {
+    if (!o || typeof o !== 'object' || seen.has(o)) return; seen.add(o);
+    if (typeof o.base === 'number' && o.bp && o.metal) o.base = o.base / dm(o.metal);
+    for (const k in o) walk(o[k]);
+  })(S);
+  if (S.lot) { if (S.lot.top === 'me' && S.lot.mine) S.gold += S.lot.mine; S.lot = null; }   // 진행 중이던 재료 경매는 건 돈 돌려주고 닫기
+  let g = (S.gold || 0) / idx;
+  const nx = STAGES[S.stage]?.next?.gold || STAGES[3].next.gold * 3, cap = nx * 3;
+  if (g > cap) g = cap * (1 + Math.log(g / cap));
+  S.gold = Math.round(g);
+  if (S.stats) {
+    S.stats.earned = Math.round((S.stats.earned || 0) / idx);
+    if (S.stats.best) S.stats.best.price = Math.max(1, Math.round(S.stats.best.price / idx));
+  }
+  for (const e of S.ledger || []) if (e.price) e.price = Math.max(1, Math.round(e.price / (e.it?.metal ? dm(e.it.metal) : idx)));
+  if (S.auction) { const d = S.auction.it?.metal ? dm(S.auction.it.metal) : idx; S.auction.price = Math.round(S.auction.price / d); for (const b of S.auction.bids || []) b.price = Math.round(b.price / d); }
+  if (S.bounty?.list) for (const b of S.bounty.list) b.gold = niceGold(b.gold / idx);
+  if (S.shop?.deals) S.shop.until = 0;   // 오늘의 시장은 새 시세로 다시 열림
+  S.econ = 2;
 }
 export function save() { S.last = now(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
 export function resetGame() { localStorage.removeItem(SAVE_KEY); S = fresh(); S.nextCustAt = now() + 4000; }
@@ -61,7 +90,7 @@ export function resetGame() { localStorage.removeItem(SAVE_KEY); S = fresh(); S.
 /* ---------- 계산 ---------- */
 export function fmt(n) {
   n = Math.floor(n || 0);
-  if (n < 10000) return n.toLocaleString('ko-KR');
+  if (n < 100000) return n.toLocaleString('ko-KR');   // 디플레이션 후엔 대부분 여기서 끝남(쉼표 숫자가 '만'보다 손으로 센 값 같음)
   for (const [v, s] of [[1e16, '경'], [1e12, '조'], [1e8, '억'], [1e4, '만']]) {
     if (n >= v) { const x = n / v; return (x >= 100 ? String(Math.floor(x)) : (x >= 10 ? x.toFixed(1) : x.toFixed(2)).replace(/\.?0+$/, '')) + s; }
   }
@@ -304,7 +333,7 @@ function gotMoney(price, it, how) {
   if (!S.stats.firstSale) { S.stats.firstSale = { name: it.name, price, g: it.g }; chron(`첫 판매. ${josa(it.name, '을', '를')} ${fmt(price)}골드에 팔았다. 오늘은 빵을 먹는다.`); }
   if (!S.stats.best || price > S.stats.best.price) {
     const old = S.stats.best; S.stats.best = { name: it.name, price, g: it.g };
-    if (old && price >= 500 && price > old.price * 2) { chron(`최고가 판매 갱신 — ${it.name}, ${fmt(price)}골드 (${feel(price)})`); emitEv('record', { it, price }); }
+    if (old && price >= 150 && price > old.price * 2) { chron(`최고가 판매 갱신 — ${it.name}, ${fmt(price)}골드 (${feel(price)})`); emitEv('record', { it, price }); }
   }
   // 연속 판매 콤보: 12초 안에 또 팔면 콤보가 쌓이고 보너스 골드 (최대 +30%)
   const t = Date.now(), C = S.combo ||= { n: 0, at: 0 };
@@ -314,7 +343,8 @@ function gotMoney(price, it, how) {
   emitEv('money', { price, how, combo: C.n, bonus });
 }
 export const comboLeft = () => S.combo ? Math.max(0, 12000 - (Date.now() - S.combo.at)) : 0;
-export const moneyTier = p => { const ref = [40, 400, 4000, 40000, 400000][S.stage] || 400000; return p >= ref * 5 ? 2 : p >= ref ? 1 : 0; };
+const MONEY_REF = [40, 400, 4000, 40000, 400000].map((x, i) => x / priceIdx(i));
+export const moneyTier = p => { const ref = MONEY_REF[S.stage] || MONEY_REF[4]; return p >= ref * 5 ? 2 : p >= ref ? 1 : 0; };
 export function wholesale(it) {
   const price = Math.max(1, Math.round(marketValue(it) * 0.6));
   removeItem(it.id); gotMoney(price, it, 'wholesale');
@@ -602,7 +632,7 @@ export function buyUp(k) {
   if (k === 'appr' && S.up.appr === 1) chron('첫 도제를 들였다. 굶주린 눈빛이 예전의 나와 닮았다.');
   emitEv('upgrade', k); return true;
 }
-export const branchCost = () => 120000 * Math.pow(1.8, S.branches.length);
+export const branchCost = () => dCost(120000 * Math.pow(1.5, S.branches.length), 3);
 export function openBranch(kind) {
   if (S.stage < 3 || S.branches.length >= BRANCH_TOWNS.length || S.gold < branchCost()) return false;
   S.gold -= branchCost(); addBranch(kind); return true;
@@ -822,7 +852,7 @@ export const lotOpen = () => S.stage >= 1;
 function newLot() {
   const pool = shopPool().filter(x => x.k !== 'scrap'); if (!pool.length) return;
   const it = pick(pool);
-  const target = [60, 500, 5000, 50000, 400000][S.stage] * rnd(0.6, 1.5);
+  const target = [60, 500, 5000, 50000, 400000][S.stage] / priceIdx(S.stage) * rnd(0.6, 1.5);
   const n = Math.max(1, Math.round(target / it.base)), value = n * it.base, dur = 40000 / SPEED;
   S.lot = { k: it.k, n, value, price: Math.max(1, Math.round(value * rnd(0.3, 0.42))), step: Math.max(1, Math.round(value * 0.06)),
     cap: value * rnd(0.7, 1.15), top: null, who: null, mine: 0, end: now() + dur, dur, next: now() + rnd(2500, 4500) / SPEED, bids: [] };
@@ -985,7 +1015,8 @@ export function recordFold(ok, stars) {
 }
 
 /* ---------- 모루 룰렛 (가챠) ---------- */
-export const ROUL_COST = () => [20, 250, 2500, 25000, 250000][S.stage] || 250000;
+const ROUL_T = [20, 250, 2500, 25000, 250000].map((x, i) => dStage(x, i));
+export const ROUL_COST = () => ROUL_T[S.stage] || ROUL_T[4];
 export const roulFree = () => (S.shop?.day || 1) !== S.roul.free;
 const curMetal = () => [...METALS].reverse().find(m => metalOpen(m.id)) || METALS[0];
 const curGem = () => [...GEMS].reverse().find(g => g.id !== 'none' && gemOpen(g.id));
@@ -1040,7 +1071,7 @@ export function newBounty() {
     let n = Math.round(rnd(b.n[0], b.n[1]));
     if (b.pow2) n = Math.pow(2, Math.round(Math.log2(n)));
     const name = b.name.replace('{n}', n).replace('{g}', GRADES[g].name);
-    return { t: b.t, icon: b.icon, name, n, g, prog: 0, done: false, got: false, gold: Math.round([30, 300, 3000, 30000, 300000][S.stage] * rnd(0.8, 1.3)) };
+    return { t: b.t, icon: b.icon, name, n, g, prog: 0, done: false, got: false, gold: niceGold(dStage([30, 300, 3000, 30000, 300000][S.stage], S.stage) * rnd(0.8, 1.3)) };
   }) };
 }
 export function tickBounty() { if (!S.bounty || S.bounty.day !== bDay() || S.bounty.list.some(b => b.t === 'fold' && b.n > 5)) newBounty(); }
@@ -1071,7 +1102,7 @@ export function openChest() {
   const pool = UNIQUES.filter(u => u.stage <= S.stage);
   const u = pool[Math.floor(Math.random() * pool.length)];
   giveUniq(u.id, '현상 의뢰 보물상자');
-  const extra = { tix: 2, gold: Math.round([60, 600, 6000, 60000, 600000][S.stage]) };
+  const extra = { tix: 2, gold: dStage([60, 600, 6000, 60000, 600000][S.stage], S.stage) };
   S.tix += extra.tix; S.gold += extra.gold; S.guard = (S.guard || 0) + 1;
   return { u, extra };
 }
