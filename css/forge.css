@@ -665,3 +665,72 @@ body.calm *{animation-duration:.01ms!important;animation-iteration-count:1!impor
 #panel[data-p=craft] .rackLead{font-size:12.5px;color:var(--fg-dim)}
 #panel[data-p=craft] .hint.soft{background:none;box-shadow:none;padding:2px 0;margin:8px 0 0;font-size:12px;color:var(--fg-dim)}
 #panel[data-p=craft] .blank .bVal{white-space:nowrap}
+
+/* ---------- 단골 맞춤 주문서 (P3, 2026-12-19) — 흑단·황동, 작은 양피지 느낌은 색만 살짝 ---------- */
+.cfOrder.ord{gap:6px;padding:4px 5px 4px 10px;margin-bottom:6px;background:linear-gradient(90deg,rgba(214,186,128,.1),rgba(201,162,92,.04));cursor:default}
+.cfOrder.ord.open{margin-bottom:0;border-radius:3px 3px 0 0}
+.cfOrder.ord+:not(.ordSheet){margin-top:8px}
+.cfOb{all:unset;cursor:pointer;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;color:var(--fg-ink2)}
+.cfOb:hover{color:var(--fg-ink)}
+.cfOb em{font-style:normal;font-size:11px;color:var(--fg-brass);margin-left:2px}
+.cfOk{flex:none;font-size:12px;color:#9fd5b9;font-weight:650;padding:0 4px}
+.cfCar{flex:none;font-style:normal;font-size:10px;color:var(--fg-dim);width:12px;text-align:center}
+.ordSheet{margin:0 0 12px;padding:9px 11px 10px;border-radius:0 0 3px 3px;font-size:12.5px;color:var(--fg-ink2);
+  background:linear-gradient(180deg,rgba(226,200,150,.075),rgba(18,13,10,.35) 70%);box-shadow:inset 0 0 0 1px var(--fg-brassL),inset 2px 0 0 var(--fg-brass)}
+.osTabs{display:flex;gap:3px;margin:0 0 8px}
+.osTabs button{all:unset;cursor:pointer;padding:2px 8px;border-radius:2px;font:600 11.5px var(--fb);color:var(--fg-dim);box-shadow:inset 0 0 0 1px var(--fg-brassL)}
+.osTabs button.on{color:var(--fg-brass2);box-shadow:inset 0 0 0 1px var(--fg-brass);background:rgba(201,162,92,.1)}
+.osHead{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:9px;align-items:center}
+.osAv{width:34px;height:34px;border-radius:2px;overflow:hidden;display:grid;place-items:center;font-size:20px;background:linear-gradient(180deg,#2c2118,#1a130e);box-shadow:inset 0 0 0 1px var(--fg-brassD)}
+.osAv img.pt{width:100%;height:100%;object-fit:cover;object-position:50% 12%}
+.osWho{min-width:0}
+.osWho b{display:block;font:600 14px var(--fg-serif);color:var(--fg-brass2);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.osWho small{display:block;font-size:11.5px;color:var(--fg-dim);margin-top:1px}
+.osHead .oStars{font-size:10px;opacity:.55}
+.osStory{margin:8px 0 7px;padding:0 0 0 9px;font:500 13px/1.5 var(--fg-serif);color:var(--fg-ink);box-shadow:inset 1px 0 0 var(--fg-brassD)}
+.osConds{list-style:none;margin:0;padding:6px 0 0;display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--fg-brassL)}
+.osConds li{display:flex;align-items:center;gap:6px;line-height:1.35;min-width:0}
+.osConds li b{color:var(--fg-ink);font-weight:650}
+.osConds li small{color:var(--fg-dim);font-size:11px;margin-left:2px}
+.osConds li.dum{color:var(--fg-dim)}
+.osK{flex:none;font-style:normal;font:650 10px/1 var(--fb);padding:3px 4px;border-radius:2px;color:#1d140b;background:var(--fg-brass)}
+.osConds li.c .osK{background:#8fae9c}
+.osConds li.dum .osK{background:transparent;color:var(--fg-brass);box-shadow:inset 0 0 0 1px var(--fg-brassD)}
+.osEn{font-family:var(--fg-serif);color:var(--fg-brass2)!important;font-size:13.5px}
+.ordSheet .tSw,.bOrd .tSw,.oOrd .tSw{display:inline-block;width:8px;height:8px;flex:none;transform:rotate(45deg);background:var(--tc);box-shadow:0 0 0 1px rgba(15,11,8,.95),0 0 0 2px rgba(201,162,92,.45);margin:0 3px 0 1px}
+.osAct{display:flex;justify-content:flex-end;margin-top:9px}
+.osReady{font-size:12px;color:#9fd5b9}
+.oStars{display:inline-flex;gap:1px;font-size:11px;letter-spacing:0;vertical-align:middle}
+.oStars i{font-style:normal;color:rgba(201,162,92,.22)}
+.oStars i.on{color:var(--fg-brass2)}
+/* 퀘스트 카드: 주문 추적 줄 */
+.qTag.ord{background:#6a5224}
+#goal .qS.ord{cursor:pointer}
+#goal .qS.ord em.rd{color:#9fd5b9}
+/* 선반: 주문용 반제품 */
+.blank.ord{box-shadow:inset 0 0 0 1px var(--fg-brassD),inset 2px 0 0 var(--fg-brass2);background:linear-gradient(180deg,rgba(226,200,150,.07),rgba(0,0,0,.12))}
+.blank .bOrd{display:inline-flex;align-items:center;font-size:11px;color:var(--fg-brass2);padding:1px 5px;border-radius:2px;box-shadow:inset 0 0 0 1px var(--fg-brassD);white-space:nowrap}
+/* 흥정 창: 주문서 띠 + 주문품 줄 */
+.offerM .oOrd{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:10px 0 6px;padding:6px 10px;border-radius:2px;font-size:12px;color:var(--fg-ink2);
+  background:linear-gradient(90deg,rgba(214,186,128,.1),rgba(201,162,92,.03));box-shadow:inset 2px 0 0 var(--fg-brass);flex:none}
+.offerM .oOrd .oOrdT{font:650 12px var(--fg-serif);color:var(--fg-brass2)}
+.offerM .oOrd b{color:var(--fg-ink)}
+.offerM .oOrd .dum{color:var(--fg-dim)}
+.offerM .oOrd em{margin-left:auto;font-style:normal;color:var(--fg-dim)}
+.offerM .oList.ordL{flex:none;margin-bottom:4px;max-height:132px}
+.offerM .oRow.ord{background:linear-gradient(90deg,rgba(214,186,128,.08),rgba(255,240,220,.02));box-shadow:inset 3px 0 0 var(--fg-brass2),inset 0 0 0 1px rgba(201,162,92,.2)}
+.offerM .oRow.ord .oTx small u{text-decoration:none;color:#1d140b;background:var(--fg-brass);padding:0 4px;border-radius:2px;font-weight:650}
+.offerM .oRow.ord .oTx small .ok{color:#9fd5b9}
+.offerM .oRow.ord .oTx small .no{color:var(--fg-dim)}
+.offerM .oRow.ord .oSt .oStars{font-size:11px}
+.offerM .oEn{font-style:normal;color:var(--fg-brass2);margin-right:4px}
+/* 쇼케이스(공개 카드): 주문품 표시 */
+.scNameBox label.scOrd{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;color:var(--fg-brass2)}
+.scNameBox label.scOrd small{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:11.5px;color:var(--fg-dim)}
+/* 주문 완료 소식 카드 */
+.battle.ordDone{background:linear-gradient(135deg,#21180f,#17110c);box-shadow:inset 0 0 0 1px var(--fg-brassD),0 14px 40px rgba(0,0,0,.55)}
+.battle.ordDone .bt{color:var(--fg-brass2);display:flex;align-items:center;gap:8px}
+.battle.ordDone .bt .oStars{font-size:12px}
+.battle.ordDone .bi img{width:56px;height:56px}
+.battle.ordDone .gift small{color:var(--fg-dim)}.osConds li.dum{display:block;line-height:1.5}
+.osConds li.dum .osK{display:inline-block;margin-right:6px;vertical-align:1px}

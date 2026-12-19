@@ -49,6 +49,13 @@ G.on('custIn', c => {
   setTimeout(() => {
     if (!S.customers.includes(c)) return;
     SFX.pop();
+    const od = c.order && (S.orders || []).find(o => o.id === c.order);
+    if (od) {   // 주문서를 남기러 왔거나(사연) 찾으러 왔거나 — 일반 '찾는 물건' 알림 대신
+      const fresh = Date.now() - od.born < 8000;
+      U.say(c.id, fresh ? od.story : '주문한 거, 혹시 다 됐어요?', 5200);
+      if (!fresh) { const ready = [...S.inv, ...S.show].some(it => G.orderFits(od, it)); U.toast(`📜 <b>${c.name}</b> 손님이 주문품을 찾으러 왔어요<br><small>${ready ? '✅ 손님 카드를 눌러 건네 주세요' : '아직이어도 괜찮아요 — 천천히 해도 된대요'}</small>`); }
+      return;
+    }
     U.say(c.id, c.quest ? '부탁드릴 게 있어서 왔어요…!' : c.repair ? '이거 수리 좀 해 줄 수 있어요?' : R ? R.lines[G.regOf(R.id).heart].replace(/"/g, '').slice(0, 28) : `${G.pick(GREET)} ${U.wantText(c)} 있어요?`, 4200);
     if (!c.quest) U.toast(`🔔 <b>${c.name}</b> 손님이 왔어요 — ${G.josa(U.wantText(c), '을', '를')} 찾아요<br><small>${has ? '✅ 창고에 맞는 물건이 있어요! 말풍선을 눌러 흥정하세요' : '📦 맞는 물건이 없어요. 🔨 제작에서 만들면 기다려 줘요'}</small>`);
   }, 2600);
@@ -114,6 +121,20 @@ G.on('heart', ev => {
   for (const c of S.customers) if (c.reg === ev.R.id) { const p = W.customers.get(c.id); if (p) FX.hearts(p.root.position.clone().add(v3(0, 1.8, 0)), 10); }
   if (UI.panel) U.renderPanel();
 });
+/* 단골 주문서 (P3): 도착은 알림 한 줄 + 퀘스트 카드 줄 + 선반에 주문용 반제품. 완료는 호감 카드처럼 소식 카드로 */
+G.on('orderIn', ({ o, R }) => {
+  syncRack(); SFX.pop();
+  U.toast(`📜 <b>${R.name}</b>${G.jo(R.name, '이').slice(R.name.length)} 주문서를 남겼어요 — ${G.ordName(o)}<br><small>${o.blank ? '🧰 맡긴 재료로 도제가 주문용 반제품을 선반에 올려 뒀어요' : '🔨 제작 창 맨 위 주문 줄에서 바로 맞춰 만들 수 있어요'}</small>`);
+  document.querySelector('#dock [data-id=craft]')?.classList.add('nb');
+  if (UI.panel === 'craft') U.renderPanel();
+});
+G.on('orderDone', res => {
+  U.orderCard(res); SFX.fanfare(); cheer(W.smith, 1.0);
+  const p = W.customers.get(res.c.id); if (p) FX.hearts(p.root.position.clone().add(v3(0, 1.8, 0)), 8 + res.sc.stars * 2);
+  customerLeave(res.c.id, true, res.it);
+  if (UI.panel) U.renderPanel();
+});
+G.on('orderLate', ({ o, R }) => { syncRack(); U.toast(`📜 ${R.name}의 주문 기한이 지났어요<br><small>"${G.ordTalk(o.reg).late}"</small>`); if (UI.panel === 'craft') U.renderPanel(); });
 G.on('legend', x => { U.legendCard(x); SFX.fanfare(); if (UI.panel === 'rev') U.renderPanel(); });
 G.on('mastered', sel => { U.toast(`⚡ ${MT[sel.metal].name} ${BP[sel.bp].name} — 이제 손에 익었어요`); });
 G.on('finMastered', b => { U.banner(`⚡ ${BP[b.bp].name} 마무리 숙련 — 선반 반제품을 숙련 마무리로 넘길 수 있어요`); SFX.fanfare(); });
@@ -311,7 +332,8 @@ async function finishFlow(id) {
     await walkTo(smith, SPOT.anvil.p, SPOT.anvil.r);
     smith.anim.carry = false; CS.temperBegin();
     await wait(0.7);
-    const tp = await U.temperGame(b.bp, diff);
+    const ord = G.orderForBlank(b);   // 단골 주문서가 정한 뜨임 색이 있으면 그 색이 목표
+    const tp = await U.temperGame(b.bp, diff, ord?.tx != null ? { x: ord.tx, who: G.REG[ord.reg]?.name || '' } : null);
     CS.temperEnd();
     { const s = toScreen((CS.CS.m?.position || v3(-1.57, 0.9, -0.65)).clone().add(v3(0, 0.08, -0.02))); U.judgePop(s.x, s.y, tp.score); }
     if (tp.soft) SFX.sad?.();
@@ -457,6 +479,9 @@ document.addEventListener('click', e => {
       if (r) { U.closeModal(); customerLeave(r.c.id, true, r.it); U.banner(`⭐ 의뢰 완료 — ${r.q.who}`); SFX.fanfare(); cheer(W.smith, 1.2); if (UI.panel) U.renderPanel(); }
       break;
     }
+    case 'ordGive': { const r = G.fulfillOrder(ctx.cid, +id); if (r) { U.closeModal(); G.save(); } break; }
+    case 'ordView': { if (UI.busy) break; const oid = +id; UI.ordOpen = UI.panel === 'craft' && UI.ordOpen === oid ? null : oid; if (UI.panel !== 'craft') { UI.craftTab = 'forge'; U.openPanel('craft'); } else U.renderPanel(); break; }
+    case 'ordFill': { const o = (S.orders || []).find(x => x.id === +id); if (o) { S.sel.bp = o.bp; S.sel.metal = G.metalUse(o.metal) ? o.metal : S.sel.metal; S.sel.form = o.form || S.sel.form; UI.craftTab = 'forge'; U.renderPanel(); } break; }
     case 'dismiss': { const c = S.customers.find(x => x.id === ctx.cid); if (c) { S.customers = S.customers.filter(x => x !== c); customerLeave(c.id, false); } U.closeModal(); break; }
     case 'revealCust': { const res = UI.revealRes; UI.revealRes = null; U.closeModal(); res && res('cust:' + id); break; }
     case 'revealOk': case 'revealShow': case 'revealSell': { const res = UI.revealRes; UI.revealRes = null; U.closeModal(); res && res(a === 'revealShow' ? 'show' : a === 'revealSell' ? 'sell' : 'ok'); break; }

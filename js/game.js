@@ -1,5 +1,5 @@
 /* 게임 규칙·경제 (화면과 분리된 순수 로직) */
-import { GRADES, METALS, GEMS, BLUEPRINTS, STAGES, ROLES, GIVEN, BIDDERS, BRANCH_TOWNS, PREFIX, EPITHET, OPTS, FLAVOR, NEWS, AWAKEN, FEEL, UPGRADES, BIZUP, KINDS, BP, MT, GM, QUESTS, FOES, PLACES, GEM_FX, REGULARS, TRAITS, REG_CHANCE, LEGEND, HUNTS, LOOT, VEINS, UNIQUES, UQ, BOSS_UNIQ, BOUNTY_T, dCost, dStage, priceIdx, ECON_OLD, niceGold, TEMPER } from './data.js';
+import { GRADES, METALS, GEMS, BLUEPRINTS, STAGES, ROLES, GIVEN, BIDDERS, BRANCH_TOWNS, PREFIX, EPITHET, OPTS, FLAVOR, NEWS, AWAKEN, FEEL, UPGRADES, BIZUP, KINDS, BP, MT, GM, QUESTS, FOES, PLACES, GEM_FX, REGULARS, TRAITS, REG_CHANCE, LEGEND, HUNTS, LOOT, VEINS, UNIQUES, UQ, BOSS_UNIQ, BOUNTY_T, dCost, dStage, priceIdx, ECON_OLD, niceGold, TEMPER, ORDER_TALK } from './data.js';
 import { freshWardrobe, migrateWardrobe, hammerOf } from './equip/data.js';
 import { EQ_SLOTS, SLOT_OF, slotOfBp } from './data.js';
 import { setBonuses } from './equip/sets.js';
@@ -36,7 +36,7 @@ export function fresh() {
     matMod: Object.fromEntries(METALS.map(m => [m.id, 1])),
     auction: null, branches: [], scav: null,
     chron: [], firsts: {}, uid: 1, ended: false, tut: 0,
-    reviews: [], pendingRev: [], revStat: { n: 0, sum: 0 }, quests: { done: {} }, nextQuestAt: 0,
+    reviews: [], pendingRev: [], revStat: { n: 0, sum: 0 }, quests: { done: {} }, nextQuestAt: 0, orders: [], ordNext: 0, ordStat: { n: 0, late: 0, stars: 0 }, engrX: [],
     mastery: {}, regs: {}, ledger: [], loot: {}, equip: Object.fromEntries(EQ_SLOTS.map(k => [k, null])), huntCD: 0, hunts: {}, mines: {}, tix: 1, goldHam: 0, guard: 1, enhFail: 0, uniq: {}, bounty: null, special: false, mq: { ch: 0, step: 0, prog: 0, started: false }, sq: { act: {}, done: {}, track: null }, roul: { free: 0, n: 0, pity: 0 }, fold: { best: 0, runs: 0 }, shop: null, lot: null, lotNext: 0, wardrobe: freshWardrobe(),
     stats: { crafted: 0, sold: 0, earned: 0, best: null, firstSale: null, perfect: 0, start: now() },
     last: now(),
@@ -55,6 +55,9 @@ export function load() {
   if (S.econ < 4) migrateRack(S);
   S.wardrobe = migrateWardrobe(S.wardrobe); // 옷장·망치 (js/equip)
   migrateEquip(S);
+  if (!Array.isArray(S.orders)) S.orders = [];   // 단골 주문서(P3) — 옛 세이브엔 없음
+  if (!Array.isArray(S.engrX)) S.engrX = [];
+  S.ordStat = { n: 0, late: 0, stars: 0, ...S.ordStat };
   S.customers = []; S.nextCustAt = now() + 4000; // 손님은 접속 때 새로 옴
   return S;
 }
@@ -276,7 +279,7 @@ export function nameItem(id, name, engr) {
   const it = S.inv.find(x => x.id === id) || S.show.find(x => x.id === id); if (!it) return null;
   const n = String(name || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 18);
   if (n && n !== it.name.replace(/^\+\d+ /, '')) { it.name = (it.en ? `+${it.en} ` : '') + n; it.named = true; }
-  if (engr && ENGRAVE.includes(engr)) it.engr = engr; else delete it.engr;
+  if (engr && engraves().includes(engr)) it.engr = engr; else delete it.engr;
   return it;
 }
 /** 손님이 좋아하는 모양 (일반 손님 절반 정도만) */
@@ -400,6 +403,7 @@ export function finishBlank(id, res, quick = false) {
   let q = b.rough * 0.4 + score * 0.6;
   if (cracked) q *= 0.7;
   S.rack = S.rack.filter(x => x !== b);
+  if (b.ord) { const o = (S.orders || []).find(x => x.id === b.ord); if (o) o.blank = null; }
   if (!quick && score >= 0.6) {
     const m = S.mastery[finKey(b.bp)] ||= { n: 0, best: 0 };
     m.n++; m.best = Math.max(m.best, score);
@@ -510,8 +514,10 @@ function spawnRegular(R) {
     const worn = own.filter(e => e.feats.length >= 2 && now() - (e.fixed || 0) > 300000 / SPEED);
     if (worn.length && Math.random() < 0.55) c.repair = worn[Math.floor(Math.random() * worn.length)].id;
   }
+  const oo = orderOfReg(R.id); if (oo) c.order = oo.id;
   S.customers.push(c);
   emitEv('custIn', c);
+  if (!oo) maybeOrder(R, c);
 }
 function spawnCustomer(forceKind) {
   if (!forceKind && Math.random() < REG_CHANCE) {
@@ -700,6 +706,148 @@ export function fulfillQuest(cid, itemId) {
   if (R.gold) gotMoney(R.gold, it, 'customer');
   scheduleReview(it, c, q.id, addLedger(it, c, R.gold || 0));
   return { q, it, c };
+}
+
+/* ---------- 단골 맞춤 주문서 (docs/plans/apprentice-finishing.md P3) ----------
+   호감 ♥1 이상 단골이 들르면 가끔(5~8분에 한 번) 주문서를 남긴다. 한 번에 1~3장(단계에 따라).
+   필수: 종류(도안) + 금속(그 이상도 OK). 채점 조건 두 개: 뜨임 색 / 모양 / 품질 중에서 — 맞힐수록 별이 오른다(2~5).
+   이름·각인은 '덤'(사용자 결정 2026-12-19: 채점 대상 아님) — 골드 +8%씩·호감 조금 더.
+   도제가 있으면 손님이 맡긴 재료로 주문용 반제품을 선반에 올려 둔다(선반 → 담금질 → 주문한 뜨임 색이 정석 루트).
+   기한은 '날'(잡화점 하루 = 3분, 접속 중에만 흐름) — 넘기면 손님이 괜찮다며 거두고 호감만 살짝 준다. 벌칙 없음 */
+export const ORD_STAR_MULT = [0, 0, 2.2, 3, 3.8, 4.6];   // 시세 × (별 수에 따라). 보통 손님 판매는 시세 × 1.3~1.6 → 별 5개 ≈ 보통 판매의 3배(계획서 P3 합격선)
+export const ordMax = () => S.stage >= 3 ? 3 : S.stage >= 2 ? 2 : 1;
+export const ordDay = () => S.shop?.day || 1;
+export const ordLeft = o => Math.max(0, o.due - ordDay());
+export const ordName = o => `${MT[o.metal].name} ${BP[o.bp].name}`;
+export const ordTalk = id => ORDER_TALK[id] || ORDER_TALK.r_bram;
+export const engraves = () => [...ENGRAVE, ...(S.engrX || [])];
+const ORD_GAP = [240000, 390000];   // 다음 주문서까지(ms, 배속 반영 전) — 단골이 들러야 남기므로 실제 간격은 5~8분 남짓
+function ordLine(tpl, name) {
+  return tpl.replace(/\{it(을|이에요|이)?\}/g, (_, t) => t ? jo(name, t) : name);
+}
+function makeOrder(R) {
+  const T = ordTalk(R.id);
+  let kind = R.kind;
+  const own = b => S.bps[b.id] && bpOpen(b.id);
+  if (kind === 'any' || !BLUEPRINTS.some(b => b.kind === kind && own(b))) kind = null;
+  const bps = BLUEPRINTS.filter(b => own(b) && (!kind || b.kind === kind));
+  if (!bps.length) return null;
+  const bp = pick(bps.slice(-3));   // 갖고 있는 것 중 윗급 도안 쪽
+  const mts = METALS.filter(m => metalOpen(m.id) && m.id !== 'scrap');
+  if (!mts.length) return null;
+  const metal = (Math.random() < 0.7 ? mts[mts.length - 1] : mts[Math.max(0, mts.length - 2)]).id;
+  // 채점 조건 두 개: 단골 취향(likes) 우선, 뜨임 색은 도제(선반)가 있을 때만 — 직접 단조엔 뜨임 공정이 없다
+  const pool = [...T.likes, 'form', 'temper', 'q'].filter((k, i, a) => a.indexOf(k) === i && (k !== 'temper' || S.up.appr > 0));
+  const conds = pool.slice(0, 2);
+  const o = { id: S.uid++, reg: R.id, bp: bp.id, metal, born: now(), due: ordDay() + (S.stage >= 3 ? 5 : 4) };
+  if (conds.includes('form')) o.form = T.form || pick(['light', 'heavy']);
+  if (conds.includes('q')) o.minQ = R.trait === 'picky' || R.trait === 'stingy' ? 0.8 : 0.7;
+  if (conds.includes('temper')) {   // 그 종류의 알맞은 색 또는 바로 옆 색(날붙이는 청색 제외)
+    const i0 = TEMPER.marks.findIndex(m => m[1] === temperName(temperTarget(bp.id)));
+    const ok = TEMPER.marks.map((m, i) => i).filter(i => Math.abs(i - i0) <= 1 && !(temperIsEdge(bp.id) && TEMPER.marks[i][0] >= TEMPER.blue));
+    const i = Math.random() < 0.5 ? i0 : pick(ok);
+    o.tx = TEMPER.marks[i][0]; o.tName = TEMPER.marks[i][1];
+  }
+  // 덤(채점 안 함): 이름 / 각인
+  if (Math.random() < 0.6) o.wantName = true;
+  if (Math.random() < 0.5) o.engr = pick(ENGRAVE);
+  o.story = ordLine(pick(T.ask), ordName(o));
+  return o;
+}
+/** 단골이 들렀을 때 주문서를 남길지 */
+function maybeOrder(R, c) {
+  const t = now(), st = regOf(R.id);
+  S.orders ||= [];
+  if (!S.ordNext) S.ordNext = t + 120000 / SPEED;   // 접속 뒤 첫 주문서는 2분쯤 지나서
+  if (S.stage < 1 || st.heart < 1 || t < S.ordNext || S.orders.length >= ordMax() || S.orders.some(o => o.reg === R.id)) return null;
+  const o = makeOrder(R); if (!o) return null;
+  S.orders.push(o); S.ordNext = t + rnd(...ORD_GAP) / SPEED;
+  c.order = o.id;
+  // 손님이 맡긴 재료로 도제가 주문용 반제품을 선반에 올려 둔다(선반 칸과 별개 · 자동 도매 대상 아님)
+  if (S.up.appr > 0) {
+    const b = { id: S.uid++, kind: 'blank', bp: o.bp, metal: o.metal, gem: 'none', form: o.form, g0: S.stage >= 3 ? 2 : 1, rough: +rnd(0.5, 0.6).toFixed(2), made: t, ord: o.id };
+    S.rack.push(b); o.blank = b.id;
+  }
+  chron(`📜 ${jo(R.name, '이')} 주문서를 남겼다 — ${ordName(o)}. "${o.story}"`);
+  emitEv('orderIn', { o, R, c });
+  return o;
+}
+/** 이 물건이 주문서의 필수 조건(종류·금속)에 맞나 */
+export const orderFits = (o, it) => !!(o && it && it.bp === o.bp && MT[it.metal].tier >= MT[o.metal].tier);
+export const orderFor = it => (S.orders || []).find(o => orderFits(o, it));
+export const orderOfReg = id => (S.orders || []).find(o => o.reg === id);
+/** 반제품 마무리 때 맞춰 줄 주문서(주문용 반제품이면 그 주문, 아니면 종류·금속이 맞는 주문) */
+export const orderForBlank = b => b && ((S.orders || []).find(o => o.id === b.ord) || (S.orders || []).find(o => o.bp === b.bp && MT[b.metal].tier >= MT[o.metal].tier && !o.blank));
+/** 채점: 별 2(종류·금속) + 조건 하나당 +1 + 아주 잘 만들면(+품질 85%↑ 또는 영웅↑) +1 → 2~5. 덤(이름·각인)은 별 대신 골드·호감 */
+export function orderScore(o, it) {
+  const met = {};
+  if (o.form) met.form = (it.form || 'std') === o.form;
+  if (o.minQ) met.q = (it.q || 0) >= o.minQ;
+  if (o.tName) met.temper = it.temper === o.tName && it.flaw !== 'soft';
+  const n = Object.values(met).filter(Boolean).length;
+  const fine = (it.q || 0) >= 0.85 || it.g >= 3;
+  const stars = Math.min(5, 2 + n + (fine ? 1 : 0));
+  const bonus = { name: !!(o.wantName && it.named), engr: !!(o.engr && it.engr === o.engr) };
+  const nb = (bonus.name ? 1 : 0) + (bonus.engr ? 1 : 0);
+  const gold = Math.round(marketValue(it) * ORD_STAR_MULT[stars] * (1 + 0.08 * nb));
+  return { met, stars, fine, bonus, nb, gold, heart: 1 + stars * 0.3 + nb * 0.4 };
+}
+/** 단골에게 주문품 건네기 */
+export function fulfillOrder(cid, itemId) {
+  const c = S.customers.find(x => x.id === cid), it = S.inv.find(x => x.id === itemId) || S.show.find(x => x.id === itemId);
+  const o = c && orderOfReg(c.reg);
+  if (!o || !it || !orderFits(o, it)) return null;
+  const R = REG[o.reg], T = ordTalk(o.reg), sc = orderScore(o, it);
+  removeItem(it.id); S.customers = S.customers.filter(x => x !== c);
+  S.orders = S.orders.filter(x => x !== o);
+  if (o.blank) S.rack = S.rack.map(b => b.id === o.blank ? { ...b, ord: undefined } : b);   // 안 쓴 주문용 반제품은 보통 반제품으로
+  S.rep += repGain(it) * (1 + sc.stars * 0.2);
+  gotMoney(sc.gold, it, 'customer');
+  const lid = addLedger(it, c, sc.gold);
+  scheduleReview(it, c, null, lid);
+  // 선물: 별 4↑이면 반쯤 보석·재료, 별 5는 가끔 유니크 소재 + 처음이면 그 단골의 각인 무늬
+  const gift = {};
+  if (sc.stars >= 4 && Math.random() < 0.5) {
+    const g = R.gift || {};
+    if (g.gems) { const k = pick(Object.keys(g.gems)); S.gems[k] = (S.gems[k] || 0) + 1; gift.gem = k; }
+    else if (g.mats) { const k = Object.keys(g.mats)[0], n = Math.max(1, Math.round(g.mats[k] / 2)); S.mats[k] += n; gift.mat = [k, n]; }
+  }
+  if (sc.stars >= 5) {
+    S.engrX ||= [];
+    if (T.mark && !S.engrX.includes(T.mark)) { S.engrX.push(T.mark); gift.mark = T.mark; chron(`${jo(R.name, '이')} 자기만의 각인 무늬 「${T.mark}」를 쓰게 해 주었다.`); }
+    else if (Math.random() < 0.2) { const u = pick(UNIQUES.filter(u => u.stage <= S.stage)); if (u) { giveUniq(u.id, `${R.name}의 주문 사례`); gift.uniq = u.id; } }
+  }
+  S.ordStat ||= { n: 0, late: 0, stars: 0 };
+  S.ordStat.n++; S.ordStat.stars += sc.stars;
+  const line = T.done[sc.stars >= 4 ? 0 : 1];
+  chron(`📜 <b>주문 완료</b> — ${R.name}에게 ${jo(it.name, '을')} 건넸다. ${'★'.repeat(sc.stars)} "${line}"`);
+  qProg('sale', sc.gold, it);
+  const res = { o, it, c, R, sc, gift, line };
+  emitEv('orderDone', res);
+  heartGain(o.reg, sc.heart);   // 호감 카드는 주문 완료 카드 뒤에
+  return res;
+}
+/** 기한·단골 부르기 — 주문품이 준비됐는데 그 단골이 안 와 있으면 곧 찾아온다 */
+function tickOrders() {
+  if (!S.orders?.length) return;
+  const t = now(), day = ordDay();
+  for (const o of [...S.orders]) {
+    if (day > o.due) {   // 기한 지남: 다그치지 않는다
+      S.orders = S.orders.filter(x => x !== o);
+      if (o.blank) S.rack = S.rack.map(b => b.id === o.blank ? { ...b, ord: undefined } : b);
+      const st = regOf(o.reg); st.xp = Math.max(0, st.xp - 0.5);
+      S.ordStat ||= { n: 0, late: 0, stars: 0 }; S.ordStat.late++;
+      const R = REG[o.reg];
+      chron(`📜 ${R.name}의 주문(${ordName(o)}) 기한이 지났다. "${ordTalk(o.reg).late}"`);
+      emitEv('orderLate', { o, R });
+      continue;
+    }
+    const ready = S.inv.some(it => orderFits(o, it)) || S.show.some(it => orderFits(o, it));
+    if (!ready) { o.callAt = 0; continue; }
+    if (S.customers.some(c => c.reg === o.reg)) continue;
+    if (!o.callAt) { o.callAt = t + 20000 / SPEED; continue; }
+    if (t >= o.callAt && !HOLD && S.customers.filter(c => !c.quest).length < 4) { o.callAt = t + 90000 / SPEED; spawnRegular(REG[o.reg]); }
+  }
 }
 
 /* ---------- 경매 ---------- */
@@ -1057,7 +1205,8 @@ function apprenticeCraft(quiet) {
     const b = { id: S.uid++, kind: 'blank', bp: sel.bp, metal: sel.metal, gem: sel.gem, form: sel.form, g0: g, rough: +rough.toFixed(2), made: now() };
     S.rack.push(b);
     let sold = 0;
-    if (S.rack.length > rackCap()) { const w = S.rack.reduce((a, x) => x.rough < a.rough ? x : a); sold = sellBlank(w.id); }
+    const free = S.rack.filter(x => !x.ord);   // 주문용 반제품은 선반 칸에 안 세고 도매하지도 않는다
+    if (free.length > rackCap()) { const w = free.reduce((a, x) => x.rough < a.rough ? x : a); sold = sellBlank(w.id); }
     if (!quiet) emitEv('apprBlank', { b, sold });
     return b;
   }
@@ -1123,7 +1272,7 @@ export function step(dt) {
     const iv = workInterval();
     if (S.workT >= iv) { S.workT -= iv; apprenticeCraft(false); }
   } else S.workT = 0;
-  tickAuction(); tickReviews(); tickQuests(); tickShop(); tickBounty(); tickLot();
+  tickAuction(); tickReviews(); tickQuests(); tickShop(); tickBounty(); tickLot(); tickOrders();
 }
 export function offline() {
   const away = Math.min((now() - (S.last || now())) / 1000, OFFLINE_MAX_H * 3600);

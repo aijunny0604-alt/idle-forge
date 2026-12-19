@@ -197,6 +197,10 @@ function goalHtml() {
   } else if (!c) h += `<div class="qM" data-act="quests"><div class="gl"><span class="qTag main">메인</span>에필로그</div><b>신화 등급 왕관에 도전!</b></div>`;
   const act = Object.entries(S.sq.act);
   for (const [id, a] of act) { const sb = Q.SUB[id]; if (!sb) continue; const p = Q.progOf(sb.step, a.prog); h += `<div class="qS" data-act="quests"><span class="qTag sub">서브</span><span class="qt">${sb.step.text}</span><em>${fmt(p)}/${fmt(sb.step.n)}</em></div>`; }
+  for (const o of ordSorted()) {   // 단골 주문서 추적 줄 — 누르면 제작 창의 주문서가 펼쳐진다
+    const R = G.REG[o.reg], ready = ordReady(o);
+    h += `<div class="qS ord" data-act="ordView" data-id="${o.id}"><span class="qTag ord">주문</span><span class="qt">${esc(R.name.split(' ').pop())} · ${esc(G.ordName(o))}${o.tName ? ` · ${o.tName}` : ''}</span><em class="${ready ? 'rd' : ''}">${ready ? '✓ 준비됨' : G.ordLeft(o) + '일'}</em></div>`;
+  }
   const open = Q.subsOpen().length;
   const nx = STAGES[S.stage].next;
   if (nx) {
@@ -330,7 +334,44 @@ function craftOutlook(sel) {
   let reach = likely; for (let i = GRADES.length - 1; i > likely; i--) if (pr[i] >= 0.05) { reach = i; break; }
   return { likely, reach };
 }
-/** 손님 의뢰 한 줄: 의뢰 손님 > 종류가 안 맞는 손님 > 이 물건을 기다리는 손님. 없으면 빈 칸 */
+/* ---------- 단골 맞춤 주문서 (P3) — 제작 창 의뢰 줄 + 접히는 작은 주문서, 흥정 창 '주문품' 줄, 퀘스트 카드 줄 ---------- */
+const ordStars = n => `<span class="oStars" aria-label="별 ${n}개">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= n ? 'on' : ''}">★</i>`).join('')}</span>`;
+const ordFormName = o => o.form ? (G.formsOf(o.bp).find(f => f.id === o.form)?.name || '') : '';
+/** 조건 요약 한 줄: "금빛 뜨임 · 묵직형 · 품질 70%↑" */
+const ordCondTxt = o => [o.tName && `${o.tName} 뜨임`, o.form && ordFormName(o), o.minQ && `품질 ${Math.round(o.minQ * 100)}%↑`].filter(Boolean).join(' · ');
+const ordDumTxt = o => [o.wantName && '이름', o.engr && `각인 ${o.engr}`].filter(Boolean).join(' · ');
+const ordReady = o => [...S.inv, ...S.show].some(it => G.orderFits(o, it));
+const ordSorted = () => [...(S.orders || [])].sort((a, b) => G.ordLeft(a) - G.ordLeft(b));
+/** 작은 주문서: 단골 말투 사연 + 필수(종류·금속) + 채점 조건 2개 + 덤 + 기한·보상 */
+function orderSheet(o) {
+  const R = G.REG[o.reg], left = G.ordLeft(o), blank = S.rack.find(b => b.ord === o.id), ready = ordReady(o);
+  const li = (k, html) => `<li class="${k}">${html}</li>`;
+  const conds = [li('must', `<i class="osK">필수</i><b>${esc(G.ordName(o))}</b><small>더 좋은 금속도 괜찮아요</small>`)];
+  if (o.tName) conds.push(li('c', `<i class="osK">별</i><i class="tSw" style="--tc:${temperCss(o.tx)}"></i>뜨임 색 <b>${o.tName}</b>`));
+  if (o.form) conds.push(li('c', `<i class="osK">별</i>모양 <b>${esc(ordFormName(o))}</b>`));
+  if (o.minQ) conds.push(li('c', `<i class="osK">별</i>품질 <b>${Math.round(o.minQ * 100)}%</b> 이상`));
+  const dum = ordDumTxt(o);
+  if (dum) conds.push(li('dum', `<i class="osK">덤</i>${o.wantName && o.engr ? `이름을 지어 주고 각인 <b class="osEn">${o.engr}</b>도 새겨 주면` : o.wantName ? '이름을 지어 주면' : `각인 <b class="osEn">${o.engr}</b> 하나 새겨 주면`} <small>골드·호감 조금 더 · 안 해도 괜찮아요</small>`));
+  const tabs = (S.orders || []).length > 1 ? `<div class="osTabs">${ordSorted().map(x => `<button class="${x.id === o.id ? 'on' : ''}" data-act="ordView" data-id="${x.id}">${esc(G.REG[x.reg].name.split(' ').pop())}</button>`).join('')}</div>` : '';
+  const act = ready ? `<span class="osReady">✓ 창고에 주문품이 있어요 — ${esc(R.name.split(' ').pop())}${G.jo(R.name.split(' ').pop(), '이').slice(R.name.split(' ').pop().length)} 곧 찾으러 와요</span>`
+    : blank && UI.craftTab === 'rack' ? `<span class="osReady">🧰 아래 주문용 반제품을 마무리하면 돼요</span>` : blank ? `<button class="cfFill" data-act="craftTab" data-id="rack">🧰 선반의 주문용 반제품 마무리</button>`
+    : `<button class="cfFill" data-act="ordFill" data-id="${o.id}">이 주문으로 맞추기</button>`;
+  return `<div class="ordSheet">${tabs}
+    <div class="osHead"><span class="osAv">${avOf(R, R.icon)}</span><div class="osWho"><b>${esc(R.name)}의 주문서</b><small>${left > 0 ? `${left}일 남음` : '오늘까지'} · 보상 시세의 ${G.ORD_STAR_MULT[2]}~${G.ORD_STAR_MULT[5]}배</small></div></div>
+    <p class="osStory">"${esc(o.story)}"</p>
+    <ul class="osConds">${conds.join('')}</ul>
+    <div class="osAct">${act}</div></div>`;
+}
+/** 제작 창(단조·선반 공통) 맨 위 주문 줄 + 펼친 주문서 */
+function ordBlock() {
+  const L = ordSorted(); if (!L.length) return '';
+  const o = L.find(x => x.id === UI.ordOpen) || L[0], R = G.REG[o.reg];
+  const open = UI.ordOpen === o.id, ready = ordReady(o), blank = S.rack.find(b => b.ord === o.id);
+  const cond = ordCondTxt(o);
+  const tail = ready ? '<span class="cfOk">✓ 준비됨</span>' : blank && UI.craftTab !== 'rack' ? `<button class="cfFill" data-act="craftTab" data-id="rack">선반</button>` : !blank && (S.sel.bp !== o.bp || UI.craftTab === 'rack') ? `<button class="cfFill" data-act="ordFill" data-id="${o.id}">맞추기</button>` : '';
+  return `<div class="cfOrder ord ${open ? 'open' : ''}"><span class="cfOi">📜</span><button class="cfOt cfOb" data-act="ordView" data-id="${o.id}" title="주문서 펼치기">${esc(R.name.split(' ').pop())}의 주문 · <b>${esc(G.ordName(o))}</b>${cond ? ` · ${esc(cond)}` : ''} · ${G.ordLeft(o)}일${L.length > 1 ? ` <em>+${L.length - 1}</em>` : ''}</button>${tail}<i class="cfCar">${open ? '▴' : '▾'}</i></div>${open ? orderSheet(o) : ''}`;
+}
+/** 손님 의뢰 한 줄: 의뢰 손님 > 단골 주문서 > 종류가 안 맞는 손님 > 이 물건을 기다리는 손님. 없으면 빈 칸 */
 function craftOrderLine(sel, fm) {
   const bp = BP[sel.bp];
   const row = (ic, txt, btn) => `<div class="cfOrder ${btn ? '' : 'ok'}"><span class="cfOi">${ic}</span><span class="cfOt">${txt}</span>${btn || ''}</div>`;
@@ -341,6 +382,7 @@ function craftOrderLine(sel, fm) {
     const need = `<b>${BP[q.bp].name}</b>${q.minGrade ? ` · ${GRADES[q.minGrade].name} 이상` : ''}`;
     return sel.bp !== q.bp ? row(q.icon, `${esc(q.who)}의 의뢰 · ${need}`, fill(q.bp)) : row('✓', `${esc(q.who)}의 의뢰 · ${need}`);
   }
+  if (S.orders?.length) return ordBlock();
   const wait = S.customers.filter(c => !c.quest && !c.leaving && c.kind);
   if (wait.length && !wait.some(c => c.kind === 'any' || c.kind === bp.kind)) {
     const c = wait[0], alt = BLUEPRINTS.filter(x => S.bps[x.id] && G.bpOpen(x.id) && x.kind === c.kind).sort((x, y) => x.qty - y.qty)[0];
@@ -357,7 +399,7 @@ function pCraft() {
   const sel = S.sel, bp = BP[sel.bp], fm = G.formOf(sel);
   const rackOn = S.up.appr > 0 || S.rack.length;
   if (!rackOn) UI.craftTab = 'forge';
-  const tabs = rackOn ? `<div class="cfSeg">${[['forge', '🔥 단조'], ['rack', `🧰 선반 <small>${S.rack.length}/${G.rackCap()}</small>`]].map(([k, n]) => `<button class="${(UI.craftTab || 'forge') === k ? 'on' : ''}" data-act="craftTab" data-id="${k}">${n}</button>`).join('')}</div>` : '';
+  const tabs = rackOn ? `<div class="cfSeg">${[['forge', '🔥 단조'], ['rack', `🧰 선반 <small>${S.rack.filter(b => !b.ord).length}/${G.rackCap()}${S.rack.some(b => b.ord) ? ' 📜' : ''}</small>`]].map(([k, n]) => `<button class="${(UI.craftTab || 'forge') === k ? 'on' : ''}" data-act="craftTab" data-id="${k}">${n}</button>`).join('')}</div>` : '';
   if (UI.craftTab === 'rack') return tabs + pRack();
   const bps = BLUEPRINTS.filter(b => G.bpOpen(b.id) && S.bps[b.id]);
   const mts = METALS.filter(m => G.metalUse(m.id));
@@ -411,23 +453,26 @@ function pCraft() {
 function pRack() {
   const L = [...S.rack].sort((a, b) => b.g0 - a.g0 || b.rough - a.rough), cap = G.rackCap();
   document.querySelector('#dock [data-id=craft]')?.classList.remove('nb');
-  let h = `<p class="rackLead">도제가 모양까지 잡아 둔 쇠예요. 담금질하고 뜨임 색을 맞춰 마무리하면 값이 몇 배로 뛰어요.</p>`;
+  let h = ordBlock() + `<p class="rackLead">도제가 모양까지 잡아 둔 쇠예요. 담금질하고 뜨임 색을 맞춰 마무리하면 값이 몇 배로 뛰어요.</p>`;
+  L.sort((a, b) => (b.ord ? 1 : 0) - (a.ord ? 1 : 0));   // 주문용 반제품은 맨 위
   if (!L.length) return h + `<div class="rackEmpty">${S.up.appr > 0 ? '선반이 비었어요 — 도제가 결 좋은 쇠를 뽑으면 여기 올려 둬요' : '도제를 들이면 고급 이상 반제품이 여기 쌓여요'}</div>`;
   h += `<div class="rackList">${L.map(b => {
     const gr = GRADES[b.g0], est = G.baseValue(b, b.g0, b.rough * 0.4 + 0.54), fm = G.finMastery(b.bp), qk = G.canQuickFinish(b);
     const pips = Math.round(b.rough / 0.6 * 4);
-    return `<div class="blank" style="--gc:${gr.color}">
+    const od = G.orderForBlank(b), oR = od && G.REG[od.reg];
+    const ordTag = od ? `<span class="bOrd" title="${esc(oR.name)}의 주문">📜 ${esc(oR.name.split(' ').pop())} 주문${od.tName ? ` · <i class="tSw" style="--tc:${temperCss(od.tx)}"></i>${od.tName}` : ''}</span>` : '';
+    return `<div class="blank ${b.ord ? 'ord' : ''}" style="--gc:${gr.color}">
       <div class="bIc">${icon({ bp: b.bp, metal: b.metal, gem: b.gem, form: b.form, g: 0 }, 96)}</div>
-      <div class="bInfo"><b>${G.blankName(b)}</b><span class="bG">${gr.name} 결</span>
+      <div class="bInfo"><b>${G.blankName(b)}</b><span class="bG">${gr.name} 결</span>${ordTag}
         <div class="bRough" title="결이 고를수록 마무리 품질이 높아요"><small>결</small>${[0, 1, 2, 3].map(i => `<i class="${i < pips ? 'on' : ''}"></i>`).join('')}</div>
         <small class="bVal">도매 ${fmt(G.blankValue(b))} → 마무리 <b>약 ${fmt(est)}</b></small></div>
       <div class="bAct"><button class="btn sm primary" data-act="finish" data-id="${b.id}" ${UI.busy ? 'disabled' : ''}>마무리하기</button>
         ${qk ? `<button class="btn sm" data-act="quickFin" data-id="${b.id}" title="손에 익은 마무리 · 품질 ${Math.round(G.quickFinishScore(b) * 100)}%">⚡ 숙련</button>` : ''}
-        <button class="btn sm ghost" data-act="sellBlank" data-id="${b.id}">도매</button></div></div>`;
+        ${b.ord ? '' : `<button class="btn sm ghost" data-act="sellBlank" data-id="${b.id}">도매</button>`}</div></div>`;
   }).join('')}</div>`;
   const anyM = L.find(b => !G.canQuickFinish(b));
   if (anyM) { const n = G.finMastery(anyM.bp).n; h += `<p class="hint soft">${BP[anyM.bp].name} 마무리를 '좋아!' 이상으로 ${G.MASTER_N}번 하면 숙련 마무리가 열려요 (${n}/${G.MASTER_N})</p>`; }
-  h += `<p class="hint soft">선반 ${L.length}/${cap} · 꽉 차면 가장 거친 반제품부터 도매로 넘겨요</p>`;
+  h += `<p class="hint soft">선반 ${L.filter(b => !b.ord).length}/${cap} · 꽉 차면 가장 거친 반제품부터 도매로 넘겨요${L.some(b => b.ord) ? ' · 주문용은 칸을 차지하지 않아요' : ''}</p>`;
   return h;
 }
 /** 마무리 담금질: 물(빠르고 위험·끝이 높음) / 기름(느리고 안전·끝이 8할)을 고른 뒤 바늘이 색 구간에 올 때 넣기 */
@@ -466,15 +511,16 @@ const TSTOPS = [[0, '#b0b4b8'], [0.12, '#ded4b6'], [0.25, '#e2c478'], [0.39, '#c
 const temperCss = x => { let i = 0; while (i < TSTOPS.length - 2 && x > TSTOPS[i + 1][0]) i++; const [a, ca] = TSTOPS[i], [b, cb] = TSTOPS[i + 1]; return new THREE.Color(ca).lerp(new THREE.Color(cb), Math.max(0, Math.min(1, (x - a) / (b - a)))).getStyle(); };
 /** 뜨임 색: 다 식힌 쇠를 따뜻한 모루에 눕히면 색 띠가 짚색 → 금빛 → 구릿빛 → 보라 → 청색으로 기어간다.
  *  물건에 알맞은 색이 날 가운데에 오면 Space(한 번). 안 누르면 끝까지 가서 지나침. 약 3~6초 */
-export function temperGame(bp, diff) {
-  const c = G.temperTarget(bp), edge = G.temperIsEdge(bp), hw = 0.085 * Math.min(1.25, diff) * skillW(), T = 5.4, lead = 0.6;
+export function temperGame(bp, diff, ord) {   // ord = { x, who } — 단골 주문서가 정한 색이 있으면 그 색이 목표
+  const c = ord?.x ?? G.temperTarget(bp), edge = G.temperIsEdge(bp), hw = 0.085 * Math.min(1.25, diff) * skillW(), T = 5.4, lead = 0.6;
   const nm = G.temperName(c);
+  const why = ord ? `📜 ${esc(ord.who)} 주문 · ` : `${BP[bp].name} · ${G.temperWhy(bp)}엔 `;
   let X = -0.06;
   const sc = x => { if (edge && x >= TEMPER.blue) return 0.2; const d = Math.abs(x - c); return d < hw * 0.4 ? 1 : d < hw ? 0.75 : Math.max(0.2, 0.6 - (d - hw) * 2.2); };
   return miniLoop({ kind: 'temper', hold: 380,
     html: `<div class="mg temper">${gTitle('temper', '뜨임 색', '마무리')}
       <div class="gScale h">${gScale(false, true)}<div class="bar2">${gZone(false, c, hw)}<div class="needle"></div></div></div>
-      <div class="mgH"><i class="tSw" style="--tc:${temperCss(c)}"></i>${BP[bp].name} · ${G.temperWhy(bp)}엔 <b>${nm}</b> — 그 색이 날 가운데 오면 <kbd>Space</kbd></div></div>`,
+      <div class="mgH"><i class="tSw" style="--tc:${temperCss(c)}"></i>${why}<b>${nm}</b> — 그 색이 날 가운데 오면 <kbd>Space</kbd></div></div>`,
     frame(t, box) {
       const u = Math.max(0, t - lead) / T, x = -0.06 + 1.1 * u * (0.8 + 0.2 * u);   // 처음엔 느긋하게, 뒤로 갈수록 조금 빨리(진짜 뜨임처럼)
       X = x; (this.nd ||= box.querySelector('.needle')).style.left = Math.max(0, Math.min(1, x)) * 100 + '%';
@@ -748,6 +794,14 @@ export function heartCard(ev) {
   box.innerHTML = `<div class="bt">♥ 호감 상승</div><div class="bb"><div class="bi big">${ev.R.icon}</div><div class="bx"><b>${esc(ev.R.name)}</b> ${hearts(ev.heart)}<p>${esc(ev.line)}</p>${g ? `<div class="gift">🎁 선물: ${g}</div>` : ''}</div></div>`;
   placeCard(box, 6500);
 }
+/** 주문 완료 소식 카드 — 별·한마디·사례(골드·호감·선물) */
+export function orderCard({ R, it, sc, gift, line }) {
+  const box = document.createElement('div'); box.className = 'battle heart ordDone'; box.dataset.act = 'dock'; box.dataset.id = 'rev';
+  const st = G.regOf(R.id);
+  const g = [gift.gem && `💎 ${GM[gift.gem].name}`, gift.mat && `⛏️ ${MT[gift.mat[0]].name} ×${gift.mat[1]}`, gift.uniq && `✦ ${esc(G.UNIQUES.find(u => u.id === gift.uniq)?.name || '')}`, gift.mark && `각인 <b class="osEn">${gift.mark}</b> 해금`].filter(Boolean).join(' · ');
+  box.innerHTML = `<div class="bt">📜 주문 완료 ${ordStars(sc.stars)}</div><div class="bb"><div class="bi"><img src="${itemIcon(it, 96)}"></div><div class="bx"><b>${esc(R.name)}</b> ${hearts(st.heart)}<p>"${esc(line)}"</p><div class="gift">💰 ${fmt(sc.gold)}${sc.nb ? ` <small>(덤 +${sc.nb * 8}%)</small>` : ''} · ♥ 호감 ${sc.heart >= 2.5 ? '듬뿍' : '조금'}${g ? ` · 🎁 ${g}` : ''}</div></div></div>`;
+  placeCard(box, 7500);
+}
 /* 소식 카드(호감·전설·전투)도 제작 창·쇼케이스·미니게임이 열려 있으면 모아 뒀다가 닫힌 뒤 하나씩 */
 const cardHeld = [];
 function placeCard(box, ms, onShow) {
@@ -909,7 +963,9 @@ export function haggleOpen(cid) {
   const c = S.customers.find(x => x.id === cid); if (!c) return;
   if (c.quest) return questOpen(cid);
   UI.modalCtx = { type: 'haggle', cid };
-  const list = S.inv.filter(it => G.custMatches(c, it));
+  const od = c.reg ? G.orderOfReg(c.reg) : null;   // 단골 주문서: 맞는 물건은 '주문품'으로 맨 위에, 흥정 없이 건네기
+  const ordIts = od ? [...S.inv, ...S.show].filter(it => G.orderFits(od, it)).map(it => ({ it, sc: G.orderScore(od, it) })).sort((a, b) => b.sc.gold - a.sc.gold) : [];
+  const list = S.inv.filter(it => G.custMatches(c, it) && !ordIts.some(x => x.it === it));
   const want = `${c.kind === 'any' ? '쓸 만한 물건' : KINDS[c.kind]}${c.minMetal > 0 ? ` · ${METALS[c.minMetal].name} 이상` : ''}${c.minGrade > 0 ? ` · ${GRADES[c.minGrade].name} 등급 이상` : ''}`;
   const R = c.reg ? G.REG[c.reg] : null, st = R ? G.regOf(R.id) : null, T = c.trait ? TRAITS[c.trait] : null;
   const rep = c.repair ? S.ledger.find(e => e.id === c.repair) : null;
@@ -922,10 +978,12 @@ export function haggleOpen(cid) {
       <div class="oWho"><div class="oNm"><b>${esc(c.name)}</b>${R ? hearts(st.heart) : ''}</div><p class="oReq">"${G.josa(want, '을', '를')} 찾고 있어요."</p>${meta.length ? `<div class="oMeta">${meta.join('<i>·</i>')}</div>` : ''}</div>
       <div class="oTop"><button class="oTb" data-act="close" title="손님을 기다리게 두고 닫기">잠깐만요</button><button class="oTb send" data-act="dismiss" title="Esc">돌려보내기</button></div></div>
     ${rep ? `<div class="repairReq"><img src="${itemIcon(rep.it, 64)}"><div class="grow"><b>🔧 수리 부탁</b><br><small>"예전에 산 ${esc(rep.it.name)}, 공적 ${rep.feats.length}번에 날이 좀 상했어요. 다시 벼려 줄 수 있어요?"</small></div><button class="btn sm primary" data-act="repair">망치 들기</button></div>` : ''}
+    ${od ? `<div class="oOrd"><span class="oOrdT">📜 주문서</span><b>${esc(G.ordName(od))}</b>${ordCondTxt(od) ? `<span>${esc(ordCondTxt(od))}</span>` : ''}${ordDumTxt(od) ? `<span class="dum">덤 ${esc(ordDumTxt(od))}</span>` : ''}<em>${ordIts.length ? `주문품 ${ordIts.length}개` : `${G.ordLeft(od)}일 남음 · 천천히 해도 돼요`}</em></div>
+      ${ordIts.length ? `<div class="oList ordL" role="listbox">${ordIts.map(x => ordRow(od, x)).join('')}</div>` : ''}` : ''}
     ${rows.length ? `<div class="oBar"><span>맞는 물건 <b>${rows.length}</b>개 · 제안가 높은 순</span><span class="oKeys"><kbd>↑↓</kbd>고르기<kbd>Enter</kbd>보여주기<kbd>Esc</kbd>돌려보내기</span></div>
       <div class="oList" role="listbox">${rows.map(r => offerRow(c, r, r === best)).join('')}</div>`
-      : `<p class="oNone">맞는 물건이 창고에 없어요.<br><small>🔨 제작에서 ${G.josa(want, '을', '를')} 만들어 보세요.</small></p>`}`, '#c8925a', 'offerM');
-  const first = $('#card .oRow.rec') || $('#card .oRow');
+      : ordIts.length ? '' : `<p class="oNone">${od ? `주문품은 아직이에요.<br><small>${S.rack.some(b => b.ord === od.id) ? '🧰 선반의 주문용 반제품을 마무리해 보세요.' : '🔨 제작 창 맨 위 주문 줄에서 바로 맞춰 만들 수 있어요.'}</small>` : `맞는 물건이 창고에 없어요.<br><small>🔨 제작에서 ${G.josa(want, '을', '를')} 만들어 보세요.</small>`}</p>`}`, '#c8925a', 'offerM');
+  const first = $('#card .oRow.ord') || $('#card .oRow.rec') || $('#card .oRow');
   if (first) offerSel(first, false);
   // 이미 떠 있던 알림도 창 위에 겹치지 않게 보류함으로 옮겼다가, 창을 닫은 뒤 다시 보여 준다
   const live = [...$('#toasts').children].filter(t => t._html && !t.classList.contains('out'));
@@ -946,6 +1004,15 @@ function offerRow(c, { it, p }, rec) {
   return `<button class="oRow g${it.g}${rec ? ' rec' : ''}" role="option" style="--gc:${gd.color}" data-act="offer" data-id="${it.id}" title="${esc(it.name)}">
     <img class="oIc" src="${itemIcon(it, 64)}" alt=""><span class="oTx"><b>${esc(nm)}${rec ? '<i class="oRec">추천</i>' : ''}</b><small>${sub}</small></span>
     <span class="oSt"><small>${st[0]}</small>${st[1]}</span><span class="oPr">${fmt(p)}<small>골드</small></span><span class="oGo">보여주기</span></button>`;
+}
+/** 주문품 줄: 별(채점) · 맞힌 조건 · 덤 · 사례금 — 누르면 흥정 없이 바로 건넨다 */
+function ordRow(o, { it, sc }) {
+  const gd = GRADES[it.g], nm = it.name.replace(/\s*「[^」]*」/, '');
+  const ck = (k, t) => k in sc.met ? `<span class="${sc.met[k] ? 'ok' : 'no'}">${sc.met[k] ? '✓' : '✗'} ${t}</span>` : '';
+  const sub = [`<u>주문품</u>`, ck('temper', `${o.tName} 뜨임`), ck('form', ordFormName(o)), ck('q', `품질 ${Math.round(o.minQ * 100)}%`), sc.nb ? `<span class="ok">덤 ${[sc.bonus.name && '이름', sc.bonus.engr && '각인'].filter(Boolean).join('·')} +${sc.nb * 8}%</span>` : ''].filter(Boolean).join(' ');
+  return `<button class="oRow ord g${it.g}" role="option" style="--gc:${gd.color}" data-act="ordGive" data-id="${it.id}" title="${esc(it.name)}">
+    <img class="oIc" src="${itemIcon(it, 64)}" alt=""><span class="oTx"><b>${it.engr ? `<i class="oEn">${esc(it.engr)}</i>` : ''}${esc(nm)}</b><small>${sub}</small></span>
+    <span class="oSt">${ordStars(sc.stars)}</span><span class="oPr">${fmt(sc.gold)}<small>골드</small></span><span class="oGo">건네기</span></button>`;
 }
 function offerSel(el, scroll = true) {
   $('#card').querySelectorAll('.oRow.sel').forEach(x => x.classList.remove('sel'));
@@ -1262,7 +1329,10 @@ export function revealCard(it, idx, total) {
     UI.revealRes = res;
     UI.scEngr = it.engr || '';
     const G0 = GRADES[it.g], mv = G.marketValue(it), c = G.codexStats(), fm = G.formOf(it);
-    const cust = S.customers.find(c => G.custMatches(c, it));
+    const od = G.orderFor(it), oR = od && G.REG[od.reg], osc = od && G.orderScore(od, it);
+    const cust = (od && S.customers.find(c => c.reg === od.reg)) || S.customers.find(c => G.custMatches(c, it));
+    // 주문품이면 이름 칸 머리글을 주문 한 줄로(카드 높이는 그대로): "📜 브람 주문품 ★★★★★ · 덤: 이름 · 각인 ☾"
+    const ordHint = od ? `<label class="scOrd">📜 ${esc(oR.name.split(' ').pop())} 주문품 ${ordStars(osc.stars)}${ordDumTxt(od) ? `<small>덤: ${esc(ordDumTxt(od))} — 붙이면 골드·호감 조금 더</small>` : '<small>이름은 그대로 둬도 괜찮아요</small>'}</label>` : '';
     modal(`<div class="scWrap">
       <div class="scStage"><div class="scHost"></div>
         <div class="scBadge"><span class="scGrade">${G0.name}</span>${it.isNew ? '<small>📖 도감 신규!</small>' : ''}</div>
@@ -1270,13 +1340,13 @@ export function revealCard(it, idx, total) {
         <div class="scQ">품질 <b>${Math.round(it.q * 100)}%</b></div>
       </div>
       <div class="scSide">
-        <div class="scNameBox"><label>이름을 지어 줄까요? <small>그대로 둬도 괜찮아요</small></label>
+        <div class="scNameBox">${ordHint || '<label>이름을 지어 줄까요? <small>그대로 둬도 괜찮아요</small></label>'}
           <div class="scNameRow"><span class="scEngrPv">${esc(UI.scEngr)}</span><input class="scName" maxlength="18" value="${esc(it.name)}" spellcheck="false" autocomplete="off" aria-label="무기 이름"></div>
           <div class="scSugs">${G.suggestNames(it).map(n => `<button class="scSug" data-act="scSug" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div>
-          <div class="scEngr"><span>각인</span>${G.ENGRAVE.map(s => `<button data-act="scEngr" data-id="${s}" class="${UI.scEngr === s ? 'on' : ''}" aria-label="각인 ${s}">${s}</button>`).join('')}</div>
+          <div class="scEngr"><span>각인</span>${G.engraves().map(s => `<button data-act="scEngr" data-id="${s}" class="${UI.scEngr === s ? 'on' : ''}" aria-label="각인 ${s}">${s}</button>`).join('')}</div>
         </div>
         ${statCardHtml(it)}
-        <div class="acts">${cust ? `<button class="btn primary sellTo" data-act="revealCust" data-id="${cust.id}">🤝 ${esc(cust.name)}에게 ${cust.quest ? '건네기' : '팔러 가기'}${G.likesIt(cust, it) ? ' 💛' : ''}</button>` : ''}<button class="btn ${cust ? '' : 'primary'}" data-act="revealOk">창고에 넣기</button>${S.show.length < G.showCap() ? `<button class="btn" data-act="revealShow">🖼️ 진열하기</button>` : ''}<button class="btn" data-act="revealSell">도매 (${fmt(mv * 0.6)})</button></div>
+        <div class="acts">${cust ? `<button class="btn primary sellTo" data-act="revealCust" data-id="${cust.id}">🤝 ${esc(cust.name)}에게 ${cust.quest || (od && cust.reg === od.reg) ? '건네기' : '팔러 가기'}${G.likesIt(cust, it) ? ' 💛' : ''}</button>` : ''}<button class="btn ${cust ? '' : 'primary'}" data-act="revealOk">창고에 넣기</button>${S.show.length < G.showCap() ? `<button class="btn" data-act="revealShow">🖼️ 진열하기</button>` : ''}<button class="btn" data-act="revealSell">도매 (${fmt(mv * 0.6)})</button></div>
         <small class="dim revCnt">도감 ${c.found}/${c.total}${total > 1 ? ` · ${idx + 1}/${total}` : ''}</small>
       </div></div>`, G0.color, 'itemM reveal showcase g' + it.g);
     UI.modalCtx = { type: 'reveal', id: it.id };
@@ -1421,7 +1491,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
   const a = el.dataset.act, stop = () => { e.stopPropagation(); e.preventDefault(); };
   if (a === 'goalTog' || (el.closest('#goal') && !$('#goal').classList.contains('open'))) { stop(); $('#goal').classList.toggle('open'); SFX.click(); return; }
-  if (a === 'craftTab') { stop(); UI.craftTab = el.dataset.id; SFX.click(); renderPanel(); }
+  if (a === 'craftTab') { stop(); UI.craftTab = el.dataset.id; UI.ordOpen = null; SFX.click(); renderPanel(); }
   else if (a === 'craftMore') { stop(); UI.craftMore = !UI.craftMore; SFX.click(); renderPanel(); if (UI.craftMore) setTimeout(() => $('#panel .cfDet')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 30); }
   else if (a === 'selForm') { stop(); S.sel.form = el.dataset.id; SFX.click(); renderPanel(); }
   else if (a === 'cfFill') {   // 손님 의뢰 한 줄의 '채우기': 도안(+취향 모양)으로 한 번에
