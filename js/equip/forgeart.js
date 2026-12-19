@@ -133,7 +133,14 @@ export function paletteOf(item, overrideC) {
 /* ---------- 기하 헬퍼 ---------- */
 const OL_CACHE = new Map();
 function olMat(t) { const k = t.toFixed(4); if (!OL_CACHE.has(k)) { const m = new THREE.MeshBasicMaterial({ color: '#21160f', side: THREE.BackSide }); m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normalize(normal) * ${k};`); }; m.customProgramCacheKey = () => 'faOl' + k; OL_CACHE.set(k, m); } return OL_CACHE.get(k); }
+/** 퇴화 삼각형(큰 베벨이 날 끝에서 겹침)이 만든 길이 0 법선 → 면 방향(±Z)으로. 0 법선은 셰이더에서 NaN 색 → 블룸이 화면 전체를 검게 번지게 함 */
+function fixNormals(geo) {
+  const n = geo.attributes.normal, p = geo.attributes.position; if (!n) return geo;
+  for (let i = 0; i < n.count; i++) { const x = n.getX(i), y = n.getY(i), z = n.getZ(i); if (!(x * x + y * y + z * z > 1e-10)) n.setXYZ(i, 0, 0, p.getZ(i) < 0 ? -1 : 1); }
+  return geo;
+}
 function planarUV(geo, sx = 1, sy = 1) {
+  fixNormals(geo);
   geo.computeBoundingBox(); const b = geo.boundingBox, p = geo.attributes.position, uv = new Float32Array(p.count * 2);
   const w = Math.max(b.max.x - b.min.x, 1e-4), h = Math.max(b.max.y - b.min.y, 1e-4);
   for (let i = 0; i < p.count; i++) { uv[i * 2] = (p.getX(i) - b.min.x) / w * sx; uv[i * 2 + 1] = (p.getY(i) - b.min.y) / h * sy; }
@@ -390,12 +397,52 @@ export function buildHammerArt(h) {
   return g;
 }
 
+/* ---------- 말편자: 실물 단면(앞 넓고 뒤꿈치 좁은 U) + 홈(풀러) + 못 구멍 8개 + 뒤꿈치 굽 ----------
+   물건 공간: 발굽 앞(토) = +Y 위, 뒤꿈치 = 아래(y≈0), 두께 = Z */
+function buildHorseshoe(item, P) {
+  const g = new THREE.Group(), cy = 0.15, Ro = 0.128, Ry = 0.15, a0 = -0.2 * Math.PI, a1 = Math.PI - a0, N = 40;
+  const web = t => 0.036 - 0.01 * Math.abs(t - 0.5) * 2;   // 토(가운데) 0.036 → 뒤꿈치 0.026
+  const pt = (a, r, ry) => [Math.cos(a) * r, cy + Math.sin(a) * ry];
+  const outer = [], inner = [];
+  for (let i = 0; i <= N; i++) { const t = i / N, a = a0 + (a1 - a0) * t, w = web(t); outer.push(pt(a, Ro, Ry)); inner.push(pt(a, Ro - w, Ry - w)); }
+  const s = new THREE.Shape(); s.moveTo(...outer[0]); for (const p of outer.slice(1)) s.lineTo(...p);
+  // 뒤꿈치 끝: 둥글게 마감
+  for (const p of inner.slice().reverse()) s.lineTo(...p); s.closePath();
+  // 못 구멍: 토 양옆 4개씩, 홈 선 위에 호 방향으로 긴 사각
+  const holeA = [0.13, 0.2, 0.27, 0.34];
+  for (const side of [0, 1]) for (const k of holeA) {
+    const t = side ? 1 - k : k, a = a0 + (a1 - a0) * t, w = web(t), r = Ro - w * 0.5, ry = Ry - w * 0.5;
+    const c = pt(a, r, ry), tx = -Math.sin(a), ty = Math.cos(a), hl = 0.0078, hw = 0.0044;
+    const h = new THREE.Path(); const q = (u, v) => [c[0] + tx * u + Math.cos(a) * v, c[1] + ty * u + Math.sin(a) * v];
+    h.moveTo(...q(-hl, -hw)); h.lineTo(...q(hl, -hw)); h.lineTo(...q(hl, hw)); h.lineTo(...q(-hl, hw)); h.closePath(); s.holes.push(h);
+  }
+  const th = 0.012;
+  const geo = new THREE.ExtrudeGeometry(s, { depth: th, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.002, bevelSegments: 2, curveSegments: 4 });   // 베벨이 못 구멍을 메우지 않게 작게
+  geo.translate(0, 0, -th / 2); planarUV(geo, 5, 5);
+  add(g, geo, P.metal, { ol: 0.0035 });
+  // 홈(풀러): 못 구멍이 지나는 어두운 띠 — 앞뒤 양면
+  const fs = new THREE.Shape(), fo = [], fi = [], f0 = 0.08, f1 = 0.92;
+  for (let i = 0; i <= 28; i++) { const t = f0 + (f1 - f0) * i / 28, a = a0 + (a1 - a0) * t, w = web(t); fo.push(pt(a, Ro - w * 0.24, Ry - w * 0.24)); fi.push(pt(a, Ro - w * 0.76, Ry - w * 0.76)); }
+  fs.moveTo(...fo[0]); for (const p of fo.slice(1)) fs.lineTo(...p); for (const p of fi.slice().reverse()) fs.lineTo(...p); fs.closePath(); fs.holes = s.holes;   // 못 구멍이 홈 띠에도 뚫리게
+  const fg = new THREE.ShapeGeometry(fs); planarUV(fg, 2, 2);
+  for (const z of [1, -1]) add(g, fg, P.dark, { pos: [0, 0, z * (th / 2 + 0.0042)], rot: [0, z < 0 ? Math.PI : 0, 0], ol: 0, shadow: false });
+  // 뒤꿈치 굽(캘킨): 살짝 두꺼운 끝
+  for (const t of [0, 1]) { const a = a0 + (a1 - a0) * t, w = web(t), c = pt(a, Ro - w / 2, Ry - w / 2); add(g, new THREE.BoxGeometry(w * 1.05, 0.016, th + 0.012), P.metal, { pos: [c[0], c[1], 0], rot: [0, 0, a], ol: 0.0025 }); }
+  // 토 클립(앞 발톱) — 단계 2 이상
+  if (P.orn >= 2) add(g, extShape([[-0.022, cy + Ry - 0.004], [0.022, cy + Ry - 0.004], [0.0, cy + Ry + 0.022]], 0.004, 0.0015), P.orn >= 3 ? P.trim : P.metal, { pos: [0, 0, th / 2 - 0.001], ol: 0.0015 });
+  gemSocket(g, P, { r: 0.012, pos: [0, cy + Ry - 0.018, th / 2 + 0.004] });
+  const top = cy + Ry + 0.01;
+  g.userData = { len: top, tipY: top, size: new THREE.Vector3(Ro * 2 + 0.01, top, th + 0.012) };
+  return g;
+}
+
 /** 무기 bp → 절차 아트 (없으면 null → 키트/기존 모델) */
 export function buildWeaponArt(item) {
   const P = paletteOf(item);
   if (SPEC[item.bp]) return buildBladed(item, P);
   if (item.bp === 'axe') return buildAxe(item, P);
   if (item.bp === 'spear') return buildSpear(item, P);
+  if (item.bp === 'horseshoe') return buildHorseshoe(item, P);
   return null;
 }
-export const ART_BPS = ['dagger', 'sword', 'great', 'rapier', 'axe', 'spear'];
+export const ART_BPS = ['dagger', 'sword', 'great', 'rapier', 'axe', 'spear', 'horseshoe'];

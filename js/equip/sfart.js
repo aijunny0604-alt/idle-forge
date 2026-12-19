@@ -92,7 +92,7 @@ export function buildSfArt(item) {
     else if (p.slot === 'runeedge') mat = P.runeI > 0 ? P.dark : P.edge;
     else if (shield) mat = withMap(P.metal, p.map, p.nmap, new THREE.Color('#ffffff').lerp(new THREE.Color(P.mt === 0 ? '#9a9188' : P.c[1]), 0.45).getStyle());
     else mat = gripMat(p.map, p.nmap, leather);
-    const mesh = new THREE.Mesh(p.geo, mat); mesh.castShadow = p.slot !== 'rune'; g.add(mesh);
+    const mesh = new THREE.Mesh(p.geo, mat); mesh.castShadow = p.slot !== 'rune'; mesh.userData.slot = p.slot; g.add(mesh);   // slot: 대장간 달군 쇠·반제품이 쇠 부분만 고를 때 (js/equip/forgeitem.js)
     if (p.slot !== 'rune' && p.slot !== 'runeedge') { const ol = new THREE.Mesh(p.ol, olMat(shield ? 0.004 : 0.0032)); ol.userData.isOutline = true; ol.raycast = () => {}; mesh.add(ol); }
   }
   if (D.socket && P.gemC) {

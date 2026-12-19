@@ -8,7 +8,7 @@
    ========================================================= */
 import * as THREE from 'three';
 import { W, CAM, SPOT, camTo, shake, punch, startle, swing, toScreen } from './world.js';
-import { buildItem } from './models.js';
+import { forgeItemMesh, heatFx, forgeBar, outlineMat } from './equip/forgeitem.js';
 import { toon, SPR } from './toon.js';
 import { FX } from './fx.js';
 import { SFX } from './audio.js';
@@ -65,31 +65,12 @@ function heatColor(h, mat, steel) {
   mat.emissiveIntensity = lerp(a[3], b[3], t);
 }
 
-/** 쇠 표면 두 장 (나뭇결처럼 늘어나는 줄무늬 금지 — 둥근 잔점만)
-   map: 흑백, 가운데 밝고 가장자리 살짝 어둡게 (식은 강철에도 그대로 쓰임)
-   heat: 발광용 색 그라데이션 — 가운데 흰노랑 → 주황 → 가장자리·끝 짙은 빨강 */
-let _scale = null, _heat = null;
-function texCanvas(stops, dots) {
-  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-  // 면마다 UV 0..1 → 가로(길이)·세로 양쪽으로 가장자리가 식어 보이게: 두 방향 그라데이션을 곱한다
-  const lin = (x0, y0, x1, y1) => { const l = g.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, col]) => { l.addColorStop(0.5 - o / 2, col); l.addColorStop(0.5 + o / 2, col); }); return l; };
-  g.fillStyle = lin(0, 0, 128, 0); g.fillRect(0, 0, 128, 128);
-  g.globalCompositeOperation = 'multiply'; g.fillStyle = lin(0, 0, 0, 128); g.fillRect(0, 0, 128, 128);
-  g.globalCompositeOperation = 'source-over';
-  for (let i = 0; i < dots; i++) { g.fillStyle = `rgba(30,20,16,${0.05 + Math.random() * 0.08})`; g.beginPath(); g.arc(Math.random() * 128, Math.random() * 128, 0.8 + Math.random() * 1.6, 0, 7); g.fill(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
-function scaleTex() {
-  return _scale || (_scale = texCanvas([[0, '#ffffff'], [0.55, '#f0f0f0'], [1, '#a8a8a8']], 40));
-}
-function heatTex() {
-  return _heat || (_heat = texCanvas([[0, '#ffffff'], [0.4, '#ffe9b4'], [0.75, '#ff8a40'], [1, '#a02414']], 0));
-}
 /** 불똥: 작은 입자만(섬광·큰 글로우 없음 — 눈부심 금지) */
 function sparks(p, n, power, hot) { FX.sparksOnly(p, n, 0.7 + power * 0.5); }
 
 const UPRIGHT = new Set(['crown', 'helm', 'armor']);
 const LONG = new Set(['sword', 'great', 'spear', 'rapier']);   // 길고 가는 날: 모루 위에서 조금 크게(잘 보이게)
+const BLADED = new Set(['dagger', 'sword', 'great', 'rapier']);   // 모루 위엔 날 + 슴베만(자루·가드는 마무리 때)
 
 /* ---------- 상태 ---------- */
 const S = {
@@ -115,56 +96,58 @@ export function focus(on) {
   else { document.body.classList.remove('forgeFocus'); ffT = setTimeout(() => document.body.classList.remove('ffT'), 700); }
 }
 
-/* ---------- 쇠 만들기 ---------- */
+/* ---------- 쇠 만들기 ----------
+   4단계: 막대(모따기 사각 봉) → 뽑아 늘인 판(끝이 가늘어짐) → 덜 편 날(완성 모델을 짧고 두껍게) → 완성 모델의 쇠 부분
+   모두 실제 모델 재질(맵·노멀) 위에 달군 쇠 셰이더(js/equip/forgeitem.heatFx): 가운데 주황·노랑 → 가장자리·끝 검붉게 */
 function buildMetal(sel) {
   const g = new THREE.Group(), r = new THREE.Group(); g.add(r);
   r.rotation.set(-Math.PI / 2, 0, Math.PI / 2);   // 물건 공간(+Y 길이, +Z 두께) → 모루 위에 눕힘(길이 = 월드 X)
-  const mat = toon('#ffb04a', { emissive: '#ff8a20', ei: 0.6, unique: true });
-  mat.map = scaleTex(); mat.emissiveMap = heatTex(); mat.side = THREE.DoubleSide; mat.needsUpdate = true;   // 가운데가 더 뜨겁고 산화 비늘이 낀 쇠
-  // 최종 모양: 실제 무기 모델의 금속 부분만(손잡이·보석은 마지막에)
-  const fin = buildItem({ ...sel, g: 0 }, true), sz = fin.userData.size;
-  const up = UPRIGHT.has(sel.bp);   // 왕관·투구·갑옷은 모루 위에 세워서
-  const L = SPAN * (LONG.has(sel.bp) ? 1.16 : 1), sc = up ? 0.25 / Math.max(sz.x, sz.y, sz.z, 0.01) : L / Math.max(sz.x, sz.y, 0.01);
-  const thick = LONG.has(sel.bp) && !up ? [1.2, 1.4] : [1, 1];   // [날 폭, 두께] (물건 공간 X, Z)
+  const fx = heatFx(S.heat || 0.25);
+  // 최종 모양: 실제 무기 모델(Sketchfab GLB / forgeart)의 쇠 부분만 — 손잡이·가드·보석은 마무리 때 붙는다
+  const fin = forgeItemMesh({ ...sel, g: 0 }, { parts: 'metal', hot: fx }), sz = fin.userData.size, full = fin.userData.fullSize || sz;
+  const up = UPRIGHT.has(sel.bp), bladed = BLADED.has(sel.bp);   // 왕관·투구·갑옷은 모루 위에 세워서
+  // 크기: 자루까지 포함한 완성품 크기 기준(도끼 머리만 모루를 덮지 않게). 날은 자루가 빠진 만큼 조금 크게
+  const L = SPAN * (LONG.has(sel.bp) ? 1.12 : 1), sc = up ? 0.25 / Math.max(full.x, full.y, full.z, 0.01) : L / Math.max(full.x, full.y, 0.01) * (bladed ? 1.22 : 1);
+  const thick = sel.bp === 'rapier' && !up ? [1.25, 1.3] : [1, 1];   // [날 폭, 두께] (물건 공간 X, Z) — 세검만 조금 굵게(모루 위에서 바늘처럼 안 보이게)
   fin.scale.set(sc * thick[0], sc, sc * thick[1]);
-  fin.traverse(o => {
-    if (!o.isMesh || o.userData.isOutline) return;
-    const e = o.material?.emissive;
-    if (e && e.getHexString() === 'ff6a1a' && o.material.emissiveIntensity > 1) o.material = mat;   // metalMat(hot) 부분 = 쇠
-    else o.visible = false;
-  });
-  // 거친 반제품(최종 실루엣의 바닥 면적을 따라감) / 처음 막대
-  const fw = Math.max(0.05, Math.min(0.24, sz.x * sc * thick[0])), fl = Math.max(0.12, sz.y * sc);
-  const blank = new THREE.Mesh(new THREE.BoxGeometry(lerp(0.075, fw, 0.6), lerp(0.3, fl, 0.8), 0.04), mat);
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.3, 0.055), mat);
-  const ol = (m, t) => { const o = new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({ color: '#2b1d16', side: THREE.BackSide })); o.scale.setScalar(1 + t); o.userData.isOutline = true; m.add(o); };
-  ol(bar, 0.08); ol(blank, 0.06);
-  for (const m of [bar, blank]) { m.castShadow = true; }
-  const rough = roughOf(sel, fin, sc, mat, ol, up);   // 2단계: 반쯤 두드린 모양(완성품을 닮은 미완성)
+  fin.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  // 처음 막대 / 뽑아 늘인 판: 최종 실루엣 크기를 따라감
+  const fw = Math.max(0.05, Math.min(0.24, sz.x * sc * thick[0])), fl = Math.max(0.12, sz.y * sc), blade = !up && sel.bp !== 'horseshoe';
+  const bar = forgeBar(fx, { len: 0.3, w: 0.062, th: 0.05, r: 0.0055, dent: 0.0014, seed: 2 });
+  const blank = sel.bp === 'horseshoe'   // 말편자: 구부리기 전 길게 늘인 납작 막대
+    ? forgeBar(fx, { len: 0.4, w: 0.048, th: 0.03, r: 0.005, taper: 0.12, tipLen: 0.15, dent: 0.002, seed: 5 })
+    : forgeBar(fx, { len: lerp(0.3, fl, 0.82), w: lerp(0.062, fw, 0.6), th: 0.027, r: 0.004, taper: blade ? 0.62 : 0.15, tipLen: blade ? 0.32 : 0.2, dent: 0.0026, seed: 5 });
+  const rough = roughOf(sel, fin, sc, fx, up);   // 2단계: 반쯤 두드린 모양(완성품을 닮은 미완성)
   const stages = [bar, blank, rough, fin];
   const rUp = new THREE.Group(); g.add(rUp); rUp.position.y = sz.y * sc * 0.5 - 0.025;
   stages.forEach((s, i) => { s.visible = i === 0; (up && i >= 2 ? rUp : r).add(s); });
   centerOn(fin, up);   // 손잡이를 뺀 쇠 부분이 모루 가운데(망치 아래)에 오게 (도끼 머리가 모루 끝에 걸리지 않게)
   alignTo(rough, fin, up);
-  g.userData = { r, mat, stages, steel: new THREE.Color(sel.metal === 'scrap' ? '#7e7870' : (MT[sel.metal]?.c?.[1] || '#9aa0a8')), L };   // 고철 c[1]은 녹슨 갈색 → 식으면 나무처럼 보여 쇳빛 회색(models.js metalMat과 같은 값)
+  if (!up) { alignTo(blank, fin, false); alignTo(bar, fin, false); }
+  g.userData = { r, mat: fx.drive, fx, stages, steel: new THREE.Color(sel.metal === 'scrap' ? '#7e7870' : (MT[sel.metal]?.c?.[1] || '#9aa0a8')).lerp(new THREE.Color('#ffffff'), fin.userData.sf ? 0.3 : 0.1), L };   // 식으면 금속 본래 색(GLB 베이크 맵은 어두워서 조금 밝게)
   return g;
 }
 /** 2단계 모양: 물건마다 '만드는 중'으로 읽히게
    말편자 = 반쯤 구부린 막대(호가 넓고 얕다) · 투구 = 막 오목하게 올리기 시작한 접시 · 왕관 = 뿔이 덜 솟은 고리
    그 밖 = 완성 실루엣을 조금 짧고 넓고 두껍게(덜 펴진 쇠) */
-function roughOf(sel, fin, sc, mat, ol, up) {
+function roughOf(sel, fin, sc, fx, up) {
   const bp = sel.bp;
-  if (bp === 'horseshoe') {   // 같은 길이의 쇠를 절반만 구부린 호
-    const g = new THREE.Group(), R = 0.24 * 1.5, arc = Math.PI * 1.35 / 1.5;
-    const m = new THREE.Mesh(new THREE.TorusGeometry(R, 0.06, 10, 28, arc), mat);
-    m.rotation.z = Math.PI / 2 - arc / 2; m.castShadow = true; ol(m, 0.07); g.add(m);
+  const ol = (m, t) => { const o = new THREE.Mesh(m.geometry, outlineMat(t)); o.userData.isOutline = true; o.raycast = () => {}; m.add(o); };
+  if (bp === 'horseshoe') {   // 같은 길이의 쇠를 절반만 구부린 호 (모따기 사각 단면)
+    const g = new THREE.Group(), R = 0.15 * 1.5, arc = Math.PI * 1.4 / 1.5;
+    const geo = fx.track(new THREE.TorusGeometry(R, 0.024, 6, 40, arc)); geo.scale(1, 1, 0.55);
+    { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i) * 0.6); }   // 호 길이·관 둘레 비율 맞춤(결이 나뭇결처럼 늘어나지 않게)
+    const m = new THREE.Mesh(geo, fx.matFor(geo));
+    m.rotation.z = Math.PI / 2 - arc / 2; m.castShadow = true; ol(m, 0.004); g.add(m);
     g.scale.set(sc * 0.92, sc * 0.92, sc * 1.1); return g;
   }
   if (bp === 'helm') {   // 둥글게 올리기 시작한 얕은 접시
     const g = new THREE.Group();
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.29, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.32), mat);
-    m.castShadow = true; ol(m, 0.05); g.add(m);
-    const lip = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.255, 0.035, 24, 1, true), mat); lip.position.y = 0.144; ol(lip, 0.05); g.add(lip);
+    const geo = fx.track(new THREE.SphereGeometry(0.29, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.32));
+    const m = new THREE.Mesh(geo, fx.matFor(geo, { side: THREE.DoubleSide }));
+    m.castShadow = true; ol(m, 0.006); g.add(m);
+    const lg = fx.track(new THREE.CylinderGeometry(0.245, 0.255, 0.035, 24, 1, true));
+    const lip = new THREE.Mesh(lg, m.material); lip.position.y = 0.144; ol(lip, 0.006); g.add(lip);
     g.scale.setScalar(sc); return g;
   }
   const r = fin.clone(true);
@@ -203,6 +186,7 @@ function setStage(i) {
 export function begin(sel, stage = 0) {   // stage 3 = 도제가 모양을 잡아 둔 반제품(마무리용)
   end(true);
   S.on = true; S.sel = sel; S.heat = 0.25; S.cool = 0; S.k = 0; S.tilt = 0; S.sq = 0; S.sqV = 0;
+  S.quenching = false; S.dip = null;   // 지난 담금질 상태가 남으면 다음 단조의 쇠가 처음부터 식어 버렸음
   S.m = buildMetal(sel); setStage(stage);
   const fp = W.firePos || v3(-3.7, 0.5, -2.05);
   // 리네는 화덕 앞 옆자리에서 집게로 쇠를 불 속에 넣고 있다 (카메라는 옆얼굴 쪽)
@@ -481,7 +465,7 @@ export function end(silent) {
   if (S.tongs) S.tongs.removeFromParent();
   clearRunes();
   if (S.ind) { S.ind.g.removeFromParent(); S.ind.gem.removeFromParent(); S.ind = null; }
-  if (S.m) { S.m.removeFromParent(); S.m = null; }
+  if (S.m) { S.m.removeFromParent(); S.m.userData.fx?.dispose(); S.m = null; }   // 이번 단조에서 만든 막대 지오메트리·달군 쇠 재질만 정리(모델 원본은 공유)
   if (S.rig && S.act) { try { S.rig.stopOneShot(0.2); } catch (e) {} }
   S.act = null; S.phase = 'idle'; S.on = false; S.kind = null;
   if (S.settle) { const r = S.settle; S.settle = null; r(); }
@@ -498,6 +482,7 @@ export function tick(dt) {
   if (S.quenching) { S.qT += dt; S.heat = Math.max(0, S.heat - dt * 2.6); }
   heatColor(S.heat, u.mat, u.steel);
   if (S.heat > 0.3) u.mat.emissiveIntensity *= 1 + 0.06 * Math.sin(S.t * 7.3) + 0.03 * Math.sin(S.t * 17.1);   // 달군 쇠의 은은한 일렁임
+  u.fx?.sync(S.heat);   // 열 색 → 모든 조각의 공유 유니폼
   W.fireDim = lerp(W.fireDim ?? 1, S.inFire ? 0.5 : 1, Math.min(1, dt * 4));   // 화덕 옆 근접 샷: 불빛 절반(눈부심 금지)
   tickTongs(); tickRunes(dt);
   if (S.dip) {   // 담금질: 0.12초 만에 수면으로, 이어서 천천히 가라앉음

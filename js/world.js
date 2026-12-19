@@ -4,9 +4,10 @@ import { buildTextures, buildSprites, SPR, toon } from './toon.js';
 import { buildRoom, buildPerson, buildHammer, buildItem, buildCat } from './models.js';
 import { initFx, updateFx, FX, emit } from './fx.js';
 import { GRADES, ROLES, MT, REGULARS } from './data.js';
-import { charsReady, hasChar, buildCharPerson, CH, charPending, whenChar, prioritizeChars } from './chars.js';
+import { charsReady, hasChar, buildCharPerson, CH, charPending, whenChar, prioritizeChars, CHAR_RIM } from './chars.js';
 import { buildRoomV2 } from './env.js';
 import { equipReady, equipPerson, setEquipFx, iconModel } from './equip/visual.js';
+import { forgeItemMesh, heatFx, forgeBar } from './equip/forgeitem.js';
 import { on as onGame, S as gameS, formScale } from './game.js';
 
 // 리깅 캐릭터(GLB) 로딩을 잠깐 기다린다 (실패·지연 시 절차 모델로 폴백)
@@ -84,6 +85,14 @@ export function initWorld(container) {
   W.room = buildRoomV2(scene); // env.js (CC0 에셋 키트), 실패 시 내부에서 buildRoom으로 대체
   // 계산대: 오른쪽 안쪽에 비스듬히(손님은 계산대 뒤에서 카메라 쪽을 보고 선다 → 얼굴이 보이고 오른쪽 손님 카드에 안 가림)
   W.room.counter.rotation.y = CTR.r; W.room.counter.position.set(CTR.x, 0, CTR.z); W.room.counter.scale.x = 0.85;
+  // 캐릭터 화덕 림(chars.js CHAR_RIM): 이 장면을 그릴 때만 켜고 화덕 불 세기(깜빡임·가열 연출)를 따라감. 다른 장면(던전·마을)에선 0
+  const rimC = new THREE.Color('#ff7a2e');
+  scene.onBeforeRender = () => {
+    const fl = W.room.furnaceLight; if (!fl) return;
+    fl.getWorldPosition(CHAR_RIM.pos.value);
+    CHAR_RIM.col.value.copy(rimC).multiplyScalar(fl.visible ? 0.55 * Math.min(1.6, fl.intensity / 6) : 0);
+  };
+  scene.onAfterRender = () => { CHAR_RIM.col.value.setRGB(0, 0, 0); };
 
   // 주인공
   W.smith = makePerson('rine', { female: true, height: 1.62, skin: '#ffe2cc', hair: '#e8553a', hairStyle: 'ponytail', hairTie: '#ffd166', eye: '#d98a2a', top: '#f6f0e6', sleeve: '#ffe2cc', bottom: '#3d4b6e', legs: '#3d4b6e', boots: '#6a4028', apron: '#8a5232', gloves: '#a86e3e', goggles: true }, 1.62);
@@ -296,6 +305,7 @@ function updateChar(p, dt) {
     if (A.swing >= A.swingImpact && A.swingRes) { const r = A.swingRes; A.swingRes = null; r(); }
     if (A.swing >= A.swingImpact + 0.2 || !A.swingAct) { Rg.stopOneShot(0.15); A.swingAct = null; A.swing = -1; if (A.swingRes) { const r = A.swingRes; A.swingRes = null; r(); } }
   }
+  Rg.noIdle = !!A.carry || (A.carryW || 0) > 0.01;   // 들고 가기 자세 위엔 대기 숨쉬기 레이어를 얹지 않음
   Rg.update(dt);
   // 들고 가기 (클립 위에 덮어쓰기): 자루 있는 무기는 왼손 주먹에 세워 쥐고, 나머지는 두 팔로 가슴 앞에 안는다
   A.carryW = lerp(A.carryW || 0, A.carry ? 1 : 0, Math.min(1, dt * 8));
@@ -330,8 +340,10 @@ function placeCarry(p, m, hug, gripY) {
 }
 /** 자루 있는 무기 → 쥐는 높이(아이템 좌표, buildItem이 중심 맞춘 뒤 기준). 그 외는 null = 두 팔로 안고 간다 */
 const HILTED = new Set(['dagger', 'sword', 'great', 'rapier', 'axe', 'spear']);
+const CARRY_LEN = { dagger: 0.34, sword: 0.56, rapier: 0.58, great: 0.72, axe: 0.55, spear: 0.8 };   // 손님이 들고 가는 길이(m) — 예전 도형 모델과 같게
 function carryGripY(bp, m) {
   if (!HILTED.has(bp)) return null;
+  if (m.userData.gripY != null) return m.userData.gripY;   // 고퀄 모델(js/equip/forgeitem): 손잡이 = 원점
   let best = null, bh = 0;   // 제일 긴 원기둥 = 손잡이(가죽 감개/나무 자루)
   m.traverse(o => { const h = o.isMesh && o.geometry.type === 'CylinderGeometry' && o.geometry.parameters.height; if (h > bh) { bh = h; best = o; } });
   if (!best) return null;
@@ -464,12 +476,15 @@ export async function customerLeave(cid, happy, item) {
   p.leaving = true; layoutQueue();
   if (happy) {
     if (item && p.rig) {
-      const m = buildItem(item), gy = carryGripY(item.bp, m);
-      const sz = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
-      if (gy == null) { const k = Math.min(0.5, 0.34 / Math.max(sz.x, sz.y, sz.z, 0.01)); m.scale.setScalar(k); m.userData.carryH = sz.y * k; }
-      else m.scale.setScalar(0.5);
+      let m = forgeItemMesh(item); const gy = carryGripY(item.bp, m);
+      const bb = new THREE.Box3().setFromObject(m), sz = bb.getSize(new THREE.Vector3());
+      if (gy == null && m.userData.art) {   // 안고 가는 물건: 원점이 바닥(말편자 뒤꿈치 등)이라 가운데로 옮겨 두 손 사이에 오게
+        const k = Math.min(1.6, 0.28 / Math.max(sz.x, sz.y, sz.z, 0.01)), wrap = new THREE.Group();
+        m.position.copy(bb.getCenter(new THREE.Vector3())).negate(); wrap.add(m); wrap.scale.setScalar(k); wrap.userData = { ...m.userData, carryH: sz.y * k }; m = wrap;
+      } else if (gy == null) { const k = Math.min(0.5, 0.34 / Math.max(sz.x, sz.y, sz.z, 0.01)); m.scale.setScalar(k); m.userData.carryH = sz.y * k; }
+      else m.scale.setScalar(m.userData.art ? (CARRY_LEN[item.bp] || 0.6) / Math.max(sz.y, 0.01) : 0.5);
       p.root.add(m); Object.assign(p.anim, { carry: true, carryM: m, carryGrip: gy });
-    } else if (item) { const m = buildItem(item); m.scale.setScalar(0.5); m.rotation.z = -0.6; p.P.arms[1].hand.add(m); p.anim.carry = true; }
+    } else if (item) { const m = forgeItemMesh(item); m.scale.setScalar(m.userData.art ? 0.5 / Math.max(m.userData.size.y, 0.01) : 0.5); m.rotation.z = -0.6; p.P.arms[1].hand.add(m); p.anim.carry = true; }
     p.setMood('smile'); cheer(p, 0.7); FX.hearts(p.root.position.clone().add(v3(0, 1.8, 0)), 6);
     await wait(1.1);
   } else { p.setMood('sad'); await wait(0.5); }
@@ -523,12 +538,18 @@ function shelfTop(slot) {
   const hit = _shRay.intersectObjects(targets, true).find(h => !fills.has(h.object) && h.face && h.face.normal.y > 0.5);
   return hit ? hit.point.y : null;
 }
+// 장비 GLB(Sketchfab)가 늦게 로딩되면 그동안 절차 모델로 놓였던 진열품·반제품을 고퀄 모델로 다시 놓는다
+equipReady.then(() => {
+  if (W.showList && W.scene) syncShowcase(W.showList);
+  if (W.rackHas) { for (const m of W.rackHas.values()) m.removeFromParent(); W.rackHas.clear(); syncRack(); }
+});
 export function syncShowcase(items) {
+  W.showList = items;
   for (const o of W.showItems) W.scene.remove(o.m);
   W.showItems = [];
   items.forEach((it, i) => {
     const slot = W.room.slots[i]; if (!slot) return;
-    const m = buildItem(it);
+    const m = forgeItemMesh(it);   // 고퀄 장비 모델(js/equip/forgeitem)
     const sz = m.userData.size; const sc = 0.55 / Math.max(sz.x, sz.y, 0.01);
     m.scale.setScalar(sc); m.position.copy(slot);
     // 선반 위에 올려 둔다: 슬롯 높이를 '중심'으로 쓰면 칼이 선반을 관통하거나 떠 보였음 → 실제 선반 판 윗면에 밑면을 맞춤
@@ -545,8 +566,10 @@ export function syncShowcase(items) {
 const RACK = { y: 0.3, yS: 0.2, dz: 0.2, n: 6, size: 0.7, small: 0.3 };
 const _blankCache = new Map();
 function blankMesh(b) {
-  const m = buildItem({ bp: b.bp, metal: b.metal, gem: 'none', g: 0 }, false);
-  m.traverse(o => {   // 담금질 전 쇠: 검은 산화 껍질 + 결 좋은 것일수록 금속 빛이 조금 남는다
+  // 고퀄 모델의 쇠 부분만(자루·가드는 마무리 때) + 검은 단조 껍질·망치 자국 재질 (js/equip/forgeitem) — 결 좋은 것일수록 쇳빛이 조금 남는다
+  const m = forgeItemMesh({ bp: b.bp, metal: b.metal, gem: 'none', g: 0 }, { blank: b.rough ?? 0.4 });
+  if (m.userData.art) return m;
+  m.traverse(o => {   // 폴백(도형 모델): 예전처럼 어둡게
     if (!o.isMesh || o.userData.isOutline || !o.material) return;
     const k = _blankCache.get(o.material.uuid + b.rough) || (() => { const c = o.material.clone(); c.color.lerp(new THREE.Color('#2a221d'), 0.8 - b.rough * 0.3); c.emissive?.set(0); _blankCache.set(o.material.uuid + b.rough, c); return c; })();
     o.material = k;
@@ -597,7 +620,7 @@ export function showReveal(item) {
   W.rays.children.forEach(r => { r.material.color.copy(col); r.material.opacity = [0.1, 0.18, 0.3, 0.4, 0.5, 0.6][item.g]; });
   W.glow.material.color.copy(col); W.glow.material.opacity = [0.2, 0.3, 0.45, 0.55, 0.65, 0.75][item.g]; W.glow.scale.setScalar(1.2 + item.g * 0.3);
   if (W.revealItem) W.revealG.remove(W.revealItem);
-  const m = buildItem(item); const sz = m.userData.size; m.scale.setScalar(0.85 / Math.max(sz.x, sz.y, 0.01));
+  const m = forgeItemMesh(item); const sz = m.userData.size; m.scale.setScalar(0.85 / Math.max(sz.x, sz.y, 0.01));
   W.revealItem = m; W.revealG.add(m); W.revealT = 0; W.revealGrade = item.g;
   FX.burst(W.revealG.position.clone(), GRADES[item.g].color, 12 + item.g * 14);
   W.bloom.strength = 0.3 + item.g * 0.05;
@@ -606,15 +629,19 @@ export function hideReveal() { W.revealG.visible = false; W.bloom.strength = 0.3
 
 /* ---------- 단조용 소품 ---------- */
 export function workpiece(sel, stage) {
-  if (W.wp) { W.wp.parent?.remove(W.wp); W.wp = null; }
+  if (W.wp) { W.wp.parent?.remove(W.wp); W.wp.userData.fx?.dispose(); W.wp = null; }
   if (stage === 'none') return;
   let m;
+  // 달군 쇠: 고퀄 모델의 쇠 부분에 열 셰이더(손잡이는 그대로), 막대: 모따기·망치 자국 봉 (js/equip/forgeitem)
+  const fx = stage === 'hot' || stage === 'bar' ? heatFx(0.85) : null;
+  if (fx) { fx.drive.color.set('#ffb04a'); fx.drive.emissive.set('#ff8a20'); fx.drive.emissiveIntensity = 0.6; fx.sync(0.85); }
   if (stage === 'bar') {
-    m = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.07, 0.12), toon('#ffb36b', { emissive: '#ff5a10', ei: 1.2, unique: true }));
+    m = new THREE.Group(); const b = forgeBar(fx, { len: 0.42, w: 0.12, th: 0.07, r: 0.014, seed: 4 }); b.rotation.z = Math.PI / 2; m.add(b);
   } else {
-    m = buildItem({ ...sel, g: 0 }, stage === 'hot');
+    m = forgeItemMesh({ ...sel, g: 0 }, { hot: fx });
     const sz = m.userData.size; m.scale.setScalar(0.6 / Math.max(sz.x, sz.y, 0.01));
   }
+  m.userData.fx = fx;
   W.wp = m;
   return m;
 }
