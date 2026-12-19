@@ -85,10 +85,11 @@ let bannerT, bannerWait = null, bannerPoll = 0;
 const FORGE_NEWS = /손님|단골|의뢰|도제|가게|후기|판매|대장간|승급|명성/;
 export function banner(text) {
   // 직접 단조(집중 모드) 중·던전 안(대장간 소식)에는 띄우지 않고 기다렸다가 끝나면 (가장 최근 것 하나만)
-  const hold = () => document.body.classList.contains('forgeFocus') || (document.body.classList.contains('dg') && FORGE_NEWS.test(text));
+  // 손님 물건 고르기 창(offerM)이 열려 있는 동안에도 창 위로 띄우지 않고 기다린다
+  const hold = () => document.body.classList.contains('forgeFocus') || (document.body.classList.contains('dg') && FORGE_NEWS.test(text)) || offerOpen();
   if (hold()) {
     bannerWait = text; clearInterval(bannerPoll);
-    bannerPoll = setInterval(() => { const b = document.body; if (b.classList.contains('forgeFocus') || b.classList.contains('dg')) return; clearInterval(bannerPoll); const t = bannerWait; bannerWait = null; if (t) setTimeout(() => banner(t), 900); }, 500);
+    bannerPoll = setInterval(() => { const b = document.body; if (b.classList.contains('forgeFocus') || b.classList.contains('dg') || offerOpen()) return; clearInterval(bannerPoll); const t = bannerWait; bannerWait = null; if (t) setTimeout(() => banner(t), 900); }, 500);
     return;
   }
   const b = $('#banner'); b.textContent = text; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
@@ -898,12 +899,60 @@ export function haggleOpen(cid) {
   const want = `${c.kind === 'any' ? '쓸 만한 물건' : KINDS[c.kind]}${c.minMetal > 0 ? ` · ${METALS[c.minMetal].name} 이상` : ''}${c.minGrade > 0 ? ` · ${GRADES[c.minGrade].name} 등급 이상` : ''}`;
   const R = c.reg ? G.REG[c.reg] : null, st = R ? G.regOf(R.id) : null, T = c.trait ? TRAITS[c.trait] : null;
   const rep = c.repair ? S.ledger.find(e => e.id === c.repair) : null;
-  modal(`<div class="cust"><div class="av">${R ? avOf(R, R.icon) : ROLE_ICON[c.role]}</div><div><h2>${esc(c.name)} ${R ? hearts(st.heart) : ''}</h2>${R ? `<p class="greet">${esc(R.lines[st.heart])}</p>` : ''}<p>"${G.josa(want, '을', '를')} 찾고 있어요."</p><div class="reqBox"><span class="rl">요구 조건</span><div class="rqs">${reqChips(c)}</div><span class="cnt ${list.length ? 'ok' : 'no'}">${list.length ? `✓ 맞는 물건 ${list.length}개` : '✗ 맞는 물건 없음'}</span></div>${likeForm(c) ? `<p class="likes">💭 "${likeForm(c).name}이면 더 좋겠어요" <small>맞추면 +8%</small></p>` : ''}${T ? `<small class="trait">${T.icon} ${T.name} — ${T.desc}</small><br>` : ''}<small class="dim">${G.hint(c)}</small></div></div>
+  // 손님에게 보여 줄 물건: 카드 격자 대신 비교하기 쉬운 한 줄 목록 (제안가 높은 순, 추천 하나 표시)
+  const rows = list.map(it => ({ it, p: G.offerPrice(c, it), s: offerScore(c, it) })).sort((a, b) => b.p - a.p || b.s - a.s);
+  const best = rows.length ? rows.reduce((a, b) => b.s > a.s ? b : a) : null;
+  const lf = likeForm(c);
+  const meta = [R && esc(R.lines[st.heart]),lf && `💭 ${lf.name} 모양이면 +8%`, T && `<span title="${esc(T.desc)}">${T.icon} ${T.name}</span>`, !R && G.hint(c)].filter(Boolean);
+  modal(`<div class="oHead"><div class="oAv">${R ? avOf(R, R.icon) : ROLE_ICON[c.role]}</div>
+      <div class="oWho"><div class="oNm"><b>${esc(c.name)}</b>${R ? hearts(st.heart) : ''}</div><p class="oReq">"${G.josa(want, '을', '를')} 찾고 있어요."</p>${meta.length ? `<div class="oMeta">${meta.join('<i>·</i>')}</div>` : ''}</div>
+      <div class="oTop"><button class="oTb" data-act="close" title="손님을 기다리게 두고 닫기">잠깐만요</button><button class="oTb send" data-act="dismiss" title="Esc">돌려보내기</button></div></div>
     ${rep ? `<div class="repairReq"><img src="${itemIcon(rep.it, 64)}"><div class="grow"><b>🔧 수리 부탁</b><br><small>"예전에 산 ${esc(rep.it.name)}, 공적 ${rep.feats.length}번에 날이 좀 상했어요. 다시 벼려 줄 수 있어요?"</small></div><button class="btn sm primary" data-act="repair">망치 들기</button></div>` : ''}
-    ${list.length ? `<div class="sec">보여 줄 물건을 고르세요</div><div class="grid">${list.map(it => `<button class="item g${it.g}" style="--gc:${GRADES[it.g].color}" data-act="offer" data-id="${it.id}">${icon(it, 88)}${engrB(it)}${G.likesIt(c, it) ? '<i class="likeB">💛 취향</i>' : ''}<span class="nm">${esc(it.name)}</span><span class="pv">제안가 💰 ${fmt(G.offerPrice(c, it))}</span></button>`).join('')}</div>`
-      : `<p class="hint">맞는 물건이 창고에 없어요. 🔨 제작에서 ${G.josa(want, '을', '를')} 만들어 보세요.</p>`}
-    <div class="acts"><button class="btn ghost" data-act="dismiss">돌려보내기</button><button class="btn ghost" data-act="close">잠깐만요</button></div>`, '#c8925a');
+    ${rows.length ? `<div class="oBar"><span>맞는 물건 <b>${rows.length}</b>개 · 제안가 높은 순</span><span class="oKeys"><kbd>↑↓</kbd>고르기<kbd>Enter</kbd>보여주기<kbd>Esc</kbd>돌려보내기</span></div>
+      <div class="oList" role="listbox">${rows.map(r => offerRow(c, r, r === best)).join('')}</div>`
+      : `<p class="oNone">맞는 물건이 창고에 없어요.<br><small>🔨 제작에서 ${G.josa(want, '을', '를')} 만들어 보세요.</small></p>`}`, '#c8925a', 'offerM');
+  const first = $('#card .oRow.rec') || $('#card .oRow');
+  if (first) offerSel(first, false);
+  // 이미 떠 있던 알림도 창 위에 겹치지 않게 보류함으로 옮겼다가, 창을 닫은 뒤 다시 보여 준다
+  const live = [...$('#toasts').children].filter(t => t._html && !t.classList.contains('out'));
+  if (live.length) { live.forEach(t => { clearTimeout(t._t); if (!held.includes(t._html)) held.push(t._html); t.remove(); }); holdChip(); }
 }
+/** 추천 점수: 제안가 + 손님 성격·취향을 반영한 '팔릴 만한 정도' */
+function offerScore(c, it) {
+  let s = G.offerPrice(c, it);
+  if (c.trait === 'picky') s *= it.q >= 0.85 ? 1.15 : 0.75;
+  if (c.trait === 'showoff' && it.g >= 3) s *= 1.2;
+  return s;
+}
+function offerRow(c, { it, p }, rec) {
+  const gd = GRADES[it.g], ep = (it.name.match(/「[^」]*」/) || [''])[0], nm = it.name.replace(/\s*「[^」]*」/, '');
+  const st = it.atk ? ['공격', it.atk] : it.def ? ['방어', it.def] : ['품질', Math.round((it.q || 0) * 100) + '%'];
+  const like = G.likesIt(c, it);
+  const sub = [`<em>${gd.name}</em>`, ep && esc(ep), it.engr && `각인 ${esc(it.engr)}`, like && '<u>💛 취향</u>'].filter(Boolean).join(' · ');
+  return `<button class="oRow g${it.g}${rec ? ' rec' : ''}" role="option" style="--gc:${gd.color}" data-act="offer" data-id="${it.id}" title="${esc(it.name)}">
+    <img class="oIc" src="${itemIcon(it, 64)}" alt=""><span class="oTx"><b>${esc(nm)}${rec ? '<i class="oRec">추천</i>' : ''}</b><small>${sub}</small></span>
+    <span class="oSt"><small>${st[0]}</small>${st[1]}</span><span class="oPr">${fmt(p)}<small>골드</small></span><span class="oGo">보여주기</span></button>`;
+}
+function offerSel(el, scroll = true) {
+  $('#card').querySelectorAll('.oRow.sel').forEach(x => x.classList.remove('sel'));
+  el.classList.add('sel'); el.setAttribute('aria-selected', 'true');
+  if (scroll) el.scrollIntoView({ block: 'nearest' });
+}
+const offerOpen = () => UI.modalCtx?.type === 'haggle' && !$('#modal').classList.contains('hidden') && $('#modal').classList.contains('offerM');
+// 손님 물건 고르기 창: ↑↓ 고르기 · Enter 보여주기 · Esc 돌려보내기 (main.js 의 Esc=닫기보다 먼저 받는다)
+addEventListener('keydown', e => {
+  if (!offerOpen() || e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
+  const rows = [...document.querySelectorAll('#card .oRow')], cur = rows.findIndex(r => r.classList.contains('sel'));
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (rows.length) offerSel(rows[Math.max(0, Math.min(rows.length - 1, cur < 0 ? 0 : cur + (e.key === 'ArrowDown' ? 1 : -1)))]);
+  } else if (e.key === 'Enter') {
+    e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat && rows[cur]) rows[cur].click();
+  } else if (e.key === 'Escape') {
+    e.preventDefault(); e.stopImmediatePropagation(); $('#card [data-act="dismiss"]')?.click();
+  }
+}, true);
+document.addEventListener('pointerover', e => { const r = offerOpen() && e.target.closest?.('#card .oRow'); if (r && !r.classList.contains('sel')) offerSel(r, false); });
 export function haggleOffer(cid, itemId, msg, counter) {
   const c = S.customers.find(x => x.id === cid), it = S.inv.find(x => x.id === itemId);
   if (!c || !it) return closeModal();
