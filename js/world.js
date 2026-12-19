@@ -764,8 +764,10 @@ export function pickCustomer(x, y) {
 }
 
 /* ---------- 아이콘 렌더러 (UI용 썸네일) ---------- */
-let iconR, iconScene, iconCam;
+let iconR, iconScene, iconCam, iconCv;
 const iconCache = new Map();
+const ICON_BLADE = new Set(['sword', 'dagger', 'great', 'rapier', 'spear']);   // 가는 날붙이: 45° 대각선, 상자 꽉 채움
+const _ib = new THREE.Box3(), _ic = new THREE.Vector3(), _is = new THREE.Vector3();
 export function itemIcon(desc, size = 128, silhouette = false) {
   const fs = formScale(desc);   // 나만의 무기: 고른 모양(날렵/묵직 등)이 아이콘 비율에도 보이게
   const key = `${desc.bp}_${desc.metal}_${desc.gem || 'none'}_${desc.g || 0}_${silhouette ? 's' : ''}_${size}${fs ? '_' + desc.form : ''}`;
@@ -774,20 +776,47 @@ export function itemIcon(desc, size = 128, silhouette = false) {
     iconR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     iconR.setPixelRatio(1); iconR.outputColorSpace = THREE.SRGBColorSpace;
     iconScene = new THREE.Scene();
-    iconScene.add(new THREE.HemisphereLight('#ffffff', '#806050', 2.2));
-    const d = new THREE.DirectionalLight('#ffffff', 2); d.position.set(2, 3, 4); iconScene.add(d);
+    // 아이콘 전용 조명: 부드러운 하늘빛 + 앞쪽 위 키 라이트 + 뒤쪽 림 (어두운 쇠도 색이 구분되게)
+    iconScene.add(new THREE.HemisphereLight('#fff6ea', '#5a4a40', 2.4));
+    const key = new THREE.DirectionalLight('#fff2e0', 2.4); key.position.set(-1.6, 2.4, 4); iconScene.add(key);
+    const rim = new THREE.DirectionalLight('#cfe0ff', 1.6); rim.position.set(2.5, 1.5, -3); iconScene.add(rim);
     iconCam = new THREE.PerspectiveCamera(30, 1, 0.1, 20); iconCam.position.set(0, 0, 3.2);
+    iconCv = document.createElement('canvas');
   }
-  iconR.setSize(size, size);
+  const blade = ICON_BLADE.has(desc.bp), axe = desc.bp === 'axe';
+  const ss = Math.min(256, size * 2);   // 2배로 그려서 줄임: 가는 날도 계단 없이
+  iconR.setSize(ss, ss);
   const m = iconModel(desc) || buildItem({ bp: desc.bp, metal: desc.metal, gem: desc.gem || 'none', g: desc.g || 0 });   // 아이콘 = 실제 장비 3D 모델 (js/equip)
-  const sz = m.userData.size; m.scale.setScalar(1.25 / Math.max(sz.x, sz.y, 0.01));
-  if (fs) { const k = m.scale.x / Math.max(fs[0] * sz.x, fs[1] * sz.y, 0.01) * Math.max(sz.x, sz.y, 0.01); m.scale.set(k * fs[0], k * fs[1], k * fs[2]); }
-  m.rotation.set(0.15, -0.5, ['sword', 'dagger', 'great', 'rapier', 'spear', 'axe'].includes(desc.bp) ? -0.7 : 0);
+  const sz = m.userData.size, s0 = 1 / Math.max(sz.x, sz.y, 0.01);
+  if (fs) m.scale.set(s0 * fs[0], s0 * fs[1], s0 * fs[2]); else m.scale.setScalar(s0);
+  m.rotation.set(0.12, blade ? -0.28 : -0.5, blade ? -Math.PI / 4 : axe ? -0.55 : 0);
+  // 돌린 뒤 화면 기준 상자로 맞춤: 대각선 날은 모서리에서 모서리까지 채움
+  m.position.set(0, 0, 0); m.updateMatrixWorld(true);
+  _ib.setFromObject(m, true); _ib.getCenter(_ic); _ib.getSize(_is);
+  const half = iconCam.position.z * Math.tan(THREE.MathUtils.degToRad(iconCam.fov / 2));
+  const k = (2 * half * (blade ? 0.82 : 0.84)) / Math.max(_is.x, _is.y, 0.01);
+  m.scale.multiplyScalar(k); m.position.set(-_ic.x * k, -_ic.y * k, -_ic.z * k);
+  // 아주 긴 창은 날 끝(오른쪽 위)을 기준으로 당겨 확대, 자루 끝(왼쪽 아래)은 잘리게 둠
+  if (desc.bp === 'spear') {
+    const zoom = 1.6, o = (zoom - 1) * 0.5 * k, inset = half * 0.05;
+    m.scale.multiplyScalar(zoom); m.position.multiplyScalar(zoom);
+    m.position.x -= o * _is.x + inset; m.position.y -= o * _is.y + inset;
+  }
   if (silhouette) m.traverse(o => { if (o.isMesh && !o.userData.isOutline) o.material = new THREE.MeshBasicMaterial({ color: '#4a3a30' }); });
   iconScene.add(m);
   iconR.render(iconScene, iconCam);
-  const url = iconR.domElement.toDataURL();
   iconScene.remove(m);
+  // 2D 합성: 은은한 어두운 비네트 바탕 + 밝은 테두리 빛(가는 날 윤곽) + 모델
+  iconCv.width = iconCv.height = size;
+  const c = iconCv.getContext('2d'); c.clearRect(0, 0, size, size);
+  if (!silhouette && size <= 128) {
+    const r = size / 2, gr = c.createRadialGradient(r, r * 0.92, 0, r, r, r);
+    gr.addColorStop(0, 'rgba(112,92,76,0.42)'); gr.addColorStop(0.62, 'rgba(58,44,36,0.38)'); gr.addColorStop(0.9, 'rgba(20,14,10,0.22)'); gr.addColorStop(1, 'rgba(20,14,10,0)');
+    c.fillStyle = gr; c.fillRect(0, 0, size, size);
+  }
+  if (!silhouette) { c.save(); c.shadowColor = 'rgba(255,232,196,0.7)'; c.shadowBlur = Math.max(1.5, size * 0.035); c.drawImage(iconR.domElement, 0, 0, size, size); c.restore(); }
+  c.drawImage(iconR.domElement, 0, 0, size, size);
+  const url = iconCv.toDataURL();
   iconCache.set(key, url);
   return url;
 }

@@ -181,7 +181,7 @@ async function parseVRM(name) {
   // removeUnnecessaryVertices/combineSkeletons는 정점 속성을 공유하는 머리카락 프리미티브의 본 인덱스를 중복 재매핑해 머리카락이 팔·다리로 늘어나는 버그가 있어 사용하지 않음
   for (const [hb, node] of Object.entries(vrm.humanoid.normalizedHumanBones || {})) if (node?.node) node.node.name = 'N_' + hb;
   vrm.scene.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; o.receiveShadow = false; o.raycast = () => {}; } });
-  tuneVRMLook(vrm);
+  tuneVRMLook(vrm, name);
   vrm.scene.updateMatrixWorld(true);
   return vrm;
 }
@@ -201,12 +201,13 @@ const LOOK = {   // lit: 밝은색 배율, sh: 그림자색 배율(RGB, 따뜻�
   face: { lit: 0.78, sh: [0.86, 0.66, 0.6], toony: 0.55, shift: 0.02 },
   skin: { lit: 0.76, sh: [0.8, 0.58, 0.5], toony: 0.6, shift: -0.08 },
   hair: { lit: 0.58, sh: [0.46, 0.3, 0.28], toony: 0.85, shift: -0.02, em: 0.5, gi: 0.3, mc: 0.6 },
+  hairRine: { lit: 0.47, tint: [1, 0.86, 0.86], sh: [0.44, 0.24, 0.24], toony: 0.76, shift: -0.2, em: 0.45, gi: 0.3, mc: 0.48 },   // 리네 빨간 머리만: 주황기 빼고 깊은 빨강, shift↓로 정면에서도 그늘이 보이게
   cloth: { lit: 0.7, sh: [0.66, 0.52, 0.46], toony: 0.78, shift: -0.1 },
   eye: { lit: 0.8 },
   misc: { lit: 0.76, sh: [0.8, 0.64, 0.56] },
 };
-function lookOf(n) {
-  if (/_HAIR/i.test(n)) return LOOK.hair;
+function lookOf(n, who) {
+  if (/_HAIR/i.test(n)) return who === 'rine' ? LOOK.hairRine : LOOK.hair;
   if (/_EYE$/i.test(n)) return LOOK.eye;
   if (/Face_\d+_SKIN/i.test(n)) return LOOK.face;
   if (/_FACE$/i.test(n)) return LOOK.eye;   // 눈썹·속눈썹·입: 색 그대로, 밝기만 얼굴과 맞춤
@@ -230,15 +231,16 @@ const rimInject = (sh) => {
   #endif`);
 };
 const _shTmp = new THREE.Color();
-function tuneVRMLook(vrm) {
+function tuneVRMLook(vrm, who) {
   const seen = new Set();
   vrm.scene.traverse(o => {
     if (!o.isMesh) return;
     for (const m of [].concat(o.material || [])) {
       if (!m || !m.isMToonMaterial || seen.has(m)) continue;
       seen.add(m);
-      const L = lookOf(m.name || '');
+      const L = lookOf(m.name || '', who);
       if (m.color) m.color.multiplyScalar(L.lit);
+      if (L.tint && m.color) m.color.multiply(_shTmp.setRGB(L.tint[0], L.tint[1], L.tint[2]));
       if (L.sh && m.shadeColorFactor) m.shadeColorFactor.multiplyScalar(L.lit).multiply(_shTmp.setRGB(L.sh[0], L.sh[1], L.sh[2]));
       else if (m.shadeColorFactor) m.shadeColorFactor.multiplyScalar(L.lit);
       if (L.toony != null) { m.shadingToonyFactor = L.toony; m.shadingShiftFactor = L.shift; }
