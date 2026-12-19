@@ -541,6 +541,54 @@ export function syncShowcase(items) {
   (W.room.shelfFill || []).forEach((f, i) => { f.visible = i >= items.length; });
 }
 
+/* ---------- 작업대 선반: 도제가 모양을 잡아 둔 반제품(검은 단조 껍질) — 클릭하면 제작 창 선반 칸 ---------- */
+const RACK = { y: 0.3, yS: 0.2, dz: 0.2, n: 6, size: 0.7, small: 0.3 };
+const _blankCache = new Map();
+function blankMesh(b) {
+  const m = buildItem({ bp: b.bp, metal: b.metal, gem: 'none', g: 0 }, false);
+  m.traverse(o => {   // 담금질 전 쇠: 검은 산화 껍질 + 결 좋은 것일수록 금속 빛이 조금 남는다
+    if (!o.isMesh || o.userData.isOutline || !o.material) return;
+    const k = _blankCache.get(o.material.uuid + b.rough) || (() => { const c = o.material.clone(); c.color.lerp(new THREE.Color('#2a221d'), 0.8 - b.rough * 0.3); c.emissive?.set(0); _blankCache.set(o.material.uuid + b.rough, c); return c; })();
+    o.material = k;
+  });
+  return m;
+}
+export function syncRack(list = gameS.rack || []) {
+  const R = W.room; if (!R) return;
+  if (!W.rackG) {
+    W.rackG = new THREE.Group(); W.rackG.name = 'blankRack'; (R.furnace?.parent || W.scene).add(W.rackG); W.rackHas = new Map();
+    // 클릭 판정: 거치대 전체를 덮는 보이지 않는 상자(반제품 사이 빈틈을 눌러도 열리게)
+    const at = R.rackAt || new THREE.Vector3(-0.42, 0, -3.05);
+    W.rackHit = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.0, 0.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }));
+    W.rackHit.position.set(at.x, 0.5, at.z); W.rackG.add(W.rackHit);
+  }
+  const show = [...list].sort((a, b) => b.g0 - a.g0 || b.rough - a.rough).slice(0, RACK.n);
+  const want = new Set(show.map(b => b.id));
+  for (const [id, m] of W.rackHas) if (!want.has(id)) { m.removeFromParent(); W.rackHas.delete(id); }
+  show.forEach((b, i) => {
+    let m = W.rackHas.get(b.id);
+    if (!m) {
+      m = blankMesh(b); const sz = m.userData.size, long = sz.y > sz.x * 1.5;   // 칼·창처럼 긴 것은 거치대 위로 끝이 솟게, 짧은 것은 아래 가로대에 얹는다
+      m.scale.setScalar((long ? RACK.size : RACK.small) / Math.max(sz.x, sz.y, 0.01)); m.userData.rackY = long ? RACK.y : RACK.yS;
+      m.traverse(o => { o.userData.rackId = b.id; });
+      W.rackG.add(m); W.rackHas.set(b.id, m);
+    }
+    const at = R.rackAt || new THREE.Vector3(-0.42, 0, -3.05);
+    m.position.set(at.x + (i - (RACK.n - 1) / 2) * RACK.dz, m.userData.rackY, at.z + 0.02); m.rotation.set(0, 0, (m.userData.rackY === RACK.y ? Math.PI : 0) + (i % 2 ? 0.04 : -0.04));   // 긴 것은 칼끝을 아래로 꽂고 자루가 위로
+    m.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(m); m.position.y += m.userData.rackY - box.min.y;
+  });
+  W.rackG.visible = !W.street;
+}
+/** 마무리하러 꺼낸 반제품은 선반에서 바로 빠진다 */
+export function takeFromRack(id) { const m = W.rackHas?.get(id); if (m) { m.removeFromParent(); W.rackHas.delete(id); } }
+export function pickRack(x, y) {
+  if (!W.rackG?.visible || !W.rackHit) return false;
+  const m = new THREE.Vector2(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1);
+  W.raycaster.setFromCamera(m, W.camera);
+  return W.raycaster.intersectObject(W.rackHit, false).length > 0;
+}
+
 /* ---------- 아이템 공개 ---------- */
 export function showReveal(item) {
   W.revealG.visible = true;

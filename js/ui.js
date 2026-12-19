@@ -339,7 +339,11 @@ function pCraft() {
   const bps = BLUEPRINTS.filter(b => G.bpOpen(b.id) && S.bps[b.id]);
   const fm = G.formOf(sel);
   const picked = [BP[sel.bp]?.name, fm.name, MT[sel.metal]?.name, sel.gem === 'none' ? '없음' : GM[sel.gem].name, G.canCraft(sel) ? '준비 완료' : '재료 부족'];
-  let h = `<div class="cStepRow"><button class="cArr" data-act="craftStep" data-id="${st - 1}" ${st ? '' : 'disabled'} aria-label="이전">‹</button><div class="cSteps">${CSTEPS.map(([n, ic], i) => `<button class="cStep ${i === st ? 'on' : ''} ${i < st ? 'done' : ''}" data-act="craftStep" data-id="${i}"><i>${i < st ? '✓' : i + 1}</i><span><em class="cIc">${ic}</em> ${n}</span><small>${esc(picked[i] || '')}</small></button>`).join('')}</div><button class="cArr nx" data-act="craftStep" data-id="${st + 1}" ${st < CRAFT_LAST ? '' : 'disabled'} aria-label="다음">›</button></div>`;
+  const rackOn = S.up.appr > 0 || S.rack.length;
+  if (!rackOn) UI.craftTab = 'forge';
+  const tabs = rackOn ? `<div class="tabs cTabs">${[['forge', '🔥 단조'], ['rack', `🧰 선반 <small>${S.rack.length}/${G.rackCap()}</small>`]].map(([k, n]) => `<button class="tab ${(UI.craftTab || 'forge') === k ? 'on' : ''}" data-act="craftTab" data-id="${k}">${n}</button>`).join('')}</div>` : '';
+  if (UI.craftTab === 'rack') return tabs + pRack();
+  let h = tabs + `<div class="cStepRow"><button class="cArr" data-act="craftStep" data-id="${st - 1}" ${st ? '' : 'disabled'} aria-label="이전">‹</button><div class="cSteps">${CSTEPS.map(([n, ic], i) => `<button class="cStep ${i === st ? 'on' : ''} ${i < st ? 'done' : ''}" data-act="craftStep" data-id="${i}"><i>${i < st ? '✓' : i + 1}</i><span><em class="cIc">${ic}</em> ${n}</span><small>${esc(picked[i] || '')}</small></button>`).join('')}</div><button class="cArr nx" data-act="craftStep" data-id="${st + 1}" ${st < CRAFT_LAST ? '' : 'disabled'} aria-label="다음">›</button></div>`;
   if (st === 0) {
     h += `<div class="cGrid">${bps.map(b => `<button class="cTile ${sel.bp === b.id ? 'on' : ''}" data-act="selBp" data-id="${b.id}">${icon({ bp: b.id, metal: sel.metal, gem: sel.gem }, 192)}<b>${b.name}</b><small>${KINDS[b.kind]}</small></button>`).join('')}</div>`;
     if (BLUEPRINTS.some(b => G.bpOpen(b.id) && !S.bps[b.id])) h += `<p class="hint">🛒 시장에서 새 도안을 살 수 있어요</p>`;
@@ -395,21 +399,75 @@ function pCraft() {
         <small class="dim">보통 솜씨 → 완벽한 단조일 때 확률</small><button class="probTog in" data-act="probTog">접기 ▴</button></div>` : ''}
     </div></div>`;
   const ms = G.mastery(sel);
-  if (G.isMastered(sel)) h += `<div class="mastery done"><div><b>⚡ 숙련 완료</b> <small>손이 기억하는 조합 · 미니게임 없이 품질 ${Math.round(G.quickQ(sel) * 100)}%로 제작</small></div>
-    <div class="btns"><button class="btn sm quick" data-act="quick" data-n="1" ${G.canCraft(sel) ? '' : 'disabled'}>⚡ 숙련 제작</button><button class="btn sm quick" data-act="quick" data-n="5" ${G.canCraft(sel) ? '' : 'disabled'}>⚡ ×5 연속</button></div></div>`;
-  else h += `<div class="mastery"><b>숙련</b> <span class="pips">${[0, 1, 2].map(i => `<i class="${i < ms.n ? 'on' : ''}"></i>`).join('')}</span> <small>'좋아!' 이상으로 ${G.MASTER_N}번 벼리면 미니게임 없이 바로 만들 수 있어요</small></div>`;
+  h += G.isMastered(sel) ? `<div class="mastery done"><b>⚡ 손에 익은 조합</b> <small>망치가 먼저 자리를 찾아요 · 직접 단조는 언제나 손으로</small></div>`
+    : `<div class="mastery"><b>숙련</b> <span class="pips">${[0, 1, 2].map(i => `<i class="${i < ms.n ? 'on' : ''}"></i>`).join('')}</span> <small>'좋아!' 이상으로 ${G.MASTER_N}번 벼리면 손에 익어요</small></div>`;
   if (S.stage >= 1) h += `<button class="spToggle ${S.special ? 'on' : ''}" data-act="special"><span class="sw2"><i></i></span><div><b>✨ 특별 공정 · 룬 각인</b><small>망치질 뒤 10초 길 잇기 퍼즐 · ✦마력석을 많이 지날수록 품질 최대 +60%${S.fold.wins ? ` · 성공 ${S.fold.wins}번` : ''}</small></div></button>`;
   if (S.goldHam > 0) h += `<p class="hint gh">🔨✨ 황금 망치 ${S.goldHam}개 — 다음 직접 단조 때 등급이 한 단계 올라요</p>`;
   h += `<button class="btn primary wide" data-act="forge" ${G.canCraft(sel) ? '' : 'disabled'}>🔥 직접 단조하기${S.special && S.stage >= 1 ? ' ✨' : ''}</button>`;
   if (S.up.appr > 0) {
     const w = S.work;
     h += `<details class="appr"><summary class="sec">도제 공방 <small>도제 ${S.up.appr}명 · ${G.workInterval().toFixed(1)}초마다 1점</small></summary>
-      <div class="row"><img src="${itemIcon({ bp: w.bp, metal: w.metal, gem: w.gem }, 64)}"><div class="grow">지금 지시: <b>${MT[w.metal].name} ${BP[w.bp].name}${w.gem !== 'none' ? ' + ' + GM[w.gem].name : ''}</b><br><small>도제 솜씨는 보통이라 높은 등급은 드뭅니다</small></div></div>
-      <div class="btns"><button class="btn sm" data-act="workSet">이 조합으로 지시</button><button class="btn sm ${w.on ? 'primary' : ''}" data-act="workToggle">${w.on ? '작업 중 ⏸' : '쉬는 중 ▶'}</button><button class="btn sm" data-act="workDest">${w.dest === 'sell' ? '일반·고급은 바로 도매' : '모두 창고로'}</button></div></details>`;
+      <div class="row"><img src="${itemIcon({ bp: w.bp, metal: w.metal, gem: w.gem }, 64)}"><div class="grow">지금 지시: <b>${MT[w.metal].name} ${BP[w.bp].name}${w.gem !== 'none' ? ' + ' + GM[w.gem].name : ''}</b><br><small>일반품은 도제가 끝까지 · 고급 이상은 반제품으로 선반에 올려요</small></div></div>
+      <div class="btns"><button class="btn sm" data-act="workSet">이 조합으로 지시</button><button class="btn sm ${w.on ? 'primary' : ''}" data-act="workToggle">${w.on ? '작업 중 ⏸' : '쉬는 중 ▶'}</button><button class="btn sm" data-act="workDest">${w.dest === 'sell' ? '일반품은 바로 도매' : '일반품은 창고로'}</button></div></details>`;
   }
   }
-  UI.live = () => { document.querySelectorAll('#panel [data-act=forge], #panel [data-act=quick]').forEach(b => b.disabled = !G.canCraft(S.sel) || UI.busy); };
+  UI.live = () => { document.querySelectorAll('#panel [data-act=forge]').forEach(b => b.disabled = !G.canCraft(S.sel) || UI.busy); };
   return h;
+}
+
+/* ---------- 작업대 선반: 도제가 모양을 잡아 둔 반제품 → 리네가 담금질로 마무리 ---------- */
+function pRack() {
+  const L = [...S.rack].sort((a, b) => b.g0 - a.g0 || b.rough - a.rough), cap = G.rackCap();
+  document.querySelector('#dock [data-id=craft]')?.classList.remove('nb');
+  let h = `<p class="rackLead">도제가 모양까지 잡아 둔 쇠예요. 담금질로 마무리하면 값이 몇 배로 뛰어요.</p>`;
+  if (!L.length) return h + `<div class="rackEmpty">${S.up.appr > 0 ? '선반이 비었어요 — 도제가 결 좋은 쇠를 뽑으면 여기 올려 둬요' : '도제를 들이면 고급 이상 반제품이 여기 쌓여요'}</div>`;
+  h += `<div class="rackList">${L.map(b => {
+    const gr = GRADES[b.g0], est = G.baseValue(b, b.g0, b.rough * 0.4 + 0.54), fm = G.finMastery(b.bp), qk = G.canQuickFinish(b);
+    const pips = Math.round(b.rough / 0.6 * 4);
+    return `<div class="blank" style="--gc:${gr.color}">
+      <div class="bIc">${icon({ bp: b.bp, metal: b.metal, gem: b.gem, form: b.form, g: 0 }, 96)}</div>
+      <div class="bInfo"><b>${G.blankName(b)}</b><span class="bG">${gr.name} 결</span>
+        <div class="bRough" title="결이 고를수록 마무리 품질이 높아요"><small>결</small>${[0, 1, 2, 3].map(i => `<i class="${i < pips ? 'on' : ''}"></i>`).join('')}</div>
+        <small class="bVal">도매 ${fmt(G.blankValue(b))} · 마무리하면 <b>약 ${fmt(est)}</b></small></div>
+      <div class="bAct"><button class="btn sm primary" data-act="finish" data-id="${b.id}" ${UI.busy ? 'disabled' : ''}>마무리하기</button>
+        ${qk ? `<button class="btn sm" data-act="quickFin" data-id="${b.id}" title="손에 익은 마무리 · 품질 ${Math.round(G.quickFinishScore(b) * 100)}%">⚡ 숙련</button>` : ''}
+        <button class="btn sm ghost" data-act="sellBlank" data-id="${b.id}">도매</button></div></div>`;
+  }).join('')}</div>`;
+  const anyM = L.find(b => !G.canQuickFinish(b));
+  if (anyM) { const n = G.finMastery(anyM.bp).n; h += `<p class="hint soft">${BP[anyM.bp].name} 마무리를 '좋아!' 이상으로 ${G.MASTER_N}번 하면 숙련 마무리가 열려요 (${n}/${G.MASTER_N})</p>`; }
+  h += `<p class="hint soft">선반 ${L.length}/${cap} · 꽉 차면 가장 거친 반제품부터 도매로 넘겨요</p>`;
+  return h;
+}
+/** 마무리 담금질: 물(빠르고 위험·끝이 높음) / 기름(느리고 안전·끝이 8할)을 고른 뒤 바늘이 색 구간에 올 때 넣기 */
+export function finishQuenchGame(diff, anchor) {
+  const c = 0.32 + Math.random() * 0.4, p = toScreen(anchor);
+  const PR = { water: { hw: 0.05, T: 0.9 }, oil: { hw: 0.1, T: 1.55 } };
+  let proc = null, t0 = null, hw = 0, keyH = null, box = null;
+  const pickP = k => {
+    if (proc || !box) return; proc = k; hw = PR[k].hw * diff * skillW();
+    box.classList.add('go', k);
+    const z = box.querySelector('.zone'); z.style.left = (c - hw) * 100 + '%'; z.style.width = hw * 200 + '%';
+    box.querySelector('.mgH').innerHTML = k === 'water' ? '물 — 빠르게 식어요 · 색이 맞을 때 <kbd>Space</kbd>' : '기름 — 천천히 식어요 · 색이 맞을 때 <kbd>Space</kbd>';
+    SFX.click();
+  };
+  return miniLoop({ kind: 'quench', hold: 380,
+    html: `<div class="mg quench fin" style="left:${p.x}px;top:${Math.max(60, p.y - 220)}px"><div class="mgT">💧 담금질 <small>마무리</small></div>
+      <div class="qPick"><button data-proc="water"><b>물</b><small>빠름 · 끝이 높음<br>빗나가면 잔금</small><kbd>1</kbd></button><button data-proc="oil"><b>기름</b><small>순함 · 안전<br>품질 끝 8할</small><kbd>2</kbd></button></div>
+      <div class="bar2"><div class="zone"><i></i></div><div class="needle"></div></div>
+      <div class="mgH">무엇에 식힐까요? <kbd>1</kbd> 물 · <kbd>2</kbd> 기름</div></div>`,
+    frame(t, el) {
+      if (!box) { box = el.querySelector('.mg'); keyH = e => { if (e.key === '1') pickP('water'); else if (e.key === '2') pickP('oil'); }; addEventListener('keydown', keyH); }
+      if (!proc) { if (t > 14) pickP('oil'); return; }   // 오래 고르지 않으면 순한 기름으로
+      if (t0 == null) t0 = t;
+      const T = PR[proc].T, tt = t - t0, ph = (tt / T) % 2, x = ph < 1 ? ph : 2 - ph;
+      this.x = x; box.querySelector('.needle').style.left = x * 100 + '%'; mgw('quench', { x, c, hw });
+      if (tt > T * 4) return { score: 0.15 };
+    },
+    press(t, e) {
+      if (!proc) { const b = e?.target?.closest?.('[data-proc]'); if (b) pickP(b.dataset.proc); return null; }
+      if (t0 == null) return null;
+      const d = Math.abs(this.x - c); return { score: d < hw * 0.4 ? 1 : d < hw ? 0.75 : Math.max(0.15, 0.5 - d * 2) };
+    } }).then(score => { removeEventListener('keydown', keyH); return { score, proc: proc || 'oil' }; });
 }
 
 function pHunt() {
@@ -1146,7 +1204,7 @@ export function intro() {
 export function offlineCard(r) {
   const h = Math.floor(r.el / 3600), m = Math.floor(r.el % 3600 / 60);
   modal(`<div class="introArt">🌙</div><h2>다녀오셨어요?</h2><p class="dim">자리를 비운 ${h ? h + '시간 ' : ''}${m}분 동안</p>
-    <div class="offl">${r.gold >= 1 ? `<div>💰 <b>+${fmt(r.gold)}</b><small>${feel(r.gold)}</small></div>` : ''}${r.rep >= 1 ? `<div>⭐ <b>+${fmt(r.rep)}</b></div>` : ''}${r.n ? `<div>🔨 도제가 <b>${r.n}</b>점 제작</div>` : ''}${r.revs && r.revs.length ? `<div>💬 새 후기 <b>${r.revs.length}</b>개 ${stars(Math.round(r.revs.reduce((a, x) => a + x.stars, 0) / r.revs.length))}</div>` : ''}</div>
+    <div class="offl">${r.gold >= 1 ? `<div>💰 <b>+${fmt(r.gold)}</b><small>${feel(r.gold)}</small></div>` : ''}${r.rep >= 1 ? `<div>⭐ <b>+${fmt(r.rep)}</b></div>` : ''}${r.n ? `<div>🔨 도제가 <b>${r.n}</b>점 제작</div>` : ''}${r.blanks ? `<div>🧰 반제품 <b>${r.blanks}</b>점 · 선반 ${S.rack.length}/${G.rackCap()}</div>` : ''}${r.revs && r.revs.length ? `<div>💬 새 후기 <b>${r.revs.length}</b>개 ${stars(Math.round(r.revs.reduce((a, x) => a + x.stars, 0) / r.revs.length))}</div>` : ''}</div>
     ${r.best.length ? `<div class="sec">도제의 수작</div><div class="grid">${r.best.map(it => `<div class="item g${it.g}" style="--gc:${GRADES[it.g].color}">${icon(it, 80)}<span class="nm">${esc(it.name)}</span></div>`).join('')}</div>` : ''}
     ${!r.n && !r.gold ? '<p class="hint">도제를 고용하면 자리를 비운 동안에도 물건을 만듭니다.</p>' : ''}
     <p class="fl">${G.teaser()}</p><div class="acts"><button class="btn primary" data-act="close">다시 망치를 든다</button></div>`, '#8a7ad8');
@@ -1259,7 +1317,8 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
   const a = el.dataset.act, stop = () => { e.stopPropagation(); e.preventDefault(); };
   if (a === 'goalTog' || (el.closest('#goal') && !$('#goal').classList.contains('open'))) { stop(); $('#goal').classList.toggle('open'); SFX.click(); return; }
-  if (a === 'craftStep') { stop(); UI.craftStep = Math.max(0, Math.min(CRAFT_LAST, +el.dataset.id)); SFX.click(); renderPanel(); }
+  if (a === 'craftTab') { stop(); UI.craftTab = el.dataset.id; SFX.click(); renderPanel(); }
+  else if (a === 'craftStep') { stop(); UI.craftStep = Math.max(0, Math.min(CRAFT_LAST, +el.dataset.id)); SFX.click(); renderPanel(); }
   else if (a === 'selBp') UI.craftStep = 1;
   else if (a === 'selForm') { stop(); S.sel.form = el.dataset.id; UI.craftStep = 2; SFX.click(); renderPanel(); }
   else if (a === 'probTog') { stop(); UI.probOpen = !UI.probOpen; SFX.click(); renderPanel(); if (UI.probOpen) setTimeout(() => $('#panel .probBox')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 30); }   // 가운데 정렬은 작은 화면에서 '자세히'를 머리띠 밑으로 밀어 올림
@@ -1279,4 +1338,7 @@ addEventListener('keydown', e => {
   if (document.querySelector('.vn') || document.body.classList.contains('dg') || UI.busy) return;
   if (UI.modalCtx?.type === 'cs' && !$('#modal').classList.contains('hidden')) closeModal(); else openCharSheet();
 });
-G.on('levelup', lv => levelPop(lv));
+// 레벨 업 팝업은 제작 연출·공개 카드가 끝난 뒤에 (공개 카드 위에 겹치지 않게). 그 사이 여러 번 오르면 마지막 레벨 하나만
+let lvPending = null, lvT = 0;
+const lvFlush = () => { lvT = 0; if (UI.busy || UI.modalCtx?.type === 'reveal') { lvT = setTimeout(lvFlush, 400); return; } const lv = lvPending; lvPending = null; if (lv != null) levelPop(lv); };
+G.on('levelup', lv => { lvPending = lv; if (!lvT) lvT = setTimeout(lvFlush, 50); });

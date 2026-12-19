@@ -23,12 +23,12 @@ export function emitEv(t, d) { (listeners[t] || []).forEach(f => f(d)); }
 /* ---------- 상태 ---------- */
 export function fresh() {
   return {
-    v: 2, econ: 3, gold: 20, rep: 0, lv: 1, xp: 0, stage: 0,
+    v: 2, econ: 4, gold: 20, rep: 0, lv: 1, xp: 0, stage: 0,
     mats: Object.fromEntries(METALS.map(m => [m.id, m.id === 'scrap' ? 8 : 0])),
     gems: Object.fromEntries(GEMS.map(g => [g.id, 0])),
     bps: { horseshoe: true, dagger: true },
     up: Object.fromEntries([...UPGRADES, ...BIZUP].map(u => [u.k, 0])),
-    inv: [], show: [], codex: {},
+    inv: [], show: [], rack: [], codex: {},
     sel: { bp: 'horseshoe', metal: 'scrap', gem: 'none' },
     work: { bp: 'dagger', metal: 'scrap', gem: 'none', on: true, dest: 'inv' }, workT: 0,
     customers: [], nextCustAt: 0,
@@ -52,6 +52,7 @@ export function load() {
   } catch (e) { S = f; }
   if ((S.econ || 0) < 2) migrateEcon(S);
   if (S.econ < 3) migrateEcon3(S);
+  if (S.econ < 4) migrateRack(S);
   S.wardrobe = migrateWardrobe(S.wardrobe); // 옷장·망치 (js/equip)
   migrateEquip(S);
   S.customers = []; S.nextCustAt = now() + 4000; // 손님은 접속 때 새로 옴
@@ -92,6 +93,12 @@ function migrateEcon(S) {
    · 최고 판매·번 돈 기록은 1차 환산에서 이미 물건 값과 같은 기준(금속 단가 비율 ≈ 단계 지수)이라 그대로 둠
    · 디플레이션 이후에 새로 시작한 세이브(econ 2로 시작)는 숫자가 이미 새 단위라 골드 자르기만 해당 */
 const DEFLATE_AT = Date.parse('2026-12-18T12:28:48Z');
+/* econ 4 (2026-12-19): 도제는 반제품을 선반에 올리고 마무리는 리네 몫. 기존 창고·진열품은 그대로 둔다 */
+function migrateRack(S) {
+  S.rack = Array.isArray(S.rack) ? S.rack : [];
+  S.up.rack = S.up.rack || 0;
+  S.econ = 4;
+}
 function migrateEcon3(S) {
   const nx = STAGES[S.stage]?.next?.gold || STAGES[3].next.gold * 3, cap = nx * 3;
   if ((S.gold || 0) > cap) {
@@ -353,12 +360,61 @@ export const mKey = sel => sel.bp + '_' + sel.metal;
 export const mastery = sel => S.mastery[mKey(sel)] || { n: 0, best: 0 };
 export const isMastered = sel => mastery(sel).n >= MASTER_N;
 export const quickQ = sel => +(mastery(sel).best * 0.9).toFixed(2);
-export const canQuick = sel => isMastered(sel) && canCraft(sel);
+export const canQuick = () => false;   // 직접 단조는 언제나 손으로(사용자 결정 2026-12-19). 숙련 제작은 반제품 마무리에만
+/* ---------- 작업대 선반 · 반제품 마무리 (docs/plans/apprentice-finishing.md P1) ---------- */
+// 마무리 공정 목록 — P1은 담금질 하나. P2에서 'temper'(뜨임 색)를 뒤에 붙이면 finishBlank가 점수를 평균 낸다
+export const FINISH_STEPS = ['quench'];
+export const rackCap = () => Math.min(12, 6 + 2 * (S.up.rack || 0));
+export const blankName = b => `${MT[b.metal].name} ${BP[b.bp].name}`;
+// 반제품 도매가: 다 마무리한 물건의 1할 남짓(마무리하면 5~10배) — 선반이 차면 가장 거친 것부터 이 값에 넘긴다
+export const blankValue = b => Math.max(1, Math.round(baseValue(b, b.g0, b.rough) * 0.3 * Math.pow(1.12, S.up.route || 0)));
+export const finKey = bp => 'fin_' + bp;
+export const finMastery = bp => S.mastery[finKey(bp)] || { n: 0, best: 0 };
+export const canQuickFinish = b => !!b && finMastery(b.bp).n >= MASTER_N;
+export const quickFinishScore = b => +(finMastery(b.bp).best * 0.85).toFixed(2);
+export function sellBlank(id, how = 'auto') {
+  const b = S.rack.find(x => x.id === id); if (!b) return 0;
+  const price = blankValue(b);
+  S.rack = S.rack.filter(x => x !== b);
+  S.gold += price; S.stats.earned += price;
+  if (how !== 'auto') emitEv('money', { price, how: 'wholesale', combo: 0, bonus: 0 });
+  return price;
+}
+/** 반제품 하나를 마무리한다. res = { quench: { score, proc: 'water'|'oil' } } (P2: temper 추가)
+ *  물: 빠르고 위험 — 크게 빗나가면 잔금이 갈 수 있지만 품질 끝이 높다. 기름: 순하고 안전 — 끝이 0.8에서 멈춘다 */
+export function finishBlank(id, res, quick = false) {
+  const b = S.rack.find(x => x.id === id); if (!b) return null;
+  const qn = res.quench || { score: 0.5, proc: 'oil' };
+  const qs = qn.proc === 'oil' ? Math.min(0.8, qn.score) : qn.score;
+  const steps = FINISH_STEPS.map(k => k === 'quench' ? qs : (res[k]?.score ?? qs));
+  const score = steps.reduce((a, x) => a + x, 0) / steps.length;
+  const cracked = !quick && qn.proc === 'water' && qn.score < 0.45 && Math.random() < 0.5;
+  let q = b.rough * 0.4 + score * 0.6;
+  if (cracked) q *= 0.7;
+  S.rack = S.rack.filter(x => x !== b);
+  if (!quick && score >= 0.6) {
+    const m = S.mastery[finKey(b.bp)] ||= { n: 0, best: 0 };
+    m.n++; m.best = Math.max(m.best, score);
+    if (m.n === MASTER_N) { chron(`${BP[b.bp].name} 마무리, 이제 손이 먼저 안다. 반제품은 숙련 마무리로 넘길 수 있다.`); emitEv('finMastered', b); }
+  }
+  let g = rollGrade(Math.min(1.4, q), b.gem, true);
+  if (g < b.g0) g = b.g0;   // 도제가 잡아 둔 결은 지킨다
+  const it = makeItem(b, g, Math.min(1.25, q));
+  if (cracked) { it.opts.push('잔금 — 물에서 실금이 갔다'); it.flaw = 'crack'; }
+  it.isNew = recordItem(it, true);
+  gainXp(Math.ceil(Math.sqrt(it.base)) * (1 + q) * (quick ? 0.5 : 0.9));
+  it.quick = quick; it.fin = qn.proc;
+  S.inv.push(it);
+  bountyProg('craft', it.g); qProg('make', 1, it);
+  if (!quick && score >= 0.95) S.stats.perfect++;
+  emitEv('finished', { it, cracked, score, q, proc: qn.proc, quick });
+  return { it, cracked, score, q };
+}
 export function finishForge(job, q, quick = false, sp = 0) {
   if (!quick && q >= 0.6) {
     const k = mKey(job.sel), m = S.mastery[k] ||= { n: 0, best: 0 };
     m.n++; m.best = Math.max(m.best, q);
-    if (m.n === MASTER_N) { chron(`${MT[job.sel.metal].name} ${BP[job.sel.bp].name}, 이제 손이 기억한다. 숙련 제작이 열렸다.`); emitEv('mastered', job.sel); }
+    if (m.n === MASTER_N) { chron(`${MT[job.sel.metal].name} ${BP[job.sel.bp].name}, 이제 손이 기억한다. 첫 망치부터 결이 곧다.`); emitEv('mastered', job.sel); }
   }
   let n = S.lv >= 25 && Math.random() < 0.1 ? 2 : 1;
   const items = [];
@@ -973,22 +1029,27 @@ export function perSec() {
 /* 도제 속도: 사람이 늘수록 체감(√에 가깝게) — 예전 14/명수·0.88^화로는 14명·화로9에서 0.3초마다 1점이 나와 방치 수입이 직접 판매의 6배를 넘었음 */
 export const workInterval = () => 54 / Math.pow(Math.max(1, S.up.appr), 0.45) * Math.pow(0.96, S.up.furnace);
 export const OFFLINE_EFF = 0.6, OFFLINE_MAX_H = 8;   // 자리를 비운 동안은 6할만, 최대 8시간
-let apprRestNoted = false, firstBuyerAt = 0;
+let firstBuyerAt = 0;
+/* 도제 작업 (2026-12-19 개편): 일반 등급은 도제가 끝까지 만들고, 고급 이상은 반제품으로 선반에 올린다(마무리는 리네 몫).
+   창고가 차면 일반품은 도매로, 선반이 차면 가장 거친 반제품부터 도매로 — 도제는 멈추지 않는다 */
 function apprenticeCraft(quiet) {
   const sel = S.work;
   if (!S.bps[sel.bp] || !canCraft(sel)) return null;
-  // 창고에 쌓아 두라고 했는데 창고가 꽉 찼으면 쉰다(예전엔 꽉 차면 전부 도매로 넘겨 무한 수입이 됐음)
-  if (sel.dest !== 'sell' && S.inv.length >= invCap()) {
-    if (!quiet && !apprRestNoted) { apprRestNoted = true; emitEv('toast', '🧺 창고가 가득 차 도제들이 쉬고 있어요 — 손님에게 팔거나 도제 공방에서 「일반·고급은 바로 도매」로 바꿔 주세요'); }
-    return null;
-  }
-  apprRestNoted = false;
   payCraft(sel);
   const g = rollGrade(0.3, sel.gem, false);
-  const it = makeItem(sel, g, 0.3);
+  gainXp(Math.ceil(Math.sqrt(baseValue(sel, g, 0.3))) * 0.25);
+  if (g >= 1) {
+    const rough = Math.min(0.6, rnd(0.2, 0.45) + 0.008 * S.up.furnace + 0.004 * S.up.appr);
+    const b = { id: S.uid++, kind: 'blank', bp: sel.bp, metal: sel.metal, gem: sel.gem, form: sel.form, g0: g, rough: +rough.toFixed(2), made: now() };
+    S.rack.push(b);
+    let sold = 0;
+    if (S.rack.length > rackCap()) { const w = S.rack.reduce((a, x) => x.rough < a.rough ? x : a); sold = sellBlank(w.id); }
+    if (!quiet) emitEv('apprBlank', { b, sold });
+    return b;
+  }
+  const it = makeItem(sel, 0, 0.3);
   it.isNew = recordItem(it, false);
-  gainXp(Math.ceil(Math.sqrt(it.base)) * 0.25);
-  if (sel.dest === 'sell' && g <= 1 || S.inv.length >= invCap()) { const p = wholesale(it); if (!quiet) emitEv('apprSold', { it, p }); }
+  if (sel.dest === 'sell' || S.inv.length >= invCap()) { const p = wholesale(it); if (!quiet) emitEv('apprSold', { it, p }); }
   else { S.inv.push(it); if (!quiet) emitEv('apprMade', it); }
   return it;
 }
@@ -1058,17 +1119,17 @@ export function offline() {
   const p = perSec();
   S.gold += p.branch * el; S.stats.earned += p.branch * el; S.rep += p.rep * el;
   S.mats.star += p.star * el; S.mats.abyss += p.abyss * el;
-  let made = [], n = 0;
+  let made = [], n = 0, blanks = 0;
   if (S.up.appr > 0 && S.work.on) {
     const count = Math.min(Math.floor(el / workInterval()), 2000);
-    for (let i = 0; i < count; i++) { const it = apprenticeCraft(true); if (!it) break; n++; if (it.g >= 2) made.push(it); }
+    for (let i = 0; i < count; i++) { const it = apprenticeCraft(true); if (!it) break; n++; if (it.kind === 'blank') blanks++; else if (it.g >= 2) made.push(it); }
   }
   // 비운 동안 번 골드는 다음 승급액 1번치까지만 (2026-12-18 비평: 중반 세이브가 8시간 비우고 +285만 = 승급 두 번치)
   const capG = STAGES[S.stage]?.next?.gold || STAGES[3].next.gold * 3, over = S.gold - before.gold - capG;
   if (over > 0) { S.gold -= over; S.stats.earned -= over; }
   if (S.auction) tickAuction();
   const revs = []; for (const p of [...S.pendingRev]) { S.pendingRev = S.pendingRev.filter(x => x !== p); revs.push(genReview(p)); }
-  return { revs, el: away, gold: S.gold - before.gold, rep: S.rep - before.rep, n, best: made.sort((a, b) => b.g - a.g).slice(0, 3) };
+  return { revs, el: away, gold: S.gold - before.gold, rep: S.rep - before.rep, n, blanks, best: made.sort((a, b) => b.g - a.g).slice(0, 3) };
 }
 export function chron(html) { S.chron.push({ t: now(), html }); if (S.chron.length > 200) S.chron.shift(); emitEv('chron'); }
 export function teaser() {

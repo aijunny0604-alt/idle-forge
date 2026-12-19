@@ -120,6 +120,7 @@ export const UPGRADES = [
   { k: 'anvil',    name: '명품 모루',   stage: 1, max: 20, cost: l => 300 * Math.pow(2.5, l),   desc: '높은 등급이 더 잘 나옵니다' },
   { k: 'showcase', name: '진열장',      stage: 1, max: 8,  cost: l => 500 * Math.pow(3, l),     desc: '진열 칸 +1 (진열품은 명성을 만들고 부자 손님을 부릅니다)' },
   { k: 'appr',     name: '도제 고용',   stage: 1, max: 20, cost: l => 250 * Math.pow(1.75, l),  desc: '도제가 지시한 물건을 알아서 만듭니다' },
+  { k: 'rack',     name: '작업대 선반', stage: 1, max: 3,  cost: l => 600 * Math.pow(3, l),     desc: '반제품 선반 +2칸 (도제가 올려 둔 고급 이상 반제품)' },
 ];
 export const BIZUP = [
   { k: 'manager',   name: '지점장 교육', stage: 3, max: 10, cost: l => 300000 * Math.pow(3, l),    desc: '모든 지점 수입 ×1.25' },

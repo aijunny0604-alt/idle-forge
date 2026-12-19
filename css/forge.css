@@ -478,3 +478,43 @@ details.danger p{margin:0 12px 8px;font-size:12.5px;color:var(--fg-ink2);line-he
 .vault b{color:var(--fg-brass2);font-family:var(--fg-serif)}
 /* 움직임 줄이기(설정) — OS 설정과 같은 효과 */
 body.calm *{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+
+/* ---------- 작업대 선반 (반제품 → 담금질 마무리, 2026-12-19) ---------- */
+.cTabs .tab small{font-size:11.5px;color:var(--fg-dim);margin-left:3px;font-weight:500}
+.cTabs .tab.on small{color:var(--fg-brass)}
+.rackLead{margin:0 0 8px;font-size:13px;color:var(--fg-ink2);line-height:1.45}
+.rackEmpty{padding:18px 12px;text-align:center;font-size:13px;color:var(--fg-dim);box-shadow:inset 0 0 0 1px var(--fg-brassL);border-radius:3px;background:rgba(0,0,0,.18)}
+.rackList{display:flex;flex-direction:column;gap:6px}
+.blank{display:grid;grid-template-columns:52px 1fr auto;gap:10px;align-items:center;padding:6px 8px 6px 6px;border-radius:3px;background:linear-gradient(180deg,rgba(255,240,210,.035),rgba(0,0,0,.12));box-shadow:inset 0 0 0 1px var(--fg-brassL),inset 2px 0 0 var(--gc)}
+.blank .bIc{width:52px;height:52px;display:grid;place-items:center;border-radius:2px;background:radial-gradient(circle at 50% 60%,rgba(201,162,92,.08),rgba(0,0,0,.28));box-shadow:inset 0 0 0 1px rgba(0,0,0,.4)}
+.blank .bIc img{width:46px;height:46px;filter:grayscale(.6) brightness(.92) contrast(1.1) sepia(.15)}
+.blank .bInfo{min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+.blank .bInfo>b{font-family:var(--fg-serif);font-size:14px;color:var(--fg-ink);font-weight:700}
+.blank .bG{font-size:11.5px;color:var(--gc);letter-spacing:.02em}
+.blank .bRough{display:flex;align-items:center;gap:3px;flex-basis:100%}
+.blank .bRough small{font-size:11px;color:var(--fg-dim);margin-right:2px}
+.blank .bRough i{width:14px;height:4px;border-radius:1px;background:rgba(201,162,92,.16)}
+.blank .bRough i.on{background:var(--fg-brass)}
+.blank .bVal{flex-basis:100%;font-size:11.5px;color:var(--fg-dim)}
+.blank .bVal b{color:var(--fg-brass2);font-weight:650}
+.blank .bAct{display:flex;gap:4px;align-items:center}
+.blank .bAct .btn{min-height:28px;padding:4px 10px;font-size:12.5px}
+.blank .bAct .ghost{color:var(--fg-dim)}
+/* 제작 버튼 위 작은 놋쇠 점: 결 좋은 반제품이 선반에 올라옴 */
+#dock button.nb em{position:relative}
+#dock button.nb em::after{content:'';position:absolute;top:1px;right:0;width:7px;height:7px;border-radius:50%;background:var(--fg-brass2);box-shadow:0 0 0 2px var(--fg-ebony),0 0 4px rgba(230,200,138,.35)}
+/* 마무리 담금질: 물 / 기름 고르기 */
+.mg.quench.fin{min-width:330px}
+.mg.quench.fin .qPick{display:flex;gap:6px;margin:8px 0 2px}
+.mg.quench.fin .qPick button{flex:1;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:8px;align-items:center;text-align:left;padding:7px 10px;border:0;border-radius:3px;cursor:pointer;color:var(--fg-ink);background:linear-gradient(180deg,rgba(255,240,210,.05),rgba(0,0,0,.2));box-shadow:inset 0 0 0 1px var(--fg-brassD);font:inherit}
+.mg.quench.fin .qPick button:hover{box-shadow:inset 0 0 0 1px var(--fg-brass2)}
+.mg.quench.fin .qPick b{grid-row:1/3;font-family:var(--fg-serif);font-size:18px;font-weight:700;color:var(--fg-brass2);min-width:2.3em;white-space:nowrap;text-align:center}
+.mg.quench.fin .qPick button[data-proc=water] b{color:#9cc3d8}
+.mg.quench.fin .qPick button[data-proc=oil] b{color:#d8b36a}
+.mg.quench.fin .qPick small{font-size:11.5px;line-height:1.35;color:var(--fg-ink2)}
+.mg.quench.fin .qPick kbd{position:absolute;opacity:0}
+.mg.quench.fin .bar2{opacity:.35;transition:opacity .2s}
+.mg.quench.fin.go .bar2{opacity:1}
+.mg.quench.fin.go .qPick button{opacity:.38;pointer-events:none}
+.mg.quench.fin.water .qPick button[data-proc=water],.mg.quench.fin.oil .qPick button[data-proc=oil]{opacity:1;box-shadow:inset 0 0 0 1px var(--fg-brass2),inset 0 -2px 0 var(--fg-brass)}
+.mg.quench.fin.oil .bar2{background:linear-gradient(90deg,#6d1f1a,#73431b 30%,#8b6b21 55%,#6b5a3b 80%,#4a4234)}

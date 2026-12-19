@@ -171,7 +171,14 @@ function alleyMetal() {
   return _alleyM;
 }
 function waterDisk(r, y) {
-  const m = new THREE.Mesh(new THREE.CircleGeometry(r, 28), new THREE.MeshToonMaterial({ color: '#5aa8cc', emissive: '#1d5a80', emissiveIntensity: 0.25, gradientMap: grad }));
+  // 담금질 물: 어두운 청록 + 화덕 불빛이 살짝 비치는 정도(평면 하늘색은 근접 샷에서 플라스틱 원판처럼 보였음)
+  const sheen = canvasTex(128, 128, (g, w, h) => {   // 수면에 비친 화덕 불빛 한 줄기 + 가장자리 어둡게
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+    const e = g.createRadialGradient(w / 2, h / 2, w * 0.2, w / 2, h / 2, w / 2); e.addColorStop(0, 'rgba(0,0,0,0)'); e.addColorStop(1, 'rgba(0,0,0,.45)'); g.fillStyle = e; g.fillRect(0, 0, w, h);
+    const s = g.createLinearGradient(w * 0.25, 0, w * 0.75, 0); s.addColorStop(0, 'rgba(255,190,120,0)'); s.addColorStop(0.5, 'rgba(255,200,140,.35)'); s.addColorStop(1, 'rgba(255,190,120,0)');
+    g.save(); g.translate(w / 2, h / 2); g.rotate(-0.5); g.fillStyle = s; g.fillRect(-w * 0.5, -h * 0.07, w, h * 0.14); g.restore();
+  });
+  const m = new THREE.Mesh(new THREE.CircleGeometry(r, 28), new THREE.MeshPhongMaterial({ color: '#2a5359', map: sheen, emissive: '#0a1a1e', specular: '#7d9ea2', shininess: 90 }));
   m.rotation.x = -PI / 2; m.position.y = y; m.receiveShadow = true;
   return m;
 }

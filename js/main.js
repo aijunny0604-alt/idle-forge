@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import * as G from './game.js';
 import { S, BP, MT, GRADES } from './game.js';
-import { W, initWorld, updateWorld, render, camTo, punch, startle, setStageLook, shake, walkTo, swing, cheer, wait, SPOT, spawnCustomerModel, customerLeave, layoutQueue, syncApprentices, apprPop, syncShowcase, showReveal, hideReveal, workpiece, toScreen, pickCustomer } from './world.js';
+import { W, initWorld, updateWorld, render, camTo, punch, startle, setStageLook, shake, walkTo, swing, cheer, wait, SPOT, spawnCustomerModel, customerLeave, layoutQueue, syncApprentices, apprPop, syncShowcase, showReveal, hideReveal, workpiece, toScreen, pickCustomer, syncRack, takeFromRack, pickRack } from './world.js';
 import { FX, FXUI } from './fx.js';
 import { initFxWorld, fxTick, revealFx, hideRevealFx } from './fxworld.js';
 import { SFX, unlockAudio, setBgm, setSfx, AUDIO, setScene } from './audio.js';
@@ -115,7 +115,14 @@ G.on('heart', ev => {
   if (UI.panel) U.renderPanel();
 });
 G.on('legend', x => { U.legendCard(x); SFX.fanfare(); if (UI.panel === 'rev') U.renderPanel(); });
-G.on('mastered', sel => { U.banner(`⚡ 숙련 완료 — ${MT[sel.metal].name} ${BP[sel.bp].name}! 이제 미니게임 없이 만들 수 있어요`); SFX.fanfare(); });
+G.on('mastered', sel => { U.toast(`⚡ ${MT[sel.metal].name} ${BP[sel.bp].name} — 이제 손에 익었어요`); });
+G.on('finMastered', b => { U.banner(`⚡ ${BP[b.bp].name} 마무리 숙련 — 선반 반제품을 숙련 마무리로 넘길 수 있어요`); SFX.fanfare(); });
+// 도제가 반제품을 선반에 올렸다: 알림 대신 3D 선반이 채워지고, 결 좋은 것이면 제작 버튼에 작은 놋쇠 점 하나
+G.on('apprBlank', ({ b }) => {
+  syncRack();
+  if (b.rough >= 0.5 || b.g0 >= 2) document.querySelector('#dock [data-id=craft]')?.classList.add('nb');
+  if (UI.panel === 'craft' && UI.craftTab === 'rack') U.renderPanel();
+});
 /* 노숙 → 골목 대장간 이사 연출 */
 async function moveIn() {
   const f = document.createElement('div'); f.id = 'fade'; f.innerHTML = '<div><b>며칠 뒤…</b><small>모은 돈으로 골목 끝 빈 대장간을 빌렸다.</small></div>'; document.body.appendChild(f);
@@ -128,7 +135,7 @@ async function moveIn() {
 }
 const tagName = it => `<b style="color:${GRADES[it.g].color}">[${GRADES[it.g].name}] ${it.name}</b>`;
 W.onPanel = open => { if (!UI.busy) camTo(open && innerWidth > 760 ? 'homeP' : 'home'); };
-function applyStageDeco() { for (const d of W.room.deco) d.obj.visible = S.stage >= d.stage; setStageLook(S.stage); setScene(S.stage === 0 ? 'alley' : 'shop'); }
+function applyStageDeco() { for (const d of W.room.deco) d.obj.visible = S.stage >= d.stage; setStageLook(S.stage); setScene(S.stage === 0 ? 'alley' : 'shop'); syncRack(S.rack); }
 
 /* ---------- 단조 연출 ---------- */
 async function forge() {
@@ -272,38 +279,65 @@ async function scavengeRun() {
   if (loot.length >= 6) cheer(smith, 0.8); else smith.setMood(loot.length ? 'smile' : 'sad');
   camTo('home'); await walkTo(W.smith, SPOT.home.p, SPOT.home.r);
 }
-/* ---------- 숙련 제작 (미니게임 생략) ---------- */
-async function quickForge(count) {
-  if (UI.busy || W.town || W.mg || !G.canQuick(S.sel)) return;
+/* ---------- 반제품 마무리 (선반 → 화덕에 잠깐 → 물/기름 담금질 → 공개) ---------- */
+// 5~15초 한 박자: 판정은 담금질 하나(P1). P2의 뜨임 색은 G.FINISH_STEPS에 'temper'를 더하고 여기 한 단계 끼우면 된다
+async function finishFlow(id) {
+  if (UI.busy || W.town || W.mg) return;
+  const b = S.rack.find(x => x.id === id); if (!b) return;
   UI.busy = true; U.closePanel(); document.body.classList.add('busy');
-  const smith = W.smith, at = v3(-1.5, 0.95, -0.72);
-  camTo('anvil'); await walkTo(smith, SPOT.anvil.p, SPOT.anvil.r);
-  const got = [];
-  for (let i = 0; i < count; i++) {
-    const job = G.startForge(S.sel); if (!job) break;
-    const hot = workpiece(job.sel, 'hot'); hot.position.set(-1.45, 0.9, -0.72); hot.rotation.set(-Math.PI / 2, 0, Math.PI / 2); hot.scale.multiplyScalar(0.55); W.scene.add(hot);
-    for (let k = 0; k < 2; k++) { punch(-0.05); await swing(smith); punch(0.08); startle(0.7); FX.sparks(at, 22); SFX.clank(1); shake(0.04); hot.scale.multiplyScalar(1.12); }
-    W.scene.remove(hot); FX.steam(at); SFX.hiss();
-    for (const it of G.finishForge(job, G.quickQ(job.sel), true)) {
-      got.push(it);
-      const s = toScreen(v3(-1.5, 1.7, -0.7)); U.floatText(s.x, s.y, `[${GRADES[it.g].name}]`, it.g >= 2 ? 'perfect' : 'good'); SFX.reveal(Math.min(it.g, 2));
-      if (it.g >= 3) {
-        camTo('reveal'); W.revealG.visible = false; await wait(0.4); shake(0.1);
-        SFX.reveal(it.g); cheer(smith, 1.2);
-        const r = await U.revealCard(it, 0, 1);
-        if (r === 'show') G.toShowcase(it.id); else if (r === 'sell') G.wholesale(it);
-        hideReveal(); hideRevealFx(); U.closeModal(); camTo('anvil');
-      }
-    }
-    await wait(0.12);
+  const smith = W.smith, ham = EQ.hammerBonus(), diff = BP[b.bp].diff * ham.win;
+  const sel = { bp: b.bp, metal: b.metal, gem: b.gem, form: b.form };
+  try {
+    // 1. 선반에서 꺼내 화덕에 다시 달군다 — 판정 없이 짧게(쇠 색이 오르는 걸 보는 박자)
+    camTo('furnaceF'); SFX.whoosh();
+    takeFromRack(id);
+    await walkTo(smith, SPOT.furnace.p, SPOT.furnace.r);
+    CS.begin(sel, 3);
+    smith.anim.work = true; SFX.fire();
+    for (let i = 0; i <= 10; i++) { CS.setHeat(0.3 + i * 0.055); W.fireBoost = 1 + Math.sin(i / 10 * Math.PI) * 0.35; await wait(0.11); }
+    W.fireBoost = 1;
+    CS.carry(smith); smith.anim.carry = true; smith.anim.work = false;
+    // 2. 담금질: 물이냐 기름이냐 고르고, 색이 맞을 때 넣기
+    camTo('barrelF');
+    await walkTo(smith, SPOT.barrel.p, SPOT.barrel.r);
+    const r = await U.finishQuenchGame(diff, v3(-3.75, 0.9, 0.55));
+    { const s = toScreen(v3(-3.6, 1.6, 0.5)); U.judgePop(s.x, s.y, r.proc === 'oil' ? Math.min(0.8, r.score) : r.score); }
+    CS.quench(v3(-3.75, 0.75, 0.55));
+    FX.splash(v3(-3.75, 0.75, 0.55)); SFX.hiss(); shake(r.proc === 'water' ? 0.03 : 0.015);
+    await wait(0.6);
+    smith.anim.carry = false; CS.drop();
+    // 3. 공개 — 단조와 같은 쇼케이스 카드
+    const out = G.finishBlank(id, { quench: r });
+    if (!out) throw new Error('blank gone');
+    const it = out.it;
+    if (out.cracked) { U.toast('🩶 물에서 실금이 갔어요 — 잔금 때문에 값이 조금 깎여요'); SFX.sad(); }
+    const back = walkTo(smith, SPOT.anvil.p, SPOT.anvil.r);
+    camTo('reveal'); let sellTo = null;
+    if (it.g >= 3) { W.revealG.visible = false; SFX.whoosh(); await wait(0.5); shake(0.06); }
+    SFX.reveal(it.g); cheer(smith, 0.6 + it.g * 0.3);
+    const rr = await U.revealCard(it, 0, 1);
+    if (rr === 'show') G.toShowcase(it.id); else if (rr === 'sell') G.wholesale(it); else if (rr?.startsWith?.('cust:')) sellTo = +rr.slice(5);
+    await back;
+    hideReveal(); hideRevealFx(); U.closeModal(); camTo('home');
+    smith.anim.faceR = SPOT.home.r;
+    CS.end();
+    UI.busy = false; document.body.classList.remove('busy');
+    syncRack(); G.save();
+    if (sellTo != null && S.customers.some(c => c.id === sellTo)) U.haggleOpen(sellTo);
+    else { UI.craftTab = S.rack.length ? 'rack' : 'forge'; U.openPanel('craft'); }
+  } catch (e) {
+    console.error('[finish]', e); CS.end(); smith.anim.carry = false; smith.anim.work = false;
+    UI.busy = false; document.body.classList.remove('busy'); camTo('home'); syncRack();
   }
-  if (got.length) {
-    const best = got.reduce((a, b) => b.g > a.g ? b : a);
-    U.toast(`⚡ 숙련 제작 ${got.length}점 완료 · 최고 ${tagName(best)}`);
-  }
-  camTo('home'); smith.anim.faceR = SPOT.home.r;
-  UI.busy = false; document.body.classList.remove('busy'); G.save();
-  U.openPanel('craft');
+}
+/* 숙련 마무리: 손에 익은 도안의 반제품만, 미니게임 없이 기름에 (직접 단조에는 없음) */
+function quickFinish(id) {
+  const b = S.rack.find(x => x.id === id); if (!b || UI.busy || !G.canQuickFinish(b)) return;
+  const out = G.finishBlank(id, { quench: { score: G.quickFinishScore(b), proc: 'oil' } }, true); if (!out) return;
+  const s = toScreen(v3(-3.6, 1.5, 0.5)); U.floatText(s.x, s.y, `[${GRADES[out.it.g].name}]`, out.it.g >= 2 ? 'perfect' : 'good');
+  FX.steam(v3(-3.75, 0.8, 0.55)); SFX.hiss(); SFX.reveal(Math.min(out.it.g, 2));
+  U.toast(`⚡ 숙련 마무리 — ${tagName(out.it)}`);
+  syncRack(); G.save(); U.renderPanel();
 }
 /* ---------- 수리 의뢰 ---------- */
 async function doRepair(cid) {
@@ -346,7 +380,10 @@ document.addEventListener('click', e => {
     case 'selMetal': S.sel.metal = id; U.renderPanel(); break;
     case 'selGem': S.sel.gem = id; U.renderPanel(); break;
     case 'forge': forge(); break;
-    case 'quick': quickForge(n || 1); break;
+    case 'finish': finishFlow(+id); break;
+    case 'quickFin': quickFinish(+id); break;
+    case 'sellBlank': { const p = G.sellBlank(+id, 'manual'); if (p) { SFX.coin(1); syncRack(); G.save(); U.renderPanel(); } break; }
+    case 'rack': if (!UI.busy) { UI.craftTab = 'rack'; U.openPanel('craft'); } break;
     case 'huntGo': hunt(id); break;
     case 'mineGo': mine(id); break;
     case 'enh': { const ctx = UI.modalCtx; if (!ctx || ctx.type !== 'item') break; U.closeModal(); enhanceOpen(ctx.id, it => { U.renderPanel(); if (it) U.itemDetail(it); }); break; }
@@ -425,6 +462,7 @@ document.getElementById('gl').addEventListener('click', e => {
   if (UI.busy) return;
   const cid = pickCustomer(e.clientX, e.clientY);
   if (cid != null) { unlockAudio(); SFX.click(); U.haggleOpen(cid); }
+  else if (pickRack(e.clientX, e.clientY)) { SFX.click(); UI.craftTab = 'rack'; U.openPanel('craft'); }
 });
 document.getElementById('modal').addEventListener('click', e => { if (e.target.id === 'modal' && UI.modalCtx?.type !== 'reveal') U.closeModal(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && UI.modalCtx?.type !== 'reveal') { U.closeModal(); U.closePanel(); } });
@@ -484,4 +522,4 @@ Q.initStory({
 });
 // 마지막에 마을에 있었으면 마을에서 시작 (?town 으로 강제)
 if (!fresh && (/[?&]town/.test(location.search) || G.S.town?.at === 'town')) setTimeout(() => import('./town/index.js').then(m => m.enterTown({ map: new URLSearchParams(location.search).get('town') || G.S.town?.map || 'town' })), 300);
-window.__forge = { G, S: () => G.S, W, U, Q, forge, quickForge };
+window.__forge = { G, S: () => G.S, W, U, Q, forge, finishFlow, quickFinish };

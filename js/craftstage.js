@@ -26,7 +26,7 @@ Object.assign(CAM, {
   anvilF2: { pos: v3(-2.6, 1.62, 0.85), look: v3(-1.45, 1.26, -0.95), fov: 44 },    // 왼쪽 앞 3/4
   anvilF3: { pos: v3(-1.2, 2.0, 1.15), look: v3(-1.5, 1.2, -0.9), fov: 44 },    // 살짝 높은 정면: 쇠 모양이 잘 보임
   furnaceF: { pos: v3(-4.15, 1.42, -0.55), look: v3(-3.3, 0.98, -1.75), fov: 44 },  // 화덕 옆에서: 집게를 든 리네의 옆얼굴 + 불 속 쇠
-  barrelF: { pos: v3(-4.25, 1.45, 1.75), look: v3(-3.4, 0.95, 0.42), fov: 40 },    // 물통 + 얼굴 + 손에 든 물건
+  barrelF: { pos: v3(-3.55, 1.6, 2.75), look: v3(-3.3, 0.92, 0.42), fov: 40 },    // 물통 + 얼굴 + 손에 든 물건 (물통이 화면 아래를 덮지 않게 한 걸음 물러서)
   // 세로 화면(camTo가 자동으로 ...M 사용): 벽 밖으로 밀려나지 않게 방 앞쪽에서
   anvilF1M: { pos: v3(-1.0, 1.6, 1.0), look: v3(-1.5, 1.22, -0.9), fov: 44 },
   anvilF2M: { pos: v3(-2.0, 1.6, 1.0), look: v3(-1.5, 1.22, -0.9), fov: 44 },
@@ -200,10 +200,10 @@ function setStage(i) {
 }
 
 /** 가열 시작: 화덕 속에 막대를 넣어 둔다 */
-export function begin(sel) {
+export function begin(sel, stage = 0) {   // stage 3 = 도제가 모양을 잡아 둔 반제품(마무리용)
   end(true);
   S.on = true; S.sel = sel; S.heat = 0.25; S.cool = 0; S.k = 0; S.tilt = 0; S.sq = 0; S.sqV = 0;
-  S.m = buildMetal(sel); setStage(0);
+  S.m = buildMetal(sel); setStage(stage);
   const fp = W.firePos || v3(-3.7, 0.5, -2.05);
   // 리네는 화덕 앞 옆자리에서 집게로 쇠를 불 속에 넣고 있다 (카메라는 옆얼굴 쪽)
   SPOT.furnace.p.copy(HEAT_SPOT); SPOT.furnace.r = Math.atan2(fp.x - HEAT_SPOT.x, fp.z - HEAT_SPOT.z) + 0.6;
