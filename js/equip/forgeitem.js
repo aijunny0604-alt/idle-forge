@@ -80,31 +80,57 @@ export function heatFx(heat0 = 0.85) {
     drive: { color: U.uHotCol.value, emissive: U.uHotEmi.value, emissiveIntensity: 0.6 },
     sync(heat) { U.uHotEI.value = fx.drive.emissiveIntensity; U.uHeat.value = heat; },
     /** src 재질(맵·노멀맵을 이어받음) → 달군 쇠 재질. toItem: 메쉬 → 물건 공간 행렬, box: 뜨거운 부분(물건 공간) */
+    /* 스스로 빛나는 금속: 햇빛 디퓨즈는 거의 0, 발광이 주인공. UV 텍스처는 안 씀(늘어난 결 = 나뭇결 문제) —
+       노이즈·비늘은 물건 좌표(vItemP)로 계산. 비늘 = 드문드문 얇게 갈라진 어두운 막(틈으로 열이 비침) */
     mat(src, toItem, box, { side } = {}) {
-      const ft = forgeTex(), useForge = !src?.map;
-      const m = new THREE.MeshToonMaterial({ color: '#ffffff', gradientMap: src?.gradientMap || GRAD, map: useForge ? ft.map : src.map, normalMap: src?.normalMap || null, bumpMap: useForge ? ft.bump : null, side: side ?? src?.side ?? THREE.FrontSide });
-      if (src?.normalMap) m.normalScale.copy(src.normalScale || new THREE.Vector2(0.7, 0.7));
-      if (useForge) m.bumpScale = 1.6;
+      const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.78, metalness: 0.0, normalMap: src?.normalMap || null, side: side ?? src?.side ?? THREE.FrontSide });
+      if (src?.normalMap) m.normalScale.set(0.6, 0.6);
       const c = box.getCenter(new THREE.Vector3()), h = box.getSize(new THREE.Vector3()).multiplyScalar(0.5).max(new THREE.Vector3(0.004, 0.004, 0.004));
       const own = { uToItem: { value: toItem.clone() }, uBoxC: { value: c }, uBoxH: { value: h } };
       m.onBeforeCompile = sh => {
         Object.assign(sh.uniforms, U, own);
         sh.vertexShader = 'uniform mat4 uToItem;\nvarying vec3 vItemP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vItemP = (uToItem * vec4(transformed, 1.0)).xyz;');
-        sh.fragmentShader = 'uniform vec3 uHotCol, uHotEmi, uBoxC, uBoxH; uniform float uHotEI, uHeat;\nvarying vec3 vItemP;\n' + sh.fragmentShader
+        sh.fragmentShader = `uniform vec3 uHotCol, uHotEmi, uBoxC, uBoxH; uniform float uHotEI, uHeat;
+varying vec3 vItemP;
+float hh3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float vn3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hh3(i), hh3(i + vec3(1,0,0)), f.x), mix(hh3(i + vec3(0,1,0)), hh3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hh3(i + vec3(0,0,1)), hh3(i + vec3(1,0,1)), f.x), mix(hh3(i + vec3(0,1,1)), hh3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+` + sh.fragmentShader
           .replace('#include <map_fragment>', `#include <map_fragment>
             vec3 hq = (vItemP - uBoxC) / uBoxH;
-            float hd = length(vec2(hq.x * 0.7, hq.y)) / (0.42 + 0.5 * uHeat) + abs(hq.z) * 0.12;   // 길이 방향 타원(가운데 → 끝·밑동) + 얇은 가장자리일수록 빨리 식음
-            float gCore = 1.0 - smoothstep(0.2, 1.0, hd);
-            float hw = smoothstep(0.32, 0.62, uHeat);
-            vec3 hotDiff = mix(vec3(0.24, 0.06, 0.03), uHotCol, smoothstep(0.0, 0.8, gCore));   // 가장자리: 검붉은 비늘
-            diffuseColor.rgb *= mix(uHotCol, hotDiff * 0.6, hw);   // 달군 쇠는 빛(발광)이 주인공, 겉면 음영은 약하게`)
+            float hd = length(vec2(hq.x * 0.55, hq.y)) / (0.5 + 0.45 * uHeat) + abs(hq.z) * 0.1;   // 가운데 → 끝·밑동(슴베)으로 식음
+            float gCore = 1.0 - smoothstep(0.08, 0.95, hd);
+            float hw = smoothstep(0.3, 0.6, uHeat);
+            vec3 sp = vItemP * 38.0;   // 물건 좌표 노이즈(크기 무관하게 일정한 결)
+            float nLo = vn3(sp * 0.35) * 0.6 + vn3(sp) * 0.4;
+            // 비늘 막: 큰 노이즈의 일부만(드문드문) + 안쪽 잔금(틈)
+            float sc = smoothstep(0.7, 0.73, vn3(vItemP * 34.0 + 7.3) * 0.7 + vn3(vItemP * 90.0) * 0.3);
+            float crack = 1.0 - smoothstep(0.0, 0.04, abs(vn3(vItemP * 180.0) - 0.5));
+            float scale = sc * (1.0 - crack * 0.85) * smoothstep(0.25, 0.55, uHeat);
+            vec3 hotDiff = vec3(0.05, 0.035, 0.03);
+            diffuseColor.rgb = mix(uHotCol * (0.9 + 0.1 * nLo), mix(hotDiff, vec3(0.045, 0.036, 0.032), scale), hw);`)
+          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+            roughnessFactor = clamp(roughnessFactor + (nLo - 0.5) * 0.25 + scale * 0.35, 0.05, 1.0);`)
+          .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+            { vec3 dp = vec3(vn3(sp + vec3(0.25,0,0)), vn3(sp + vec3(0,0.25,0)), vn3(sp + vec3(0,0,0.25))) - vn3(sp);   // 미세 요철(아주 약하게)
+              normal = normalize(normal - (dp - dot(dp, normal) * normal) * 0.35); }`)
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-            float ge = clamp(gCore * (0.6 + 0.6 * uHeat), 0.0, 1.0);
-            vec3 rimE = vec3(0.5, 0.07, 0.015) * smoothstep(0.3, 0.6, uHeat);
-            float hLum = dot(sampledDiffuseColor.rgb, vec3(0.299, 0.587, 0.114));   // 산화 비늘(어두운 얼룩)은 덜 빛남
-            totalEmissiveRadiance = mix(rimE * 0.5, uHotEmi * (0.95 + 0.55 * ge), ge) * uHotEI * mix(0.18, 1.1, smoothstep(0.05, 0.22, hLum));`);
+            vec3 eCore = mix(uHotEmi, uHotCol, 0.6) * 1.2;            // 노랑-주황
+            vec3 eRim = vec3(0.6, 0.09, 0.03);                          // 체리레드
+            vec3 eCold = vec3(0.09, 0.025, 0.015);                      // 슴베 쪽 검붉은
+            float gRim = 1.0 - smoothstep(0.85, 1.6, hd);
+            vec3 eh = mix(mix(eCold, eRim, gRim), eCore, smoothstep(0.05, 0.75, gCore));
+            float mot = vn3(vItemP * 9.0 + 3.1) * 0.6 + vn3(vItemP * 23.0) * 0.4;   // 열 얼룩(고르게 칠한 플라스틱처럼 안 보이게)
+            eh *= (0.74 + 0.52 * mot) * (0.92 + 0.16 * nLo);
+            float fr = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 2.0);   // 비스듬한 면(두께 모서리)은 살짝 붉고 어둡게 → 입체감
+            eh = mix(eh, eh * vec3(0.62, 0.24, 0.12), fr * 0.65);
+            eh *= 0.78 + 0.22 * clamp(dot(normal, normalize(vec3(-0.3, 0.6, 0.75))), 0.0, 1.0);   // 면 방향에 따라 밝기 조금 달리(형태감)
+            eh = max(mix(vec3(dot(eh, vec3(0.3, 0.59, 0.11))), eh, 1.25), 0.0);   // 채도 살짝 올림(분홍·연어색 방지)
+            eh *= mix(1.0, 0.36 + 0.65 * crack, scale);                 // 비늘 막은 어둡고, 갈라진 틈만 빛남
+            totalEmissiveRadiance = eh * uHotEI * 1.3;`);
       };
-      m.customProgramCacheKey = () => 'forgeHot' + (useForge ? 'f' : 'm') + (src?.normalMap ? 'n' : '');
+      m.customProgramCacheKey = () => 'forgeHot2' + (src?.normalMap ? 'n' : '');
       own.mat = m; fx.own.push(m); return m;
     },
     /** 지오메트리 하나 전체가 뜨거운 덩어리 (막대·판) */
@@ -120,7 +146,7 @@ const blankCache = new Map();
 function blankMat(rough) {
   const k = Math.round(rough * 5); if (blankCache.has(k)) return blankCache.get(k);
   const ft = forgeTex(), base = new THREE.Color('#3d3733').lerp(new THREE.Color('#77726c'), 0.55 - k * 0.08);   // 결 좋은(덜 거친) 것일수록 쇳빛이 조금 남음
-  const m = new THREE.MeshToonMaterial({ color: base, map: ft.map, bumpMap: ft.bump, gradientMap: GRAD });
+  const m = new THREE.MeshToonMaterial({ color: base, map: ft.map, bumpMap: ft.bump, gradientMap: GRAD, side: THREE.DoubleSide });
   m.bumpScale = 2.2;
   m.onBeforeCompile = sh => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -133,31 +159,37 @@ function blankMat(rough) {
 
 /* ---------- 날만 남기기: 가드·폼멜이 날과 한 메쉬인 모델(Sketchfab)은 가드 위로 삼각형을 잘라 내고 슴베를 단다 ----------
    자르는 높이(물건 공간 y): sf = GLB 단면 폭 측정값(가드 윗면), fa = forgeart SPEC 의 날 밑동 */
-const BLADE_CUT = { sf: { dagger: 0.1, sword: 0.21, great: 0.56 }, fa: { dagger: 0.072, sword: 0.112, great: 0.2, rapier: 0.118 } };
+const BLADE_CUT = { sf: { dagger: 0.1, sword: 0.37, great: 0.56 }, fa: { dagger: 0.072, sword: 0.112, great: 0.2, rapier: 0.118 } };
 const clipCache = new Map(), tangCache = new Map();
 /** 물건 공간 y = cutY 평면 아래를 잘라 낸 지오메트리 (원본 공유 X, 결과는 영구 캐시)
    - 세 꼭짓점이 모두 아래인 삼각형은 버림
-   - 걸친 삼각형은 아래 꼭짓점을 평면으로 끌어올림 → 저폴리 GLB 의 긴 날끝 삼각형도 단면이 곧게 잘림(가시처럼 남지 않음) */
+   - 걸친 삼각형은 평면과의 교점에서 나눔 → 단면이 곧고 톱니·구멍이 없음 */
 function clipGeo(geo, toItem, cutY) {
   const key = geo.uuid + '|' + cutY.toFixed(3) + '|' + toItem.elements.map(e => e.toFixed(3)).join(',');
   if (clipCache.has(key)) return clipCache.get(key);
   const p = geo.attributes.position, idx = geo.index ? geo.index.array : null, n = idx ? idx.length : p.count;
   const e = toItem.elements, yOf = i => e[1] * p.getX(i) + e[5] * p.getY(i) + e[9] * p.getZ(i) + e[13];
-  // 물건 공간 +Y 한 단위 → 메쉬 공간 이동량
-  const up = new THREE.Vector3(0, 1, 0).applyMatrix3(new THREE.Matrix3().setFromMatrix4(toItem).invert());
-  const pos = new Float32Array(p.count * 3), keep = [];
-  for (let i = 0; i < p.count; i++) {
-    const y = yOf(i), d = y < cutY ? cutY - y : 0;
-    pos[i * 3] = p.getX(i) + up.x * d; pos[i * 3 + 1] = p.getY(i) + up.y * d; pos[i * 3 + 2] = p.getZ(i) + up.z * d;
-  }
+  // 평면으로 정확히 자름(걸친 삼각형은 교점에서 나눔 — 가드 폭 꼭짓점이 끌려 올라와 생기던 톱니·삼각 구멍 제거)
+  const names = Object.keys(geo.attributes);
+  const A = names.map(k => geo.attributes[k]), out = names.map(() => []);
+  const push = (i, j, f) => { for (let q = 0; q < A.length; q++) { const at = A[q], s = at.itemSize; for (let c = 0; c < s; c++) { const a = at.getComponent(i, c); out[q].push(j < 0 ? a : a + (at.getComponent(j, c) - a) * f); } } };
   for (let t = 0; t < n; t += 3) {
-    const a = idx ? idx[t] : t, b = idx ? idx[t + 1] : t + 1, c = idx ? idx[t + 2] : t + 2;
-    if (yOf(a) >= cutY || yOf(b) >= cutY || yOf(c) >= cutY) keep.push(a, b, c);
+    const v = [idx ? idx[t] : t, idx ? idx[t + 1] : t + 1, idx ? idx[t + 2] : t + 2], y = v.map(yOf);
+    const ins = y.map(Y => Y >= cutY), k = ins.filter(Boolean).length;
+    if (!k) continue;
+    if (k === 3) { for (const i of v) push(i, -1, 0); continue; }
+    const poly = [];   // [i, j, f]: i→j 를 f 만큼 보간한 점(j<0 이면 원래 꼭짓점)
+    for (let e = 0; e < 3; e++) {
+      const i = v[e], j = v[(e + 1) % 3], yi = y[e], yj = y[(e + 1) % 3];
+      if (ins[e]) poly.push([i, -1, 0]);
+      if (ins[e] !== ins[(e + 1) % 3]) poly.push([i, j, (cutY - yi) / (yj - yi)]);
+    }
+    for (let e = 1; e + 1 < poly.length; e++) for (const pt of [poly[0], poly[e], poly[e + 1]]) push(...pt);
   }
   const g = new THREE.BufferGeometry();
-  for (const [k, a] of Object.entries(geo.attributes)) if (k !== 'position') g.setAttribute(k, a);
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setIndex(keep); g.computeBoundingBox(); g.computeBoundingSphere();
+  names.forEach((k, q) => g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(out[q]), A[q].itemSize)));
+  const cnt = out[0].length / A[0].itemSize; g.setIndex([...Array(cnt).keys()]);
+  g.computeBoundingBox(); g.computeBoundingSphere();
   clipCache.set(key, g); return g;
 }
 function bladeOnly(m, item, metalMeshes, hot, blank, P) {
@@ -174,7 +206,7 @@ function bladeOnly(m, item, metalMeshes, hot, blank, P) {
     const o = metalMeshes[i], toItem = new THREE.Matrix4().multiplyMatrices(_m4, o.matrixWorld);
     const g = clipGeo(o.geometry, toItem, cutY);
     if (!g.index.count) { o.removeFromParent(); metalMeshes.splice(i, 1); continue; }
-    o.geometry = g;
+    o.geometry = g; o.userData.clipped = true;   // 잘린 단면이 뚫려 보이지 않게 양면으로 그림
     for (const c of o.children) if (c.isMesh && c.userData.isOutline) c.geometry = clipGeo(c.geometry, toItem, cutY);   // 외곽선도 같이
   }
   if (!metalMeshes.length) return;
@@ -218,14 +250,15 @@ export function forgeItemMesh(item, { parts = 'all', blank = null, hot = null, a
   if (onlyMetal) bladeOnly(m, item, metalMeshes, hot, blank, P);   // 날만 + 슴베(자루에 박히는 쇠 꼬리)
   const metalBox = metalMeshes.length ? itemBox(m, o => o.userData.role === 'metal') : null;
   // 반제품: 쇠 → 검은 단조 껍질
-  if (blank != null) { const bm = blankMat(blank); for (const o of metalMeshes) o.material = bm; }
+  if (blank != null) { const bm = blankMat(blank); for (const o of metalMeshes) o.material = bm; }   // (blankMat 은 양면 — 잘린 단면 가림)
   // 달군 쇠: 쇠 부분만 (손잡이·가죽·나무·보석은 원래 재질 → 빛나지 않음)
   if (hot && metalBox) {
     m.updateMatrixWorld(true); _m4.copy(m.matrixWorld).invert();
     const hb = metalBox.clone();
     for (const o of metalMeshes) {
       const toItem = new THREE.Matrix4().multiplyMatrices(_m4, o.matrixWorld);
-      o.material = hot.mat(o.userData.tang ? null : o.material, toItem, hb);
+      o.material = hot.mat(o.userData.tang ? null : o.material, toItem, hb, { side: THREE.DoubleSide });   // 열린 GLB 면·잘린 단면이 뚫려 보이지 않게 양면
+      for (const c of o.children) if (c.userData.isOutline) c.material = hotOutlineMat();   // 달군 쇠: 검은 두꺼운 만화 외곽선 대신 아주 얇은 검붉은 테(형태만 잡음)
     }
   }
   const box = itemBox(m, null), size = box.getSize(new THREE.Vector3());
@@ -266,6 +299,15 @@ export function forgeBarGeo({ len, w, th, taper = 0, tipLen = 0.3, r = 0.008, de
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.computeBoundingBox();
   return g;
 }
+let _hotOl = null;
+/** 달군 쇠용 아주 얇은 검붉은 테 */
+export function hotOutlineMat() {
+  if (_hotOl) return _hotOl;
+  const m = new THREE.MeshBasicMaterial({ color: '#2a0a04', side: THREE.BackSide });
+  m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normalize(normal) * 0.0011;'); };
+  m.customProgramCacheKey = () => 'fiHotOl';
+  return (_hotOl = m);
+}
 const OL = new Map();
 /** 법선 방향으로 부풀린 뒷면 외곽선 (만화 테두리) */
 export function outlineMat(t = 0.003) {
@@ -278,7 +320,6 @@ export function outlineMat(t = 0.003) {
 /** fx 재질을 입힌 막대 메쉬 (지오메트리·재질은 fx가 정리) */
 export function forgeBar(fx, dims) {
   const geo = fx.track(forgeBarGeo(dims)), mesh = new THREE.Mesh(geo, fx.matFor(geo));
-  mesh.castShadow = true;
-  const ol = new THREE.Mesh(geo, outlineMat(0.0028)); ol.userData.isOutline = true; ol.raycast = () => {}; mesh.add(ol);
+  mesh.castShadow = true;   // 달군 쇠: 외곽선 없음
   return mesh;
 }

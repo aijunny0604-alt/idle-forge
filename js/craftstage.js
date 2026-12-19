@@ -132,7 +132,7 @@ function buildMetal(sel) {
    그 밖 = 완성 실루엣을 조금 짧고 넓고 두껍게(덜 펴진 쇠) */
 function roughOf(sel, fin, sc, fx, up) {
   const bp = sel.bp;
-  const ol = (m, t) => { const o = new THREE.Mesh(m.geometry, outlineMat(t)); o.userData.isOutline = true; o.raycast = () => {}; m.add(o); };
+  const ol = () => {};   // 달군 쇠엔 만화 외곽선 없음
   if (bp === 'horseshoe') {   // 같은 길이의 쇠를 절반만 구부린 호 (모따기 사각 단면)
     const g = new THREE.Group(), R = 0.15 * 1.5, arc = Math.PI * 1.4 / 1.5;
     const geo = fx.track(new THREE.TorusGeometry(R, 0.024, 6, 40, arc)); geo.scale(1, 1, 0.55);
