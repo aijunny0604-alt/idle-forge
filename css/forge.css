@@ -563,3 +563,105 @@ body.calm *{animation-duration:.01ms!important;animation-iteration-count:1!impor
 .mg.quench.fin.go .qPick button{opacity:.38;pointer-events:none}
 .mg.quench.fin.water .qPick button[data-proc=water],.mg.quench.fin.oil .qPick button[data-proc=oil]{opacity:1;box-shadow:inset 0 0 0 1px var(--fg-brass2),inset 0 -2px 0 var(--fg-brass)}
 .mg.quench.fin.oil .bar2{background:linear-gradient(90deg,#6d1f1a,#73431b 30%,#8b6b21 55%,#6b5a3b 80%,#4a4234)}
+
+/* ===================== 제작 창 (2026-12-19 단순화): 오른쪽 얇은 패널 · 한 화면에 종류 → 금속 → 단조 =====================
+   모양·보석·유니크·특별 공정·도제 지시는 '세부 설정' 아래에 접어 둠. 손님 의뢰는 맨 위 한 줄. */
+@media (min-width:761px){
+  #panel[data-p=craft],body[data-panel=craft] #panel[data-p=craft]{left:auto;right:16px;margin:0;top:64px;width:min(352px,calc(100vw / calc(var(--ui-scale) * var(--ui-user, 1)) - 32px));
+    box-shadow:inset 0 0 0 1px var(--fg-brassD),0 12px 32px rgba(0,0,0,.5);animation:fgInR .24s var(--cz-ease)}
+  /* 패널이 오른쪽에 붙으니 손님 줄·알림 칩·후기 줄은 그 왼쪽으로 (custQ·toastHold 는 zoom 이 걸려 있어 px 그대로) */
+  #panel[data-p=craft]:not(.hidden)~#custQ,body[data-panel=craft] #toastHold{right:380px}
+  #panel[data-p=craft]:not(.hidden)~#revLane{right:calc(368px * var(--ui-scale) * var(--ui-user, 1) + 12px)}
+  body[data-panel=craft] #custQ{opacity:1}
+  body[data-panel=craft] #goal{opacity:1;pointer-events:auto}
+}
+@keyframes fgInR{from{opacity:0;transform:translateX(10px)}}
+#panel[data-p=craft] #panelBody{padding:12px 14px 12px}
+#panel[data-p=craft] button{cursor:var(--cur-hand,pointer)}
+#panel[data-p=craft] .emo{width:1.05em;height:1.05em;vertical-align:-.15em}
+/* 단조 / 선반 — 얇은 세그먼트 */
+.cfSeg{display:flex;padding:2px;margin:0 0 12px;background:rgba(0,0,0,.28);border-radius:3px;box-shadow:inset 0 0 0 1px var(--fg-brassL)}
+.cfSeg button{flex:1;border:0;background:transparent;color:var(--fg-dim);font:600 12.5px/1 var(--fb);padding:6px 8px;border-radius:2px;white-space:nowrap}
+.cfSeg button:hover{color:var(--fg-ink)}
+.cfSeg button.on{background:linear-gradient(180deg,#34271b,#281e15);color:var(--fg-brass2);box-shadow:inset 0 0 0 1px var(--fg-brassD)}
+.cfSeg small{font-weight:500;font-size:11.5px;color:var(--fg-dim);margin-left:3px}
+.cfSeg button.on small{color:var(--fg-brass)}
+/* 손님 의뢰 한 줄 */
+.cfOrder{display:flex;align-items:center;gap:8px;margin:0 0 14px;padding:5px 5px 5px 10px;border-radius:2px;background:rgba(201,162,92,.08);box-shadow:inset 2px 0 0 var(--fg-brass);font-size:12.5px;line-height:1.3;color:var(--fg-ink2)}
+.cfOrder.ok{padding:7px 10px;background:rgba(127,198,164,.06);box-shadow:inset 2px 0 0 #7fc6a4}
+.cfOrder.ok .cfOi{color:#9fd5b9;font-weight:700}
+.cfOi{flex:none}
+.cfOt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cfOt b{color:var(--fg-ink);font-weight:650}
+.cfOt .up{color:#9fd5b9}
+.cfFill{flex:none;border:0;padding:5px 11px;border-radius:2px;font:650 12px/1.2 var(--fb);color:#1d140b;background:linear-gradient(180deg,#e4c47f,#b8924c);box-shadow:inset 0 1px 0 rgba(255,240,200,.45)}
+.cfFill:hover{filter:brightness(1.08)}
+/* 작은 머리말 */
+.cfLbl{display:flex;align-items:baseline;justify-content:space-between;margin:0 0 7px;font:650 12px/1 var(--fb);letter-spacing:.14em;color:var(--fg-brass)}
+.cfLbl small{letter-spacing:0;font-weight:500;color:var(--fg-dim);font-size:11px}
+/* 종류: 아이콘 + 이름만 */
+.cfBps{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;margin-bottom:14px}
+.cfBp{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:7px 1px 6px;border:0;border-radius:2px;background:rgba(255,240,220,.025);color:var(--fg-ink2);font:500 12px/1.15 var(--fb);letter-spacing:-.03em;transition:background .15s,box-shadow .15s,color .15s}
+.cfBp .ico{width:42px;height:42px;margin:-2px 0;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))}
+.cfBp span{white-space:nowrap}
+.cfBp:hover{background:rgba(201,162,92,.08);color:var(--fg-ink)}
+.cfBp.on{background:rgba(201,162,92,.13);color:var(--fg-brass2);box-shadow:inset 0 0 0 1px var(--fg-brass)}
+/* 금속: 색 조각 + 이름 + 보유 */
+.cfMts{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin-bottom:6px}
+.cfMt{display:flex;align-items:center;gap:6px;min-width:0;padding:8px 8px;border:0;border-radius:2px;background:rgba(255,240,220,.025);color:var(--fg-ink2);font:500 13px/1 var(--fb);text-align:left;transition:background .15s,box-shadow .15s}
+.cfMt i{flex:none;width:10px;height:10px;border-radius:1px;box-shadow:0 0 0 1px rgba(0,0,0,.45)}
+.cfMt span{flex:1;min-width:0;white-space:nowrap}
+.cfMt small{flex:none;color:var(--fg-dim);font-size:11.5px}
+.cfMt:hover{background:rgba(201,162,92,.08);color:var(--fg-ink)}
+.cfMt.on{background:rgba(201,162,92,.13);color:var(--fg-brass2);box-shadow:inset 0 0 0 1px var(--fg-brass)}
+/* 요약: 그림 · 이름 · 예상 한 줄 · 재료 보유/필요 */
+.cfSum{display:flex;gap:12px;align-items:center;margin:12px 0 12px;padding:12px 0 0;border-top:1px solid var(--fg-brassL)}
+.cfPv{flex:none;width:60px;height:60px;display:grid;place-items:center;border-radius:2px;background:radial-gradient(circle at 50% 58%,rgba(201,162,92,.13),rgba(0,0,0,.28) 72%)}
+.cfPv .ico{width:54px;height:54px;filter:drop-shadow(0 3px 3px rgba(0,0,0,.5))}
+.cfSi{flex:1;min-width:0}
+.cfSi>b{display:block;font:600 16px/1.2 var(--fg-serif);color:var(--fg-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cfEx{display:block;margin-top:1px;font-size:11.5px;color:var(--fg-brass);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cfOl{margin-top:5px;font-size:13px;color:var(--fg-dim);white-space:nowrap}
+.cfOl .gt{background:none;padding:0;box-shadow:none;color:var(--gc);font-weight:650}
+.cfOl span{margin-left:6px;color:var(--fg-ink2)}
+.cfMat{display:flex;gap:8px;margin-top:3px;font-size:12.5px;white-space:nowrap;color:var(--fg-dim)}
+.cfMat .ok{color:#a9d4bc}.cfMat .lack{color:#e59f78}
+.cfMat em{font-style:normal}
+/* 단조 시작 */
+#panel[data-p=craft] .cfGo{position:static;height:44px;font-size:15px;letter-spacing:.04em;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(255,205,150,.4),0 4px 14px rgba(0,0,0,.35)}
+/* 세부 설정 */
+.cfMore{display:flex;align-items:center;gap:8px;width:100%;margin-top:12px;padding:9px 2px 2px;border:0;border-top:1px solid var(--fg-brassL);background:none;color:var(--fg-ink2);font:600 12.5px/1 var(--fb)}
+.cfMore small{flex:1;min-width:0;text-align:left;font-weight:500;font-size:12px;color:var(--fg-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cfMore i{font-style:normal;color:var(--fg-brass)}
+.cfMore:hover{color:var(--fg-ink)}
+.cfDet{display:flex;flex-direction:column;gap:8px;padding:10px 0 2px;animation:fgIn .2s var(--cz-ease)}
+.cfRow{display:flex;gap:8px;align-items:flex-start}
+.cfK{flex:none;width:40px;padding-top:5px;font-size:12px;color:var(--fg-dim)}
+.cfChips{display:flex;flex-wrap:wrap;gap:4px;flex:1;min-width:0}
+.cfChip{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border:0;border-radius:2px;background:rgba(255,240,220,.035);box-shadow:inset 0 0 0 1px rgba(201,162,92,.13);color:var(--fg-ink2);font:500 12.5px/1.2 var(--fb);white-space:nowrap}
+.cfChip small{color:var(--fg-dim);font-size:10.5px}
+.cfChip em{font-style:normal;font-size:10px}
+.cfChip:hover{color:var(--fg-ink);box-shadow:inset 0 0 0 1px rgba(201,162,92,.4)}
+.cfChip.on{color:var(--fg-brass2);background:rgba(201,162,92,.13);box-shadow:inset 0 0 0 1px var(--fg-brass)}
+.cfGem{display:inline-block;width:8px;height:8px;transform:rotate(45deg);background:linear-gradient(135deg,var(--a),var(--b))}
+.cfNote{margin:-4px 0 0 48px;font-size:12px;line-height:1.35;color:var(--fg-dim)}
+.cfSw{display:flex;gap:10px;align-items:center;width:100%;padding:7px 8px;border:0;border-radius:2px;background:rgba(255,240,220,.03);text-align:left;color:var(--fg-ink2);font:600 12.5px/1.25 var(--fb)}
+.cfSw i{flex:none;position:relative;width:26px;height:14px;border-radius:2px;background:rgba(0,0,0,.45);box-shadow:inset 0 0 0 1px var(--fg-brassD)}
+.cfSw i::after{content:'';position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:1px;background:var(--fg-dim);transition:left .15s}
+.cfSw.on{color:var(--fg-brass2)}
+.cfSw.on i{background:rgba(201,162,92,.28)}
+.cfSw.on i::after{left:14px;background:var(--fg-brass2)}
+.cfSw small{display:block;font-weight:500;font-size:11.5px;color:var(--fg-dim)}
+.cfInfo{margin:0;font-size:12px;color:var(--fg-dim)}
+.cfPips i{display:inline-block;width:5px;height:5px;margin:0 2px 1px;transform:rotate(45deg);background:rgba(255,240,220,.15)}
+.cfPips i.on{background:var(--fg-brass)}
+.cfAppr{padding-top:8px;border-top:1px solid var(--fg-brassL)}
+.cfAppr .cfK{width:auto;padding:0 0 6px;font-size:12px;color:var(--fg-ink2)}
+.cfAppr .cfK small{display:block;margin-top:3px;font-size:11.5px;color:var(--fg-dim)}
+.cfBtns{display:flex;gap:4px}
+.cfB{flex:1;padding:6px 4px;border:0;border-radius:2px;background:rgba(255,240,220,.035);box-shadow:inset 0 0 0 1px var(--fg-brassL);color:var(--fg-ink2);font:500 12px/1.2 var(--fb);white-space:nowrap}
+.cfB:hover{color:var(--fg-ink)}
+.cfB.on{color:var(--fg-brass2);box-shadow:inset 0 0 0 1px var(--fg-brass)}/* 선반 탭도 얇은 패널에 맞게: 안내는 상자 없이 흐린 글자로 */
+#panel[data-p=craft] .rackLead{font-size:12.5px;color:var(--fg-dim)}
+#panel[data-p=craft] .hint.soft{background:none;box-shadow:none;padding:2px 0;margin:8px 0 0;font-size:12px;color:var(--fg-dim)}
+#panel[data-p=craft] .blank .bVal{white-space:nowrap}

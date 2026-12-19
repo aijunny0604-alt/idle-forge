@@ -318,99 +318,90 @@ export function refreshDisabled() {
   document.querySelectorAll('#panel [data-need]').forEach(el => { el.disabled = S.gold < +el.dataset.need; });
 }
 
-const CSTEPS = [['도안', '📜'], ['모양', '✏️'], ['금속', '⛓️'], ['보석', '💎'], ['단조', '🔥']];
-export const CRAFT_LAST = CSTEPS.length - 1;
 /** 지금 기다리는 손님 중 이 도안(종류)을 찾는 사람 — 모양 취향 포함 */
 function craftWanters(bp) {
   const kind = BP[bp].kind;
   return S.customers.filter(c => !c.quest && !c.leaving && (c.kind === kind || c.kind === 'any'));
 }
-/** 예상 등급을 사람 말로: 보통 솜씨면 대부분 X, 잘 두드리면 Y까지 */
+/** 예상 등급: 보통 솜씨면 likely, 잘 두드리면 reach 까지 */
 function craftOutlook(sel) {
   const pn = G.gradeProbs(0.5, sel.gem, true), pr = G.gradeProbs(1, sel.gem, true);
   const likely = pn.indexOf(Math.max(...pn));
   let reach = likely; for (let i = GRADES.length - 1; i > likely; i--) if (pr[i] >= 0.05) { reach = i; break; }
-  // 별 5개: 진한 별 = 보통 솜씨로 나올 만한 등급, 옅은 별 = 잘 두드리면 닿는 곳
-  const a = Math.min(5, likely + 1), b = Math.max(a, Math.min(5, reach + 1));
-  return `<span class="olStars" style="--gc:${GRADES[likely].color === '#cfc7ba' ? '#d9a441' : GRADES[likely].color}"><b>${'★'.repeat(a)}</b><i>${'★'.repeat(b - a)}</i><em>${'★'.repeat(5 - b)}</em></span> 보통이면 <b>${gTag(likely)}</b>${reach > likely ? `, 잘 두드리면 <b>${gTag(reach)}</b>까지 노려볼 만해요` : ' 정도예요'}`;
+  return { likely, reach };
+}
+/** 손님 의뢰 한 줄: 의뢰 손님 > 종류가 안 맞는 손님 > 이 물건을 기다리는 손님. 없으면 빈 칸 */
+function craftOrderLine(sel, fm) {
+  const bp = BP[sel.bp];
+  const row = (ic, txt, btn) => `<div class="cfOrder ${btn ? '' : 'ok'}"><span class="cfOi">${ic}</span><span class="cfOt">${txt}</span>${btn || ''}</div>`;
+  const fill = (bpId, form, label = '채우기') => `<button class="cfFill" data-act="cfFill" data-bp="${bpId}" data-form="${form || ''}">${label}</button>`;
+  const okForm = (bpId, f) => f && G.formsOf(bpId).some(x => x.id === f);
+  const qc = S.customers.find(c => c.quest), q = qc && G.questOf(qc);
+  if (q && S.bps[q.bp]) {
+    const need = `<b>${BP[q.bp].name}</b>${q.minGrade ? ` · ${GRADES[q.minGrade].name} 이상` : ''}`;
+    return sel.bp !== q.bp ? row(q.icon, `${esc(q.who)}의 의뢰 · ${need}`, fill(q.bp)) : row('✓', `${esc(q.who)}의 의뢰 · ${need}`);
+  }
+  const wait = S.customers.filter(c => !c.quest && !c.leaving && c.kind);
+  if (wait.length && !wait.some(c => c.kind === 'any' || c.kind === bp.kind)) {
+    const c = wait[0], alt = BLUEPRINTS.filter(x => S.bps[x.id] && G.bpOpen(x.id) && x.kind === c.kind).sort((x, y) => x.qty - y.qty)[0];
+    if (alt) return row('🛎️', `${esc(c.name)} 손님 · <b>${KINDS[c.kind]}</b> 찾는 중`, fill(alt.id, okForm(alt.id, c.likes) ? c.likes : ''));
+  }
+  const wants = craftWanters(sel.bp), fan = wants.find(c => c.likes === fm.id) || wants.find(c => !c.likes) || wants[0];
+  if (!fan) return '';
+  const lf = likeForm(fan);
+  if (lf && fan.likes !== fm.id && okForm(sel.bp, fan.likes)) return row('🛎️', `${esc(fan.name)} 손님 · <b>${lf.name}</b> 취향`, fill(sel.bp, fan.likes, '맞추기'));
+  return row('🛎️', `${esc(fan.name)} 손님이 기다리는 물건${fan.likes === fm.id ? ' · 취향 <b class="up">+8%</b>' : ''}`);
 }
 function pCraft() {
-  // 단계식 제작: 도안 → 모양 → 금속 → 보석 → 단조. 한 단계가 한 화면, 마지막 선택(S.sel)은 저장되어 다음에도 그대로.
-  const sel = S.sel, st = Math.min(CRAFT_LAST, UI.craftStep ?? CRAFT_LAST);
-  const bps = BLUEPRINTS.filter(b => G.bpOpen(b.id) && S.bps[b.id]);
-  const fm = G.formOf(sel);
-  const picked = [BP[sel.bp]?.name, fm.name, MT[sel.metal]?.name, sel.gem === 'none' ? '없음' : GM[sel.gem].name, G.canCraft(sel) ? '준비 완료' : '재료 부족'];
+  // 한 화면 제작: 종류 → 금속 → 단조 시작. 모양·보석·유니크·특별 공정·도제 지시는 '세부 설정'에 접어 둔다.
+  const sel = S.sel, bp = BP[sel.bp], fm = G.formOf(sel);
   const rackOn = S.up.appr > 0 || S.rack.length;
   if (!rackOn) UI.craftTab = 'forge';
-  const tabs = rackOn ? `<div class="tabs cTabs">${[['forge', '🔥 단조'], ['rack', `🧰 선반 <small>${S.rack.length}/${G.rackCap()}</small>`]].map(([k, n]) => `<button class="tab ${(UI.craftTab || 'forge') === k ? 'on' : ''}" data-act="craftTab" data-id="${k}">${n}</button>`).join('')}</div>` : '';
+  const tabs = rackOn ? `<div class="cfSeg">${[['forge', '🔥 단조'], ['rack', `🧰 선반 <small>${S.rack.length}/${G.rackCap()}</small>`]].map(([k, n]) => `<button class="${(UI.craftTab || 'forge') === k ? 'on' : ''}" data-act="craftTab" data-id="${k}">${n}</button>`).join('')}</div>` : '';
   if (UI.craftTab === 'rack') return tabs + pRack();
-  let h = tabs + `<div class="cStepRow"><button class="cArr" data-act="craftStep" data-id="${st - 1}" ${st ? '' : 'disabled'} aria-label="이전">‹</button><div class="cSteps">${CSTEPS.map(([n, ic], i) => `<button class="cStep ${i === st ? 'on' : ''} ${i < st ? 'done' : ''}" data-act="craftStep" data-id="${i}"><i>${i < st ? '✓' : i + 1}</i><span><em class="cIc">${ic}</em> ${n}</span><small>${esc(picked[i] || '')}</small></button>`).join('')}</div><button class="cArr nx" data-act="craftStep" data-id="${st + 1}" ${st < CRAFT_LAST ? '' : 'disabled'} aria-label="다음">›</button></div>`;
-  if (st === 0) {
-    h += `<div class="cGrid">${bps.map(b => `<button class="cTile ${sel.bp === b.id ? 'on' : ''}" data-act="selBp" data-id="${b.id}">${icon({ bp: b.id, metal: sel.metal, gem: sel.gem }, 192)}<b>${b.name}</b><small>${KINDS[b.kind]}</small></button>`).join('')}</div>`;
-    if (BLUEPRINTS.some(b => G.bpOpen(b.id) && !S.bps[b.id])) h += `<p class="hint">🛒 시장에서 새 도안을 살 수 있어요</p>`;
-  } else if (st === 1) {
-    // 모양: 같은 도안이라도 손맛이 다르게. 그림이 실제로 바뀌고, 한 줄 장단점 + 그 모양을 찾는 손님 표시
-    const wants = craftWanters(sel.bp);
-    h += `<p class="cAsk">어떤 모양으로 벼려 볼까요?</p><div class="cForms">${G.formsOf(sel.bp).map(f => {
-      const who = wants.find(c => c.likes === f.id);
-      return `<button class="cForm ${fm.id === f.id ? 'on' : ''}" data-act="selForm" data-id="${f.id}">${icon({ bp: sel.bp, metal: sel.metal, gem: sel.gem, form: f.id }, 192)}<b>${f.ico} ${f.name}</b><small>${f.line}</small>${who ? `<em class="cWho">🛎️ ${esc(who.name)} 취향</em>` : ''}</button>`;
-    }).join('')}</div><p class="hint soft">모양은 능력치 맛과 손님 취향만 살짝 바꿔요 · 값은 그대로</p>`;
-  } else if (st === 2) {
-    h += `<div class="cGrid">${METALS.map(m => {
-      const open = G.metalUse(m.id), ped = open && !G.metalOpen(m.id);
-      return `<button class="cTile metal ${sel.metal === m.id ? 'on' : ''}" data-act="selMetal" data-id="${m.id}" ${open ? '' : 'disabled'}><i class="sw" style="background:linear-gradient(135deg,${m.c[0]},${m.c[1]} 55%,${m.c[2]})"></i><b>${open ? m.name : '???'}</b><small>${open ? `${ped ? '🎒 ' : ''}보유 ${fmt(S.mats[m.id])}` : STAGES[m.stage].name}</small></button>`;
-    }).join('')}</div>`;
-  } else if (st === 3) {
-    h += `<div class="cGrid">${GEMS.filter(g => G.gemUse(g.id)).map(g => `<button class="cTile gem ${sel.gem === g.id ? 'on' : ''}" data-act="selGem" data-id="${g.id}">${g.id === 'none' ? '<i class="sw none"></i>' : `<i class="sw gemsw" style="--a:${g.c[0]};--b:${g.c[1]};--c:${g.c[2]}"></i>`}<b>${g.name}</b><small>${g.id !== 'none' ? `${g.opt}${g.b ? ' · 등급↑' : ''}` : '보석 없이'}</small></button>`).join('')}</div>`;
-    const myU = G.UNIQUES.filter(u => S.uniq[u.id] > 0);
-    if (myU.length) h += `<div class="sec">유니크 소재 <small>넣으면 등급 보장 + 고유 이름·옵션</small></div><div class="chips">${[{ id: null }, ...myU].map(u => u.id ? `<button class="chip uq ${sel.uniq === u.id ? 'on' : ''}" data-act="selUniq" data-id="${u.id}" style="--uc:${u.col}"><span class="big uqi">${u.icon}</span><span>${u.name.length > 7 ? u.name.slice(0, 7) + '…' : u.name}</span><small>${GRADES[u.minG].name}↑ · ×${S.uniq[u.id]}</small></button>` : `<button class="chip ${!sel.uniq ? 'on' : ''}" data-act="selUniq" data-id=""><i class="sw none"></i><span>안 넣기</span></button>`).join('')}</div>`;
-  } else {
-  const cost = G.craftCost(sel), bp = BP[sel.bp];
-  { // 손님이 찾는 물건으로 한 번에 바꾸는 버튼 (처음 하는 사람이 '도안' 칸을 못 찾아 막히지 않게)
-    const qc = S.customers.find(c => c.quest), q = qc && G.questOf(qc);
-    const fits = c => c.kind === 'any' || c.kind === bp.kind;
-    if (q && S.bps[q.bp] && sel.bp !== q.bp) h += `<button class="btn wide questBp" data-act="questBp" data-id="${q.bp}">${q.icon} ${q.who}의 의뢰 — <b>${BP[q.bp].name}</b>${G.jo(BP[q.bp].name, '으로').slice(BP[q.bp].name.length)} 바꾸기</button>`;
-    else if (q && sel.bp === q.bp) h += `<p class="hint">${q.icon} ${q.who}가 기다리는 <b>${BP[q.bp].name}</b>이에요${q.minGrade ? ` · ${GRADES[q.minGrade].name} 이상` : ''}</p>`;
-    else {
-      const wait = S.customers.filter(c => !c.quest && c.kind);
-      if (wait.length && !wait.some(fits)) {
-        const c = wait[0], alt = BLUEPRINTS.filter(x => S.bps[x.id] && G.bpOpen(x.id) && x.kind === c.kind).sort((x, y) => x.qty - y.qty)[0];
-        if (alt) h += `<button class="btn wide questBp" data-act="questBp" data-id="${alt.id}">🛎️ ${c.name} 손님이 <b>${KINDS[c.kind]}</b>${G.jo(KINDS[c.kind], '을').slice(KINDS[c.kind].length)} 찾아요 — <b>${alt.name}</b>${G.jo(alt.name, '으로').slice(alt.name.length)} 바꾸기</button>`;
-      }
-    }
-  }
-  const lo = G.baseValue(sel, 0, 0.3), hi = G.baseValue(sel, 2, 1), top = G.baseValue(sel, 5, 1);
-  const pr = G.gradeProbs(1, sel.gem, true), pn = G.gradeProbs(0.5, sel.gem, true);
-  const wants = craftWanters(sel.bp), fan = wants.find(c => c.likes === fm.id) || wants.find(c => !c.likes) || wants[0];
-  const ga = fan ? G.josa(fan.name, '이', '가').slice(fan.name.length) : '';
-  const whoLine = fan ? `🛎️ <b>${esc(fan.name)}</b>${fan.likes === fm.id ? `${ga} 딱 찾는 ${fm.name}이에요 <small class="up">+8%</small>` : `${ga} ${G.josa(KINDS[bp.kind], '을', '를')} 기다려요${likeForm(fan) && fan.likes !== fm.id ? ` <small>(${likeForm(fan).name} 취향)</small>` : ''}`}`
-    : `🧺 지금 찾는 손님은 없어요 — 창고에 두면 곧 임자가 와요`;
-  const chips = [fm.id !== 'std' ? `${fm.ico} ${fm.name}` : '', sel.gem !== 'none' ? `💎 ${GM[sel.gem].name}` : ''].filter(Boolean);
-  h += `<div class="recipe">
-    <div class="rv">${icon({ ...sel, g: 0 }, 120)}</div>
-    <div class="ri"><b>${MT[sel.metal].name} ${bp.name}</b> <small>${KINDS[bp.kind]}</small>${chips.length ? `<div class="rChips">${chips.map(c => `<span>${c}</span>`).join('')}</div>` : ''}
-      <div class="olLine">${craftOutlook(sel)}</div>
-      <div class="olLine who">${whoLine}</div>
-      <div class="olLine mat">재료 ${MT[sel.metal].name} ${bp.qty}개${sel.gem !== 'none' ? ` + ${GM[sel.gem].name}` : ''} · <b>${cost.gold ? `💰 ${fmt(cost.gold)} 구매` : '가진 재료로 충분'}</b></div>
-      <button class="probTog ${UI.probOpen ? 'on' : ''}" data-act="probTog">자세히 ${UI.probOpen ? '▴' : '▾'}</button>
-      ${UI.probOpen ? `<div class="probBox">
-        <div class="cstyle">제작법 <b>${craftStyle(sel.bp).icon} ${craftStyle(sel.bp).name}</b> <small>${craftStyle(sel.bp).how}</small></div>
-        <div>예상가 <b>${fmt(lo)} ~ ${fmt(hi)}</b> <small>(신화면 ${fmt(top)})</small></div>
-        <div class="probs">${GRADES.map((g, i) => `<span style="--gc:${g.color}" title="${g.name}">${g.name} ${(pn[i] * 100).toFixed(pn[i] < .01 ? 2 : 1)}%<em>→${(pr[i] * 100).toFixed(pr[i] < .01 ? 2 : 1)}%</em></span>`).join('')}</div>
-        <small class="dim">보통 솜씨 → 완벽한 단조일 때 확률</small><button class="probTog in" data-act="probTog">접기 ▴</button></div>` : ''}
+  const bps = BLUEPRINTS.filter(b => G.bpOpen(b.id) && S.bps[b.id]);
+  const mts = METALS.filter(m => G.metalUse(m.id));
+  let h = tabs + craftOrderLine(sel, fm);
+  // 1) 종류
+  h += `<div class="cfLbl">종류${BLUEPRINTS.some(b => G.bpOpen(b.id) && !S.bps[b.id]) ? '<small>새 도안은 🛒 시장에서</small>' : ''}</div>
+    <div class="cfBps">${bps.map(b => `<button class="cfBp ${sel.bp === b.id ? 'on' : ''}" data-act="selBp" data-id="${b.id}" title="${KINDS[b.kind]}">${icon({ bp: b.id, metal: sel.metal, gem: 'none' }, 96)}<span>${b.name}</span></button>`).join('')}</div>`;
+  // 2) 금속
+  h += `<div class="cfLbl">금속</div><div class="cfMts">${mts.map(m => `<button class="cfMt ${sel.metal === m.id ? 'on' : ''}" data-act="selMetal" data-id="${m.id}"><i style="background:linear-gradient(135deg,${m.c[0]},${m.c[1]} 55%,${m.c[2]})"></i><span>${m.name}</span><small>${fmt(S.mats[m.id])}</small></button>`).join('')}</div>`;
+  // 3) 요약 + 단조 시작
+  const cost = G.craftCost(sel), ol = craftOutlook(sel);
+  const lo = G.baseValue(sel, ol.likely, 0.3), hi = G.baseValue(sel, ol.reach, 1);
+  const have = Math.floor(S.mats[sel.metal]), haveOk = have >= bp.qty;
+  const gemHave = sel.gem !== 'none' ? (S.gems[sel.gem] || 0) : 0;
+  const extra = [fm.id !== 'std' ? fm.name : '', sel.gem !== 'none' ? GM[sel.gem].name : '', sel.uniq ? (G.UNIQUES.find(u => u.id === sel.uniq)?.name || '') : ''].filter(Boolean);
+  h += `<div class="cfSum">
+    <div class="cfPv">${icon({ ...sel, g: 0 }, 120)}</div>
+    <div class="cfSi"><b>${MT[sel.metal].name} ${bp.name}</b>${extra.length ? `<small class="cfEx">${esc(extra.join(' · '))}</small>` : ''}
+      <div class="cfOl">예상 ${gTag(ol.likely)}${ol.reach > ol.likely ? `~${gTag(ol.reach)}` : ''} <span>💰 ${fmt(lo)}~${fmt(hi)}</span></div>
+      <div class="cfMat"><span class="${haveOk ? 'ok' : 'lack'}">${MT[sel.metal].name} ${fmt(have)}/${bp.qty}</span>${sel.gem !== 'none' ? `<span class="${gemHave >= 1 ? 'ok' : 'lack'}">${GM[sel.gem].name} ${gemHave}/1</span>` : ''}${cost.gold ? `<em>부족분 💰${fmt(cost.gold)}</em>` : ''}</div>
     </div></div>`;
-  const ms = G.mastery(sel);
-  h += G.isMastered(sel) ? `<div class="mastery done"><b>⚡ 손에 익은 조합</b> <small>망치가 먼저 자리를 찾아요 · 직접 단조는 언제나 손으로</small></div>`
-    : `<div class="mastery"><b>숙련</b> <span class="pips">${[0, 1, 2].map(i => `<i class="${i < ms.n ? 'on' : ''}"></i>`).join('')}</span> <small>'좋아!' 이상으로 ${G.MASTER_N}번 벼리면 손에 익어요</small></div>`;
-  if (S.stage >= 1) h += `<button class="spToggle ${S.special ? 'on' : ''}" data-act="special"><span class="sw2"><i></i></span><div><b>✨ 특별 공정 · 룬 각인</b><small>망치질 뒤 10초 길 잇기 퍼즐 · ✦마력석을 많이 지날수록 품질 최대 +60%${S.fold.wins ? ` · 성공 ${S.fold.wins}번` : ''}</small></div></button>`;
-  if (S.goldHam > 0) h += `<p class="hint gh">🔨✨ 황금 망치 ${S.goldHam}개 — 다음 직접 단조 때 등급이 한 단계 올라요</p>`;
-  h += `<button class="btn primary wide" data-act="forge" ${G.canCraft(sel) ? '' : 'disabled'}>🔥 직접 단조하기${S.special && S.stage >= 1 ? ' ✨' : ''}</button>`;
-  if (S.up.appr > 0) {
-    const w = S.work;
-    h += `<details class="appr"><summary class="sec">도제 공방 <small>도제 ${S.up.appr}명 · ${G.workInterval().toFixed(1)}초마다 1점</small></summary>
-      <div class="row"><img src="${itemIcon({ bp: w.bp, metal: w.metal, gem: w.gem }, 64)}"><div class="grow">지금 지시: <b>${MT[w.metal].name} ${BP[w.bp].name}${w.gem !== 'none' ? ' + ' + GM[w.gem].name : ''}</b><br><small>일반품은 도제가 끝까지 · 고급 이상은 반제품으로 선반에 올려요</small></div></div>
-      <div class="btns"><button class="btn sm" data-act="workSet">이 조합으로 지시</button><button class="btn sm ${w.on ? 'primary' : ''}" data-act="workToggle">${w.on ? '작업 중 ⏸' : '쉬는 중 ▶'}</button><button class="btn sm" data-act="workDest">${w.dest === 'sell' ? '일반품은 바로 도매' : '일반품은 창고로'}</button></div></details>`;
-  }
+  h += `<button class="btn primary wide cfGo" data-act="forge" ${G.canCraft(sel) ? '' : 'disabled'}>🔥 직접 단조하기${S.special && S.stage >= 1 ? ' ✨' : ''}</button>`;
+  // 4) 세부 설정 (접힘)
+  const on = !!UI.craftMore;
+  const sumBits = [S.special && S.stage >= 1 ? '룬 각인' : '', S.goldHam > 0 ? `황금 망치 ${S.goldHam}` : ''].filter(Boolean);
+  h += `<button class="cfMore ${on ? 'on' : ''}" data-act="craftMore"><span>세부 설정</span><small>${esc(sumBits.join(' · ') || '모양' + (GEMS.filter(g => G.gemUse(g.id)).length > 1 ? ' · 보석' : '') + (S.stage >= 1 ? ' · 특별 공정' : '') + (S.up.appr > 0 ? ' · 도제' : ''))}</small><i>${on ? '▴' : '▾'}</i></button>`;
+  if (on) {
+    const wants = craftWanters(sel.bp);
+    let d = `<div class="cfRow"><span class="cfK">모양</span><div class="cfChips">${G.formsOf(sel.bp).map(f => { const who = wants.find(c => c.likes === f.id); return `<button class="cfChip ${fm.id === f.id ? 'on' : ''}" data-act="selForm" data-id="${f.id}" title="${esc(f.line)}">${f.ico} ${f.name}${who ? '<em>🛎️</em>' : ''}</button>`; }).join('')}</div></div>`;
+    d += `<p class="cfNote">${esc(fm.line || '')}</p>`;
+    const gems = GEMS.filter(g => G.gemUse(g.id));
+    if (gems.length > 1) d += `<div class="cfRow"><span class="cfK">보석</span><div class="cfChips">${gems.map(g => `<button class="cfChip ${sel.gem === g.id ? 'on' : ''}" data-act="selGem" data-id="${g.id}" title="${esc(g.id !== 'none' ? g.opt + (g.b ? ' · 등급↑' : '') : '보석 없이')}">${g.id === 'none' ? '없음' : `<i class="cfGem" style="--a:${g.c[0]};--b:${g.c[1]}"></i>${g.name}<small>${S.gems[g.id] || 0}</small>`}</button>`).join('')}</div></div>`;
+    if (sel.gem !== 'none') d += `<p class="cfNote">${esc(GM[sel.gem].opt)}${GM[sel.gem].b ? ' · 등급↑' : ''}</p>`;
+    const myU = G.UNIQUES.filter(u => S.uniq[u.id] > 0);
+    if (myU.length) d += `<div class="cfRow"><span class="cfK">유니크</span><div class="cfChips">${[{ id: '' }, ...myU].map(u => u.id ? `<button class="cfChip ${sel.uniq === u.id ? 'on' : ''}" data-act="selUniq" data-id="${u.id}" title="${esc(u.desc || '')} · ${GRADES[u.minG].name} 이상 보장">${u.icon} ${esc(u.name.length > 6 ? u.name.slice(0, 6) + '…' : u.name)}<small>${S.uniq[u.id]}</small></button>` : `<button class="cfChip ${!sel.uniq ? 'on' : ''}" data-act="selUniq" data-id="">안 넣기</button>`).join('')}</div></div>`;
+    if (S.stage >= 1) d += `<button class="cfSw ${S.special ? 'on' : ''}" data-act="special"><i></i><span>특별 공정 · 룬 각인<small>망치질 뒤 길 잇기 퍼즐 · 품질 최대 +60%${S.fold.wins ? ` · 성공 ${S.fold.wins}번` : ''}</small></span></button>`;
+    const ms = G.mastery(sel), st = craftStyle(sel.bp);
+    d += `<p class="cfInfo">${G.isMastered(sel) ? '⚡ 손에 익은 조합' : `숙련 <span class="cfPips">${[0, 1, 2].map(i => `<i class="${i < ms.n ? 'on' : ''}"></i>`).join('')}</span>`} · 제작법 ${st.icon} ${st.name}${S.goldHam > 0 ? ` · 🔨 황금 망치 ${S.goldHam}개` : ''}</p>`;
+    if (S.up.appr > 0) {
+      const w = S.work;
+      d += `<div class="cfAppr"><div class="cfK">도제 ${S.up.appr}명 <small>${G.workInterval().toFixed(1)}초마다 1점 · 지금 ${MT[w.metal].name} ${BP[w.bp].name}${w.gem !== 'none' ? ' + ' + GM[w.gem].name : ''}</small></div>
+        <div class="cfBtns"><button class="cfB" data-act="workSet">이 조합으로 지시</button><button class="cfB ${w.on ? 'on' : ''}" data-act="workToggle">${w.on ? '작업 중' : '쉬는 중'}</button><button class="cfB" data-act="workDest">${w.dest === 'sell' ? '일반품 도매' : '일반품 창고'}</button></div></div>`;
+    }
+    h += `<div class="cfDet">${d}</div>`;
   }
   UI.live = () => { document.querySelectorAll('#panel [data-act=forge]').forEach(b => b.disabled = !G.canCraft(S.sel) || UI.busy); };
   return h;
@@ -429,7 +420,7 @@ function pRack() {
       <div class="bIc">${icon({ bp: b.bp, metal: b.metal, gem: b.gem, form: b.form, g: 0 }, 96)}</div>
       <div class="bInfo"><b>${G.blankName(b)}</b><span class="bG">${gr.name} 결</span>
         <div class="bRough" title="결이 고를수록 마무리 품질이 높아요"><small>결</small>${[0, 1, 2, 3].map(i => `<i class="${i < pips ? 'on' : ''}"></i>`).join('')}</div>
-        <small class="bVal">도매 ${fmt(G.blankValue(b))} · 마무리하면 <b>약 ${fmt(est)}</b></small></div>
+        <small class="bVal">도매 ${fmt(G.blankValue(b))} → 마무리 <b>약 ${fmt(est)}</b></small></div>
       <div class="bAct"><button class="btn sm primary" data-act="finish" data-id="${b.id}" ${UI.busy ? 'disabled' : ''}>마무리하기</button>
         ${qk ? `<button class="btn sm" data-act="quickFin" data-id="${b.id}" title="손에 익은 마무리 · 품질 ${Math.round(G.quickFinishScore(b) * 100)}%">⚡ 숙련</button>` : ''}
         <button class="btn sm ghost" data-act="sellBlank" data-id="${b.id}">도매</button></div></div>`;
@@ -452,16 +443,16 @@ export function finishQuenchGame(diff, anchor) {
     SFX.click();
   };
   return miniLoop({ kind: 'quench', hold: 380,
-    html: `<div class="mg quench fin" style="left:${p.x}px;top:${Math.max(60, p.y - 220)}px"><div class="mgT">💧 담금질 <small>마무리</small></div>
-      <div class="qPick"><button data-proc="water"><b>물</b><small>빠름 · 끝이 높음<br>빗나가면 잔금</small><kbd>1</kbd></button><button data-proc="oil"><b>기름</b><small>순함 · 안전<br>품질 끝 8할</small><kbd>2</kbd></button></div>
-      <div class="bar2"><div class="zone"><i></i></div><div class="needle"></div></div>
+    html: `<div class="mg quench fin" style="left:${p.x}px;top:${Math.max(60, p.y - 220)}px">${gTitle('quench', '담금질', '마무리')}
+      <div class="qPick"><button data-proc="water">${glyph('quench')}<b>물</b><small>빠름 · 끝이 높음<br>빗나가면 잔금</small><kbd>1</kbd></button><button data-proc="oil">${glyph('quench')}<b>기름</b><small>순함 · 안전<br>품질 끝 8할</small><kbd>2</kbd></button></div>
+      <div class="gScale h">${gScale(false)}<div class="bar2"><div class="zone"><i></i></div><div class="needle"></div></div></div>
       <div class="mgH">무엇에 식힐까요? <kbd>1</kbd> 물 · <kbd>2</kbd> 기름</div></div>`,
     frame(t, el) {
       if (!box) { box = el.querySelector('.mg'); keyH = e => { if (e.key === '1') pickP('water'); else if (e.key === '2') pickP('oil'); }; addEventListener('keydown', keyH); }
       if (!proc) { if (t > 14) pickP('oil'); return; }   // 오래 고르지 않으면 순한 기름으로
       if (t0 == null) t0 = t;
       const T = PR[proc].T, tt = t - t0, ph = (tt / T) % 2, x = ph < 1 ? ph : 2 - ph;
-      this.x = x; box.querySelector('.needle').style.left = x * 100 + '%'; mgw('quench', { x, c, hw });
+      this.x = x; (this.nd ||= box.querySelector('.needle')).style.left = x * 100 + '%'; mgw('quench', { x, c, hw });
       if (tt > T * 4) return { score: 0.15 };
     },
     press(t, e) {
@@ -990,9 +981,12 @@ function miniLoop(setup) {
     clearTimeout(mgOffT); document.body.classList.add('mgOn'); if (!dieg) centerMg(box);
     mgw('start', { kind: setup.kind, dieg });
     const t0 = performance.now(); let done = false, raf;
+    delete box.dataset.j;
     const finish = (score, label) => {
       if (done) return; done = true; cancelAnimationFrame(raf);
       removeEventListener('keydown', key); box.removeEventListener('pointerdown', ptr); removeEventListener('keyup', kup); removeEventListener('pointerup', pup);
+      box.dataset.j = judgeText(score)[1];   // 게이지 위 짧은 불꽃 색 (css/forge-gauge.css)
+      box.querySelector('.needle')?.insertAdjacentHTML('beforeend', '<b class="gSpark"></b>');
       box.classList.add('judged');
       mgw('press', { kind: setup.kind, score });   // 누른 순간 = 망치가 내려오는 순간
       setTimeout(() => {
@@ -1014,10 +1008,46 @@ function judgeText(score) { return score >= 0.95 ? ['완벽!', 'perfect'] : scor
 export function judgePop(x, y, score) {
   const [t, c] = judgeText(score);
   x = Math.max(90, Math.min(innerWidth - 90, x)); y = Math.max(90, Math.min(innerHeight - 120, y));   // 근접 샷에서 기준점이 화면 밖이어도 보이게
-  floatText(x, y, t, 'judge ' + c);
+  // 판정 글자: 세리프 + 양옆 가는 황동 장식선 (상자 없음, css/forge-gauge.css)
+  const e = document.createElement('div'); e.className = 'float judge ' + c;
+  e.innerHTML = `<i class="jf"></i><b>${t}</b><i class="jf r"></i>`;
+  e.style.left = x + 'px'; e.style.top = y + 'px'; $('#fx2d').appendChild(e);
+  setTimeout(() => e.remove(), 1200);
   if (c === 'perfect') SFX.perfect(); else if (c === 'good') SFX.good(); else SFX.miss();
 }
 const skillW = () => (1 + Math.min(S.lv, 30) * 0.012);
+/* ---------- 게이지 그림 (css/forge-gauge.css) ----------
+   단조 계기판: 쇠 색 눈금관(암적 → 선홍 → 주황 → 황백 / 담금질은 거꾸로 강철까지) + 황동 눈금·이름 + 불씨 구간 + 광낸 바늘
+   눈금·글자는 한 번 만든 SVG 문자열을 재사용(프레임마다 새로 만들지 않음). 판정·난이도·입력은 그대로 */
+const GLYPH = {
+  heat: '<path d="M8 1.2c.7 2.6 3.9 3.9 3.9 7.6A3.9 3.9 0 0 1 8 12.7a3.9 3.9 0 0 1-3.9-3.9c0-1.7.9-2.8 1.8-3.5.1 1.3.8 2.1 1.5 2.3C6.9 5.6 7.1 3.2 8 1.2z"/><path class="gL" d="M3.2 14.6h9.6"/>',
+  quench: '<path d="M8 1.4C9.6 4 12.3 6.6 12.3 9.6A4.3 4.3 0 0 1 8 13.9a4.3 4.3 0 0 1-4.3-4.3C3.7 6.6 6.4 4 8 1.4z"/><path class="gL" d="M5.8 10.2a2.3 2.3 0 0 0 1.6 1.9"/>',
+  ring: '<g transform="rotate(-38 8 8)"><path d="M3.2 2.6h6.2l1.6 1.2v2.4l-1.6 1.2H3.2z"/><path d="M5.3 7.4h1.7v7.4H5.3z"/></g>',
+  grind: '<path d="M1.6 12.4 11.2 2.8l2.6-.6-.6 2.6-9.6 9.6z"/><path class="gL" d="M3.4 10.6l2 2"/>',
+  dent: '<path d="M8 1.4 13.4 3.4v4.2c0 3.4-2.3 5.6-5.4 7-3.1-1.4-5.4-3.6-5.4-7V3.4z"/>',
+  set: '<path d="M4.4 2.4h7.2L14.4 6 8 14 1.6 6z"/><path class="gL" d="M1.6 6h12.8M6 2.4 8 6l2-3.6M8 6v8"/>',
+};
+const glyph = k => `<svg class="gI" viewBox="0 0 16 16" aria-hidden="true">${GLYPH[k] || ''}</svg>`;
+const gTitle = (k, name, sub = '') => `<div class="mgT">${glyph(k)}<span>${name}</span>${sub ? `<small>${sub}</small>` : ''}</div>`;
+// 눈금 SVG — vert: 가열(아래 0 → 위 1), 가로: 담금질(왼쪽 뜨거움 → 오른쪽 강철)
+const GSCALE = {};
+function gScale(vert) {
+  const k = vert ? 'v' : 'h'; if (GSCALE[k]) return GSCALE[k];
+  let s = '';
+  const defs = '<defs><linearGradient id="gBr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4e2b0"/><stop offset=".45" stop-color="#c9a25c"/><stop offset=".55" stop-color="#8a6630"/><stop offset="1" stop-color="#d8b874"/></linearGradient></defs>';
+  if (vert) {   // 관: x 44..56, y 8..208 (높이 200)
+    for (let i = 0; i <= 40; i++) { const y = 208 - i * 5, mj = i % 10 === 0, md = i % 5 === 0; s += `<path class="${mj ? 'tM' : md ? 'tm' : 'tn'}" d="M60 ${y}h${mj ? 9 : md ? 6 : 3.5}"/>`; }
+    for (const [v, n] of [[0.12, '암적'], [0.4, '선홍'], [0.63, '주황'], [0.9, '황백']]) s += `<text x="38" y="${208 - v * 200 + 3.6}" text-anchor="end">${n}</text>`;
+    s = `<svg class="gSvg" viewBox="0 0 96 216" width="96" height="216" aria-hidden="true">${defs}<rect class="gCap" x="41" y="2" width="18" height="6" rx="1"/><rect class="gCap" x="41" y="208" width="18" height="6" rx="1"/><rect class="gFrame" x="43.5" y="7.5" width="13" height="201" rx="1"/><path class="gSpine" d="M60 8v200"/>${s}</svg>`;
+  } else {      // 관: x 10..290, y 20..30 (너비 280)
+    for (let i = 0; i <= 40; i++) { const x = 10 + i * 7, mj = i % 10 === 0, md = i % 5 === 0; s += `<path class="${mj ? 'tM' : md ? 'tm' : 'tn'}" d="M${x} 16v-${mj ? 8 : md ? 5.5 : 3}"/>`; }
+    for (const [v, n] of [[0.06, '황백'], [0.3, '주황'], [0.52, '선홍'], [0.74, '암적'], [0.95, '강철']]) s += `<text x="${10 + v * 280}" y="48" text-anchor="middle">${n}</text>`;
+    s = `<svg class="gSvg" viewBox="0 0 300 52" width="300" height="52" aria-hidden="true">${defs}<rect class="gCap" x="4" y="17" width="6" height="16" rx="1"/><rect class="gCap" x="290" y="17" width="6" height="16" rx="1"/><rect class="gFrame" x="9.5" y="19.5" width="281" height="11" rx="1"/><path class="gSpine" d="M10 16h280"/>${s}</svg>`;
+  }
+  return (GSCALE[k] = s);
+}
+// 구간: 바깥 = 좋음(어두운 호박색), 가운데 4할 = 완벽(따뜻한 불씨) — 점수 공식의 hw·0.4와 같은 비율
+const gZone = (vert, c, hw) => `<div class="zone" style="${vert ? `bottom:${(c - hw) * 100}%;height:${hw * 200}%` : `left:${(c - hw) * 100}%;width:${hw * 200}%`}"><i style="${vert ? 'bottom:30%;height:40%' : ''}"></i></div>`;
 /** 가열: 온도계 바늘이 오르내림. 최적 구간에서 누르기 */
 export function heatGame(diff, anchor) {
   const c = 0.6 + Math.random() * 0.22, hw = 0.075 * diff * skillW() * (S.lv >= 8 ? 1.3 : 1) * (1 + 0.03 * S.up.furnace), T = 1.7;
@@ -1025,9 +1055,9 @@ export function heatGame(diff, anchor) {
   return miniLoop({
     kind: 'heat',
     html: `<div class="mg heat" style="left:${Math.min(innerWidth - 120, pos.x + 120)}px;top:${Math.max(40, pos.y - 260)}px">
-      <div class="mgT">🔥 가열</div><div class="therm"><div class="zone" style="bottom:${(c - hw) * 100}%;height:${hw * 200}%"><i style="bottom:30%;height:40%"></i></div><div class="needle"></div></div>
-      <div class="mgH">빨갛게 달아오르면<br><kbd>Space</kbd> / 클릭!</div></div>`,
-    frame(t, box) { const x = 0.5 - 0.5 * Math.cos(t / T * Math.PI * 2); box.querySelector('.needle').style.bottom = (x * 100) + '%'; this.x = x; W.fireBoost = 1 + x * 0.4; mgw('heat', { x, c, hw }); if (t > T * 3.5) return { score: 0.15 }; },
+      ${gTitle('heat', '가열')}<div class="gScale v">${gScale(true)}<div class="therm">${gZone(true, c, hw)}<div class="needle"></div></div></div>
+      <div class="mgH">불씨 구간에서<br><kbd>Space</kbd> · 클릭</div></div>`,
+    frame(t, box) { const x = 0.5 - 0.5 * Math.cos(t / T * Math.PI * 2); (this.nd ||= box.querySelector('.needle')).style.bottom = (x * 100) + '%'; this.x = x; W.fireBoost = 1 + x * 0.4; mgw('heat', { x, c, hw }); if (t > T * 3.5) return { score: 0.15 }; },
     press() { const d = Math.abs(this.x - c); return { score: d < hw * 0.4 ? 1 : d < hw ? 0.75 : Math.max(0.15, 0.55 - d * 2) }; },
   });
 }
@@ -1083,7 +1113,7 @@ export function strokeGame(bp, diff, anchor, k) {
   if (id === 'set') return setGame(diff, anchor, k);
   return ringGame(diff, anchor, k);
 }
-const head = (id, k) => `<div class="mgT">${CRAFT_STYLE[id].icon} ${CRAFT_STYLE[id].name} <small>${k + 1}/3</small></div>`;
+const head = (id, k) => gTitle(id, CRAFT_STYLE[id].name, `${k + 1}/3`);
 /** 날 세우기: 누르는 동안 날이 차오르고, 초록 칸에서 떼면 성공 */
 function grindGame(diff, anchor, k) {
   const dg = MGW.dieg, c = 0.55 + Math.random() * 0.25, hw = 0.07 * diff * skillW() * (dg ? 1.15 : 1), sp = dg ? 0.36 + k * 0.05 : 0.42 + k * 0.09;
@@ -1115,7 +1145,7 @@ function dentGame(diff, anchor, k) {
   return miniLoop({
     kind: 'dent',
     html: `<div class="mg dent" style="left:${p.x}px;top:${Math.max(70, p.y - 270)}px">${head('dent', k)}
-      <div class="plate" style="width:${W2}px;height:${H2}px"><button class="dentX" style="left:${dx}px;top:${dy}px">💢</button></div>
+      <div class="plate" style="width:${W2}px;height:${H2}px"><button class="dentX" style="left:${dx}px;top:${dy}px" aria-label="자국"></button></div>
       <div class="mgH">${dg ? CRAFT_STYLE.dent.howW : CRAFT_STYLE.dent.how}</div></div>`,
     frame(t, box) {
       const d = box.querySelector('.dentX');
@@ -1138,7 +1168,7 @@ function setGame(diff, anchor, k) {
   return miniLoop({
     kind: 'set',
     html: `<div class="mg setG" style="left:${p.x}px;top:${Math.max(70, p.y - 240)}px">${head('set', k)}
-      <div class="rail"><div class="gem">💎</div></div><div class="crownBase"><div class="slot" style="left:${(c - hw) * 100}%;width:${hw * 200}%"></div></div>
+      <div class="rail"><div class="gem">${glyph('set')}</div></div><div class="crownBase"><div class="slot" style="left:${(c - hw) * 100}%;width:${hw * 200}%"></div></div>
       <div class="mgH">${dg ? CRAFT_STYLE.set.howW : CRAFT_STYLE.set.how}</div></div>`,
     frame(t, box) { const ph = (t / T) % 2, x = ph < 1 ? ph : 2 - ph; this.x = 0.5 - 0.5 * Math.cos(x * Math.PI); box.querySelector('.gem').style.left = this.x * 100 + '%'; mgw('set', { x: this.x, c, hw }); if (t > T * 6) return { score: 0.15 }; },
     press() { const d = Math.abs(this.x - c); return { score: d < hw * 0.45 ? 1 : d < hw ? 0.7 : 0.2 }; },
@@ -1150,8 +1180,8 @@ export function quenchGame(diff, anchor) {
   const p = toScreen(anchor);
   return miniLoop({
     kind: 'quench',
-    html: `<div class="mg quench" style="left:${p.x}px;top:${Math.max(60, p.y - 200)}px"><div class="mgT">💧 담금질</div><div class="bar2"><div class="zone" style="left:${(c - hw) * 100}%;width:${hw * 200}%"><i></i></div><div class="needle"></div></div><div class="mgH">색이 맞을 때 물에 넣기 <kbd>Space</kbd></div></div>`,
-    frame(t, box) { const ph = (t / T) % 2; const x = ph < 1 ? ph : 2 - ph; this.x = x; box.querySelector('.needle').style.left = x * 100 + '%'; mgw('quench', { x, c, hw }); if (t > T * 4) return { score: 0.15 }; },
+    html: `<div class="mg quench" style="left:${p.x}px;top:${Math.max(60, p.y - 200)}px">${gTitle('quench', '담금질')}<div class="gScale h">${gScale(false)}<div class="bar2">${gZone(false, c, hw)}<div class="needle"></div></div></div><div class="mgH">색이 맞을 때 물에 넣기 <kbd>Space</kbd></div></div>`,
+    frame(t, box) { const ph = (t / T) % 2; const x = ph < 1 ? ph : 2 - ph; this.x = x; (this.nd ||= box.querySelector('.needle')).style.left = x * 100 + '%'; mgw('quench', { x, c, hw }); if (t > T * 4) return { score: 0.15 }; },
     press() { const d = Math.abs(this.x - c); return { score: d < hw * 0.4 ? 1 : d < hw ? 0.75 : Math.max(0.15, 0.5 - d * 2) }; },
   });
 }
@@ -1367,12 +1397,12 @@ document.addEventListener('click', e => {
   const a = el.dataset.act, stop = () => { e.stopPropagation(); e.preventDefault(); };
   if (a === 'goalTog' || (el.closest('#goal') && !$('#goal').classList.contains('open'))) { stop(); $('#goal').classList.toggle('open'); SFX.click(); return; }
   if (a === 'craftTab') { stop(); UI.craftTab = el.dataset.id; SFX.click(); renderPanel(); }
-  else if (a === 'craftStep') { stop(); UI.craftStep = Math.max(0, Math.min(CRAFT_LAST, +el.dataset.id)); SFX.click(); renderPanel(); }
-  else if (a === 'selBp') UI.craftStep = 1;
-  else if (a === 'selForm') { stop(); S.sel.form = el.dataset.id; UI.craftStep = 2; SFX.click(); renderPanel(); }
-  else if (a === 'probTog') { stop(); UI.probOpen = !UI.probOpen; SFX.click(); renderPanel(); if (UI.probOpen) setTimeout(() => $('#panel .probBox')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 30); }   // 가운데 정렬은 작은 화면에서 '자세히'를 머리띠 밑으로 밀어 올림
-  else if (a === 'selMetal') UI.craftStep = 3;
-  else if (a === 'selGem') UI.craftStep = 4;
+  else if (a === 'craftMore') { stop(); UI.craftMore = !UI.craftMore; SFX.click(); renderPanel(); if (UI.craftMore) setTimeout(() => $('#panel .cfDet')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 30); }
+  else if (a === 'selForm') { stop(); S.sel.form = el.dataset.id; SFX.click(); renderPanel(); }
+  else if (a === 'cfFill') {   // 손님 의뢰 한 줄의 '채우기': 도안(+취향 모양)으로 한 번에
+    stop(); S.sel.bp = el.dataset.bp; if (!G.metalUse(S.sel.metal)) S.sel.metal = 'scrap';
+    if (el.dataset.form) S.sel.form = el.dataset.form; SFX.click(); renderPanel();
+  }
   else if (a === 'scSug') { stop(); const inp = $('#card .scName'); if (inp) { inp.value = el.dataset.n; inp.dispatchEvent(new Event('input')); inp.classList.remove('pop'); void inp.offsetWidth; inp.classList.add('pop'); } SFX.click(); }
   else if (a === 'scEngr') { stop(); UI.scEngr = UI.scEngr === el.dataset.id ? '' : el.dataset.id; document.querySelectorAll('#card [data-act=scEngr]').forEach(b => b.classList.toggle('on', b.dataset.id === UI.scEngr)); const pv = $('#card .scEngrPv'); if (pv) pv.textContent = UI.scEngr || ''; SFX.click(); }
   else if (/^reveal(Ok|Show|Sell|Cust)$/.test(a) && UI.modalCtx?.type === 'reveal') commitShowcase();

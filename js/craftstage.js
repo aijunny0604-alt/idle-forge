@@ -317,31 +317,143 @@ function metalPoint(u, v) {
   return v3(m.x + (u - 0.5) * L, m.y + 0.03 * (S.stage >= 1 ? 0.8 : 1), m.z + v * 0.035);
 }
 
-/* ---------- 월드 판정 표시 ---------- */
-function indMat(color, opacity) { return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }); }
+/* ---------- 월드 판정 표시 ----------
+   도형 대신 셰이더 한 장씩: 황동 눈금 다이얼 · 불씨 구간(부드러운 가장자리) · 광낸 고리 · 단조 레일
+   - 반지름·폭은 유니폼만 바꾼다(프레임마다 지오메트리·재질 새로 만들지 않음)
+   - 발광 절제: 알파·밝기를 낮게, 넓은 글로우 대신 가는 선 + 짧은 후광 */
+const IND_HEAD = `
+varying vec2 vUv;
+vec4 acc;
+void over(vec3 c, float a) { a = clamp(a, 0.0, 1.0); acc.rgb = c * a + acc.rgb * (1.0 - a); acc.a = a + acc.a * (1.0 - a); }
+float line(float d, float w, float aa) { return 1.0 - smoothstep(w, w + aa, abs(d)); }
+vec3 sr(float r, float g, float b) { return pow(vec3(r, g, b) / 255.0, vec3(2.2)); }
+`;
+const IND_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+// 원형: uMode 0 = 망치질 고리, 1 = 판금 자국 과녁, 2 = 타격 순간 불꽃 고리
+const RING_FRAG = `
+uniform float uMode, uR, uT, uTol, uNear, uTime, uQ;
+${IND_HEAD}
+void main() {
+  acc = vec4(0.0);
+  vec2 p = vUv * 2.0 - 1.0; float r = length(p), aa = fwidth(r) * 1.3, ang = atan(p.y, p.x);
+  vec3 brass = sr(230.0, 200.0, 138.0), brassD = sr(150.0, 112.0, 56.0), ember = sr(255.0, 138.0, 52.0), warm = sr(255.0, 206.0, 140.0), cream = sr(255.0, 244.0, 222.0), ink = sr(14.0, 9.0, 6.0);
+  if (uMode < 0.5) {
+    // 허용 범위: 어두운 호박색 띠 + 가운데(완벽) 따뜻한 불씨 — 가장자리가 부드럽게 사라짐
+    float dt = r - uT;
+    over(ember, 0.30 * exp(-pow(dt / max(uTol, 1e-3), 2.0) * 2.2) * (0.85 + 0.15 * uNear));
+    over(warm, (0.26 + 0.2 * uNear) * exp(-pow(dt / max(uTol * 0.45, 1e-3), 2.0) * 2.0));
+    over(brass, 0.32 * (line(dt - uTol, 0.0022, aa) + line(dt + uTol, 0.0022, aa)));   // 허용 범위 가장자리: 아주 옅은 금선
+    // 과녁: 새긴 황동 베젤(그림자 + 금선 두 줄) + 바깥 가는 눈금 48개(4개마다 긴 눈금)
+    over(ink, 0.5 * line(dt - 0.006, 0.012, aa));
+    over(brass, (0.8 + 0.18 * uNear) * line(dt + 0.006, 0.004, aa));
+    over(brassD, 0.85 * line(dt - 0.007, 0.0022, aa));
+    float n = 48.0, f = ang / 6.2831853 * n, id = floor(f + 0.5), fd = abs(f - id) * 6.2831853 * r / n;
+    float major = step(mod(id, 4.0), 0.5), r0 = uT + 0.026, len = mix(0.022, 0.048, major);
+    float tk = line(fd, mix(0.0028, 0.0042, major), fwidth(fd) * 1.3) * step(r0, r) * (1.0 - smoothstep(r0 + len - aa, r0 + len, r));
+    over(brass, mix(0.5, 0.85, major) * tk);
+    // 안쪽 짧은 눈금(8개)
+    float f2 = ang / 6.2831853 * 8.0, fd2 = abs(f2 - floor(f2 + 0.5)) * 6.2831853 * r / 8.0;
+    over(brassD, 0.6 * line(fd2, 0.0025, fwidth(fd2) * 1.3) * step(uT - 0.05, r) * step(r, uT - 0.022));
+    // 줄어드는 고리: 가는 크림색 심 + 짧은 불씨 후광 (겹치면 따뜻하게)
+    float dr = r - uR, vis = step(0.003, uR);
+    over(mix(ember, warm, uNear), vis * (0.26 + 0.1 * uNear) * exp(-pow(dr / 0.028, 2.0)));
+    over(mix(warm, cream, uNear), vis * 0.95 * line(dr, 0.0042, aa));
+  } else if (uMode < 1.5) {
+    // 판금 자국: 숨쉬는 붉은 불씨 + 네 방향 황동 조준 눈금
+    float pul = 0.62 * uR, dr = r - pul;
+    over(sr(220.0, 70.0, 40.0), 0.34 * exp(-pow(dr / 0.16, 2.0)));
+    over(sr(255.0, 196.0, 140.0), 0.55 * exp(-pow(r / 0.2, 2.0)));
+    over(sr(255.0, 122.0, 80.0), 0.92 * line(dr, 0.03, aa));
+    float a4 = abs(fract(ang / 1.5707963 + 0.5) - 0.5) * 1.5707963 * r;
+    over(brass, 0.85 * line(a4, 0.018, fwidth(a4) * 1.3) * step(0.8, r) * step(r, 0.98));
+  } else {
+    // 타격 순간: 짧고 또렷한 고리 하나 + 가운데 작은 불꽃 (0.3초)
+    float k = uR, e = 1.0 - pow(1.0 - k, 3.0), fade = 1.0 - k;
+    vec3 c = mix(sr(190.0, 192.0, 198.0), mix(warm, cream, step(0.95, uQ)), step(0.6, uQ));
+    float rr = mix(0.18, 0.92, e);
+    over(c, fade * 0.9 * line(r - rr, mix(0.012, 0.004, k), aa));
+    over(ember, fade * 0.25 * exp(-pow((r - rr) / 0.06, 2.0)) * step(0.6, uQ));
+    float st = abs(p.x * p.y) * 40.0 + r * 3.0;
+    over(cream, fade * fade * 0.8 * exp(-st * st * 0.5) * step(0.6, uQ) * (1.0 - smoothstep(0.0, 0.5, r)));
+  }
+  gl_FragColor = vec4(acc.rgb / max(acc.a, 1e-4), acc.a);
+  #include <colorspace_fragment>
+}`;
+// 레일: 날 세우기(쇠를 따라 열이 차오름) · 보석 물리기(황동 홈)
+const BAR_FRAG = `
+uniform float uMode, uX, uC, uHw, uOn, uL, uW, uH, uTime;
+${IND_HEAD}
+void main() {
+  acc = vec4(0.0);
+  float px = vUv.x * uW - (uW - uL) * 0.5, py = (vUv.y - 0.5) * uH, t = px / uL;
+  float ax = fwidth(px) * 1.3, ay = fwidth(py) * 1.3;
+  vec3 brass = sr(230.0, 200.0, 138.0), brassD = sr(150.0, 112.0, 56.0), ember = sr(255.0, 138.0, 52.0), warm = sr(255.0, 206.0, 140.0), cream = sr(255.0, 244.0, 222.0), ink = sr(14.0, 9.0, 6.0);
+  float inL = step(0.0, t) * step(t, 1.0);
+  float isSet = step(0.5, uMode);
+  vec3 zc = mix(ember, sr(255.0, 196.0, 90.0), isSet);
+  // 구간 빛: 부드러운 기둥 (좋음 = 어두운 호박, 완벽 = 따뜻한 불씨)
+  float zx = (abs(t - uC) - uHw) * uL, zxc = (abs(t - uC) - uHw * 0.45) * uL;
+  over(zc, 0.45 * (1.0 - smoothstep(-0.006, 0.004, zx)) * exp(-pow(py / 0.026, 2.0)));
+  over(mix(warm, sr(255.0, 226.0, 150.0), isSet), 0.62 * (1.0 - smoothstep(-0.004, 0.003, zxc)) * exp(-pow(py / 0.012, 2.0)) * (0.85 + 0.15 * sin(uTime * 3.2)));
+  // 단조 레일: 어두운 강철 + 윗면 빛줄 + 테두리
+  float rh = 0.006;
+  over(ink, 0.7 * line(py, rh + 0.0014, ay) * step(-0.002, t) * step(t, 1.002));
+  vec3 steel = mix(sr(30.0, 32.0, 36.0), sr(150.0, 154.0, 160.0), pow(smoothstep(-rh, rh, py), 1.6));
+  over(steel, 0.88 * line(py, rh, ay) * inL);
+  // 레일 속 불씨 상감: 구간 = 호박색, 가운데(완벽) = 따뜻한 금빛 (가장자리 부드럽게)
+  float zin = 1.0 - smoothstep(-0.008, 0.0, zx), zcin = 1.0 - smoothstep(-0.006, 0.0, zxc);
+  float rail = line(py, rh * 0.7, ay) * inL;
+  over(mix(sr(150.0, 58.0, 24.0), sr(196.0, 140.0, 52.0), isSet), 0.85 * zin * rail);
+  over(mix(sr(255.0, 182.0, 96.0), sr(255.0, 222.0, 140.0), isSet), 0.9 * zcin * rail * (0.88 + 0.12 * sin(uTime * 3.2)));
+  // 끝마개(황동)
+  float cap = step(abs(py), rh * 2.2) * (step(-0.025, t) * step(t, 0.0) + step(1.0, t) * step(t, 1.025));
+  over(mix(brassD, brass, smoothstep(-rh * 2.0, rh * 2.0, py)), 0.9 * cap);
+  // 눈금: 레일 위 (20칸, 5칸마다 길게)
+  float f = t * 20.0, id = floor(f + 0.5), fd = abs(f - id) / 20.0 * uL, mj = step(mod(id, 5.0), 0.5);
+  float tl = mix(0.006, 0.012, mj), y0 = rh + 0.004;
+  over(mix(brassD, brass, mj), 0.7 * line(fd, 0.0011, ax) * step(y0, py) * step(py, y0 + tl) * step(-0.001, t) * step(t, 1.001));
+  // 캘리퍼(구간 양 끝 황동 집게)
+  float jx = min(abs((t - (uC - uHw)) * uL), abs((t - (uC + uHw)) * uL));
+  over(brass, 0.92 * line(jx, 0.0011, ax) * step(abs(py), 0.017));
+  float jin = step(uC - uHw, t) * step(t, uC + uHw) * step(min(abs((t - (uC - uHw)) * uL), abs((t - (uC + uHw)) * uL)), 0.006);
+  over(brass, 0.92 * jin * line(abs(py) - 0.017, 0.0011, ay));
+  if (isSet < 0.5) {
+    // 쇠를 따라 차오르는 열: 끝으로 갈수록 밝은 불씨, 지나치면 붉게
+    float x = uX, over_ = step(uC + uHw, x);
+    float on = step(t, x) * step(0.0, t);
+    vec3 hc = mix(sr(110.0, 34.0, 22.0), mix(sr(244.0, 169.0, 72.0), sr(226.0, 70.0, 40.0), over_), smoothstep(x - 0.4, x, t));
+    over(hc, 0.92 * on * line(py, rh * 0.62, ay));
+    float hd = length(vec2((t - x) * uL, py));
+    over(ember, step(0.002, x) * (0.28 + 0.2 * uOn) * exp(-pow(hd / 0.016, 2.0)));
+    over(cream, step(0.002, x) * 0.95 * (1.0 - smoothstep(0.0042, 0.0042 + ax, hd)));
+  }
+  gl_FragColor = vec4(acc.rgb / max(acc.a, 1e-4), acc.a);
+  #include <colorspace_fragment>
+}`;
+function indShader(frag, uniforms) {
+  return new THREE.ShaderMaterial({ uniforms, vertexShader: IND_VERT, fragmentShader: frag, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+}
 function buildInd() {
   const g = new THREE.Group(); g.renderOrder = 30;
-  const ring = (a, b, c, o) => { const m = new THREE.Mesh(new THREE.RingGeometry(a, b, 56), indMat(c, o)); m.renderOrder = 30; g.add(m); return m; };
-  const quad = (c, o) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), indMat(c, o)); m.renderOrder = 30; g.add(m); return m; };
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: SPR.soft, color: '#ffe6b0', transparent: true, opacity: 0.5, depthTest: false, depthWrite: false })); glow.renderOrder = 29; g.add(glow);
+  const quad = mat => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); m.renderOrder = 30; m.frustumCulled = false; g.add(m); return m; };
+  const u = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { value: v }]));
   const I = {
-    g, glow,
-    tgt: ring(0.86, 1, '#fff4d8', 0.95),       // 과녁(금빛 원)
-    band: ring(0.5, 1, '#ffd77a', 0.22),       // 허용 범위
-    shr: ring(0.84, 1, '#ff9a3c', 0.95),       // 줄어드는 고리
-    track: quad('#1a0e08', 0.4), zone: quad('#6cf09a', 0.9), fill: quad('#ffe9a8', 1), head: ring(0, 1, '#fffaf0', 1),
-    dent: ring(0.55, 1, '#ff6a4a', 0.9), dentDot: ring(0, 0.35, '#ff8a5a', 0.9),
+    g,
+    ring: quad(indShader(RING_FRAG, u({ uMode: 0, uR: 0, uT: 0.3, uTol: 0.05, uNear: 0, uTime: 0, uQ: 0 }))),
+    bar: quad(indShader(BAR_FRAG, u({ uMode: 0, uX: 0, uC: 0.5, uHw: 0.05, uOn: 0, uL: 0.3, uW: 0.34, uH: 0.1, uTime: 0 }))),
     gem: null,
   };
   const gc = GM[S.sel?.gem]?.c?.[1] || '#ff5a7a';
-  I.gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.034, 0), new THREE.MeshToonMaterial({ color: gc, emissive: gc, emissiveIntensity: 0.25 }));
-  I.gem.scale.set(1, 1.25, 0.8); W.scene.add(I.gem);
+  // 보석: 브릴리언트 컷(테이블·크라운·파빌리온 면이 각지게 보이도록 flatShading)
+  const cut = [new THREE.Vector2(0, -0.042), new THREE.Vector2(0.034, -0.002), new THREE.Vector2(0.034, 0.003), new THREE.Vector2(0.022, 0.016), new THREE.Vector2(0, 0.016)];
+  I.gem = new THREE.Mesh(new THREE.LatheGeometry(cut, 8), new THREE.MeshStandardMaterial({ color: gc, emissive: gc, emissiveIntensity: 0.22, roughness: 0.18, metalness: 0.25, flatShading: true }));
+  W.scene.add(I.gem);
   W.scene.add(g);
   return I;
 }
 function hideInd() {
   if (!S.ind) return;
-  for (const k of ['tgt', 'band', 'shr', 'track', 'zone', 'fill', 'head', 'dent', 'dentDot', 'glow']) S.ind[k].visible = false;
+  S.ind.ring.visible = S.ind.bar.visible = false;
   S.ind.gem.visible = false;
 }
 const _n = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1), _up = new THREE.Vector3(0, 1, 0), _cp = new THREE.Vector3();
@@ -350,54 +462,50 @@ function faceTilt(obj, pos) {   // 위와 카메라 사이를 향하게(쇠 위�
   _n.copy(_up).multiplyScalar(0.55).addScaledVector(_cp, 0.45).normalize();
   obj.quaternion.setFromUnitVectors(_z, _n);
 }
-function setBar(m, x0, x1, y, w, pos) {   // 길이 방향(로컬 X) 막대
-  m.visible = x1 > x0 + 1e-4; m.scale.set(Math.max(1e-4, x1 - x0), w, 1); m.position.set((x0 + x1) / 2, y, 0);
+const _bx = new THREE.Vector3(1, 0, 0), _by = new THREE.Vector3(), _bm = new THREE.Matrix4();
+function barTilt(obj, pos) {   // 레일: 길이 방향 = 쇠 길이 방향(월드 X), 면은 위와 카메라 사이
+  _cp.copy(W.camera.position).sub(pos).normalize();
+  _n.copy(_up).multiplyScalar(0.55).addScaledVector(_cp, 0.45);
+  _n.addScaledVector(_bx, -_n.dot(_bx)).normalize();
+  _by.crossVectors(_n, _bx);
+  obj.quaternion.setFromRotationMatrix(_bm.makeBasis(_bx, _by, _n));
 }
 function drawInd(dt) {
   if (!S.ind) S.ind = buildInd();
   const I = S.ind; hideInd();
+  const R = I.ring.material.uniforms, B = I.bar.material.uniforms;
+  R.uTime.value = B.uTime.value = S.t;
+  // 타격 순간 불꽃 고리 (0.3초)
+  if (pulse && pulse.t < 0.3 && MGW.dieg) {
+    const p = strikePoint(); I.g.position.copy(p).add(v3(0, 0.014, 0)); faceTilt(I.g, p);
+    I.ring.visible = true; I.ring.position.set(0, 0, 0); I.ring.scale.setScalar(0.24);
+    R.uMode.value = 2; R.uR.value = pulse.t / 0.3; R.uQ.value = pulse.q;
+    return;
+  }
   if (!MGW.dieg || !S.kind || S.phase === 'recoil' && !S.st.keep) return;
   const st = S.st, R0 = 0.24;
   if (S.kind === 'dent' ? st.u == null : S.kind === 'ring' ? st.target == null : st.c == null) return;   // 첫 상태가 오기 전
   const L = S.m.userData.L * 0.8;
   if (S.kind === 'ring') {
     const p = strikePoint(); I.g.position.copy(p).add(v3(0, 0.012, 0)); faceTilt(I.g, p);
-    I.g.children.forEach(c => c.position.set(0, 0, 0));
-    const tr = st.target * R0, tw = st.tol * R0;
-    I.tgt.visible = true; I.tgt.scale.setScalar(tr);
-    I.band.visible = true; I.band.geometry.dispose?.(); I.band.scale.setScalar(1);
-    if (I._bandK !== tr + tw) { I.band.geometry = new THREE.RingGeometry(Math.max(0.001, tr - tw), tr + tw, 56); I._bandK = tr + tw; }
-    const r = Math.max(0, st.r) * R0;
-    I.shr.visible = r > 0.002; I.shr.scale.setScalar(Math.max(0.001, r));
+    const Q = R0 * 1.1;   // 판 반지름(월드) — 고리가 1에서 줄어들어도 다 들어가게
+    I.ring.visible = true; I.ring.position.set(0, 0, 0); I.ring.scale.setScalar(Q * 2);
     const near = Math.abs(st.r - st.target) < st.tol;
-    I.shr.material.color.set(near ? '#fff2b0' : '#ff9a3c');
-    I.tgt.material.opacity = near ? 1 : 0.8;
-    I.glow.visible = true; I.glow.scale.setScalar(0.16 + (near ? 0.06 : 0)); I.glow.material.opacity = 0.35 + (near ? 0.3 : 0.1 * Math.sin(S.t * 6));
-  } else if (S.kind === 'grind') {
-    const c = metalPoint(0.5, 0); I.g.position.copy(c).add(v3(0, 0.012, 0.02)); faceTilt(I.g, c);
-    const a = -L / 2, x = clamp(st.x || 0, 0, 1);
-    setBar(I.track, a, a + L, 0, 0.05);
-    setBar(I.zone, a + (st.c - st.hw) * L, a + (st.c + st.hw) * L, 0, 0.07);
-    setBar(I.fill, a, a + x * L, 0, 0.032);
-    const over = x > st.c + st.hw;
-    I.fill.material.color.set(over ? '#ff5a3a' : Math.abs(x - st.c) < st.hw ? '#d8ffd0' : '#fff0c8');
-    I.head.visible = true; I.head.scale.setScalar(0.024); I.head.position.set(a + x * L, 0, 0);
-    I.glow.visible = true; I.glow.position.set(a + x * L, 0, 0); I.glow.scale.setScalar(st.on ? 0.13 : 0.09); I.glow.material.opacity = st.on ? 0.6 : 0.35 + 0.15 * Math.sin(S.t * 5);
+    R.uMode.value = 0; R.uT.value = st.target * R0 / Q; R.uTol.value = st.tol * R0 / Q; R.uR.value = Math.max(0, st.r) * R0 / Q;
+    R.uNear.value += ((near ? 1 : 0) - R.uNear.value) * Math.min(1, dt * 18);
+  } else if (S.kind === 'grind' || S.kind === 'set') {
+    const c = metalPoint(0.5, 0); I.g.position.copy(c).add(v3(0, 0.012, 0.02)); barTilt(I.g, c);
+    const set = S.kind === 'set', Wd = L + 0.03, H = 0.06;
+    I.bar.visible = true; I.bar.position.set(0, 0, 0); I.bar.scale.set(Wd, H, 1);
+    B.uMode.value = set ? 1 : 0; B.uL.value = L; B.uW.value = Wd; B.uH.value = H;
+    B.uX.value = clamp(st.x || 0, 0, 1); B.uC.value = st.c; B.uHw.value = st.hw; B.uOn.value = st.on ? 1 : 0;
+    if (set) { I.gem.visible = true; const gp = metalPoint(st.x, 0); I.gem.position.copy(gp).add(v3(0, 0.09 + Math.sin(S.t * 5) * 0.006, 0)); I.gem.rotation.y += dt * 2.5; }
   } else if (S.kind === 'dent') {
     if (!st.shown) return;
     const p = metalPoint(st.u, st.v); I.g.position.copy(p).add(v3(0, 0.01, 0)); faceTilt(I.g, p);
-    I.g.children.forEach(c => c.position.set(0, 0, 0));
-    const pul = 1 + Math.sin(S.t * 14) * 0.12;
-    I.dent.visible = I.dentDot.visible = true; I.dent.scale.setScalar(0.042 * pul); I.dentDot.scale.setScalar(0.042);
-    I.glow.visible = true; I.glow.scale.setScalar(0.1 * pul); I.glow.material.opacity = 0.45;
-  } else if (S.kind === 'set') {
-    const c = metalPoint(0.5, 0); I.g.position.copy(c).add(v3(0, 0.012, 0.02)); faceTilt(I.g, c);
-    const a = -L / 2;
-    setBar(I.track, a, a + L, 0, 0.022);
-    setBar(I.zone, a + (st.c - st.hw) * L, a + (st.c + st.hw) * L, 0, 0.05); I.zone.material.color.set('#ffd25a');
-    I.gem.visible = true; const gp = metalPoint(st.x, 0); I.gem.position.copy(gp).add(v3(0, 0.09 + Math.sin(S.t * 5) * 0.006, 0)); I.gem.rotation.y += dt * 2.5;
+    I.ring.visible = true; I.ring.position.set(0, 0, 0); I.ring.scale.setScalar(0.14);
+    R.uMode.value = 1; R.uR.value = 1 + Math.sin(S.t * 14) * 0.12;
   }
-  if (S.kind !== 'set') I.zone.material.color.set('#8fe0a0');
 }
 
 /* ---------- 미니게임 훅 (ui.js → 여기) ---------- */
