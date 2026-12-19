@@ -11,6 +11,7 @@ import { MeshoptDecoder } from '../vendor/three/jsm/libs/meshopt_decoder.module.
 import { mergeGeometries } from '../vendor/three/jsm/utils/BufferGeometryUtils.js';
 import { buildRoom } from './models.js';
 import { canvasTex } from './toon.js';
+import { noiseFlames, emberize, metalize, groundAO, buildSkyDome, windowSkyTex, buildStump, contactBlob, tickEnvTime } from './envfx.js';
 
 const KIT_URL = 'assets/env/env_kit.glb';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -40,9 +41,11 @@ const grad = (() => {
   return t;
 })();
 
+const RETILE = { MI_UnevenBrick: 2.2, MI_Brick: 1.5, MI_Plaster: 1.6 };
+const AO_MATS = new Set(['MI_UnevenBrick', 'MI_Brick', 'MI_Plaster', 'MI_WoodTrim']);
 function convertMat(m) {
   const n = m.name || '';
-  if (n === 'M_Coal') return new THREE.MeshToonMaterial({ color: '#2a1a14', gradientMap: grad, emissive: '#ff5212', emissiveIntensity: 1.25, vertexColors: true });
+  if (n === 'M_Coal') return emberize(new THREE.MeshToonMaterial({ color: '#2a1a14', gradientMap: grad, emissive: '#ff5212', emissiveIntensity: 1.25, vertexColors: true }));
   if (n === 'M_Rug') return new THREE.MeshToonMaterial({ map: m.map, gradientMap: grad, alphaTest: 0.5, vertexColors: true });
   if (n === 'M_Soot') return new THREE.MeshBasicMaterial({ color: '#1a0c08' });
   if (n === 'MI_WindowGlass') return new THREE.MeshBasicMaterial({ color: '#fff3d6', transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
@@ -53,6 +56,14 @@ function convertMat(m) {
   if (t.normalMap) t.normalScale.set(0.7, 0.7);
   if (t.map) t.map.anisotropy = 4;
   t.name = n;
+  // 벽·바닥 결 크기: 돌 하나가 사람 몸통만 하던 것 → 실제 크기로 촘촘하게 + 결(노멀) 조금 더 살림
+  const rt = RETILE[n];
+  if (rt) {
+    for (const k of ['map', 'normalMap']) if (t[k]) { t[k] = t[k].clone(); t[k].wrapS = t[k].wrapT = THREE.RepeatWrapping; t[k].repeat.set(rt, rt); t[k].needsUpdate = true; }
+    if (t.normalMap) t.normalScale.set(1.0, 1.0);
+  }
+  if (AO_MATS.has(n)) groundAO(t, { leftX: LEFT_X, backZ: BACK_Z, grime: n === 'MI_WoodTrim' ? 0.08 : 0.14 });
+  if (n === 'MI_Trim_Metal' || n === 'MI_Trim_Metal_Vertex') metalize(t, { body: 0.66, edge: 0.4, top: 0.15, spec: 0.32 });
   return t;
 }
 
@@ -111,7 +122,7 @@ function partMatrix(pt) {
   return new THREE.Matrix4().compose(V(...pt.p), _q, V(...pt.s));
 }
 /** 부품 목록 → 재질별로 합친 메쉬 그룹 */
-function bake(parts, { cast = true, receive = true, name = '', tint = null, mat: forceMat = null } = {}) {
+function bake(parts, { cast = true, receive = true, name = '', tint = null, mat: forceMat = null, remap = null } = {}) {
   const buckets = new Map();
   for (const pt of parts) {
     const src = KIT.get(pt.n);
@@ -126,11 +137,12 @@ function bake(parts, { cast = true, receive = true, name = '', tint = null, mat:
   for (const [mat, geos] of buckets) {
     const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
     geos.forEach(g => { if (g !== merged) g.dispose(); });
-    let m = forceMat || MATS.get(mat);
+    let m = forceMat || remap?.[mat] || MATS.get(mat);
     if (tint && !forceMat) { m = m.clone(); m.color.set(tint); }
     const mesh = new THREE.Mesh(merged, m);
     mesh.castShadow = cast && !m.isMeshBasicMaterial && !m.transparent; mesh.receiveShadow = receive;
     mesh.name = `${name}:${mat}`;
+    if (m.userData.envTime) mesh.onBeforeRender = tickEnvTime;
     grp.add(mesh);
   }
   return grp;
@@ -148,41 +160,15 @@ function sprBeam() {
     g.fillStyle = r; g.fillRect(0, 0, w, h);
   });
 }
-function skyTex() {
-  return canvasTex(64, 128, (g, w, h) => {
-    const r = g.createLinearGradient(0, 0, 0, h);
-    r.addColorStop(0, '#bfe4ff'); r.addColorStop(0.6, '#e8f6ff'); r.addColorStop(1, '#fff2d2');
-    g.fillStyle = r; g.fillRect(0, 0, w, h);
-    g.fillStyle = 'rgba(120,180,110,.9)'; g.beginPath(); g.ellipse(20, h, 40, 26, 0, 0, PI * 2); g.ellipse(60, h + 4, 30, 30, 0, 0, PI * 2); g.fill();
-  });
+/* 모루 전용 금속: 어두운 무쇠 몸통 + 닳아 반짝이는 윗면·모서리 */
+let _anvilM, _alleyM;
+function anvilMetal() {
+  if (!_anvilM) { const b = MATS.get('MI_Trim_Metal'); _anvilM = metalize(new THREE.MeshToonMaterial({ color: '#7d7e86', map: b?.map || null, normalMap: b?.normalMap || null, gradientMap: grad, vertexColors: true }), { body: 0.6, edge: 0.7, top: 0.55, spec: 0.45 }); }
+  return _anvilM;
 }
-let _flameTex;
-function flameTex() {
-  if (!_flameTex) _flameTex = canvasTex(64, 128, (g, w, h) => {
-    // 물방울 모양 불꽃: 아래는 밝고 둥글게, 위로 갈수록 가늘고 투명하게
-    const grd = g.createRadialGradient(w / 2, h * 0.74, 2, w / 2, h * 0.7, h * 0.62);
-    grd.addColorStop(0, 'rgba(255,255,235,1)'); grd.addColorStop(0.25, 'rgba(255,220,120,.95)');
-    grd.addColorStop(0.55, 'rgba(255,130,40,.6)'); grd.addColorStop(1, 'rgba(255,60,10,0)');
-    g.fillStyle = grd; g.beginPath();
-    g.moveTo(w / 2, 2); g.bezierCurveTo(w * 0.62, h * 0.35, w * 0.98, h * 0.55, w * 0.9, h * 0.78);
-    g.bezierCurveTo(w * 0.8, h * 0.98, w * 0.2, h * 0.98, w * 0.1, h * 0.78);
-    g.bezierCurveTo(w * 0.02, h * 0.55, w * 0.38, h * 0.35, w / 2, 2); g.fill();
-  });
-  return _flameTex;
-}
-/* 불꽃: 카메라를 보는 가산 혼합 판 (world.js가 scale.y / position.y로 일렁임) */
-function fireCones(parent, list, cx, cy, cz, spread, n = 7, ring = false) {
-  const cols = ['#ff7a2a', '#ffa040', '#ffd070', '#ff9a3a'];
-  for (let i = 0; i < n; i++) {
-    const h = 0.42 + (i % 3) * 0.1, wdt = 0.26 + (i % 2) * 0.08;
-    const geo = new THREE.PlaneGeometry(wdt, h); geo.translate(0, h * 0.42, 0);
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: flameTex(), color: cols[i % 4], transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-    m.onBeforeRender = (r, sc, cam) => { m.quaternion.copy(cam.quaternion); };
-    m.renderOrder = 2;
-    if (ring) { const a = i / n * PI * 2, rr = i % 2 ? spread : spread * 0.3; m.position.set(cx + Math.cos(a) * rr, cy - 0.12, cz + Math.sin(a) * rr); }
-    else m.position.set(cx - spread + i * (spread * 2 / (n - 1)), cy - 0.16, cz + (i % 2) * 0.06);
-    parent.add(m); list.push({ m, ph: Math.random() * 6, base: m.position.y });
-  }
+function alleyMetal() {
+  if (!_alleyM) { const b = MATS.get('MI_Trim_Metal'); _alleyM = metalize(new THREE.MeshToonMaterial({ color: '#8a8580', map: b?.map || null, normalMap: b?.normalMap || null, gradientMap: grad, vertexColors: true }), { body: 0.68, edge: 0.55, top: 0.35, spec: 0.4 }); }
+  return _alleyM;
 }
 function waterDisk(r, y) {
   const m = new THREE.Mesh(new THREE.CircleGeometry(r, 28), new THREE.MeshToonMaterial({ color: '#5aa8cc', emissive: '#1d5a80', emissiveIntensity: 0.25, gradientMap: grad }));
@@ -223,7 +209,7 @@ function buildAll() {
   for (const z of [-1.0, 1.6]) posts.push(P('Post_Interior', [LEFT_X + 0.05, 0, z], PI / 2, [1.3, 1.36, 1.3]));
   posts.push(P('Post_Exterior', [5.3, 0, -1.0], 0, [1.4, 1.36, 1.4]));
   // 창밖 하늘 + 햇살
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ map: skyTex() }));
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ map: windowSkyTex() }));
   sky.position.set(-1.3, 2.4, BACK_Z - 0.75); room.add(sky);
   R.beams = [];
   const beamTex = sprBeam();
@@ -240,12 +226,12 @@ function buildAll() {
     P('Coal_Bed', [0, 0.15, 0.3], 0, [1, 1.1, 1]),
   ], { name: 'forge' }));
   R.flames = [];
-  fireCones(furnace, R.flames, 0, 0.36, 0.36, 0.3);
+  noiseFlames(furnace, R.flames, 0, 0.36, 0.36, 0.3, 7, false, 1.35);
   R.furnaceLight = new THREE.PointLight('#ff8a3a', 6, 6, 1.6); R.furnaceLight.position.set(-3.7, 0.9, -1.7); room.add(R.furnaceLight);
 
   /* --- 모루 --- */
   const anvil = new THREE.Group(); anvil.position.set(-1.5, 0, -0.7); room.add(anvil); R.anvil = anvil;
-  anvil.add(bake([P('Anvil_Log', [0, 0, 0], 0, 0.82)], { name: 'anvil' }));
+  anvil.add(bake([P('Anvil_Log', [0, 0, 0], 0, 0.82)], { name: 'anvil', remap: { MI_Trim_Metal: anvilMetal() } }));
   R.anvilTop = V(-1.5, 0.86, -0.7);
 
   /* --- 담금질 통 --- */
@@ -275,6 +261,9 @@ function buildAll() {
     P('Pot', [-4.55, 0, 3.6], 0, 0.9), P('Fern', [-4.55, 0.15, 3.6], 0, 0.32),
   ];
   room.add(bake(props, { name: 'props' }));
+  // 작업대 선반(반제품 거치대): 창 아래 뒷벽, 모루 오른쪽 뒤 — 기본 화면에서 도제가 올려 둔 반제품이 보이는 자리 (world.js syncRack)
+  room.add(bake([P('WeaponStand', [-0.42, 0, BACK_Z + 0.55], 0, 0.85)], { name: 'blankRack' }));
+  R.rackAt = V(-0.42, 0, BACK_Z + 0.55);
   // 러그 (Blender에서 짠 테두리 무늬 러그)
   // → 모루와 계산대 사이 통로 깔개로 조금 작게 (가운데 덩그러니 → 동선 위에)
   room.add(bake([P('Rug_Woven', [0.95, 0.012, 0.5], 0, [0.74, 1, 0.74])], { cast: false, name: 'rug' }));
@@ -425,11 +414,15 @@ function buildAll() {
   sub.add(bake([P('Anvil_Log', [0, 0, 0], 0.3, 0.58)], { name: 'subAnvil' }));
   R.deco.push({ stage: 1, obj: sub });
 
+  for (const [r, x, z, o] of [[0.62, -1.5, -0.7, 0.45], [0.5, -3.75, 0.55, 0.4], [0.3, -2.45, -2.25, 0.35], [1.0, 3.0, 1.25, 0.25]]) room.add(contactBlob(r, x, z, o));
+
   /* --- 실내 소품 목록 (노숙 단계에선 숨김) --- */
   const keep = new Set([ext, R.furnaceLight, ...R.deco.map(d => d.obj)]);
   R.indoor = room.children.filter(o => !keep.has(o));
   R.alley = buildAlleyV2();
   room.add(R.alley);
+  // 하늘 돔: 단색 크림 배경 대신 그라데이션 하늘 + 구름 + 먼 지붕 (골목·공방 공통)
+  R.skyDome = buildSkyDome(); room.add(R.skyDome);
   if (typeof window !== 'undefined') window.__env = R;
   return R;
 }
@@ -463,7 +456,7 @@ function buildAlleyV2() {
     // 깡통 화로 → 무쇠 가마솥 화로
     P('Cauldron', [-3.7, 0, -2.2], 0.3, 1.0), P('Coal_Bed', [-3.7, 0.64, -2.2], 0.5, [0.78, 1, 1.15]),
     // 레일 모루 (돌 위)
-    P('Rock', [-1.5, -0.05, -0.7], 0.5, [0.27, 0.24, 0.26]), P('Anvil', [-1.5, 0.5, -0.7], 0, 0.62),
+    P('Anvil', [-1.5, 0.5, -0.7], 0, 0.62),
     // 녹슨 양동이
     P('Bucket_Wood', [-3.75, 0, 0.55], 0.3, 1.6),
     // 박스 잠자리
@@ -486,7 +479,11 @@ function buildAlleyV2() {
     // 빨랫줄 (밧줄)
     P('Board', [-1.55, 3.7, -2.2], 0, [6.1, 0.018, 0.018]),
   ];
-  A.add(bake(parts, { name: 'alleyProps' }));
+  A.add(bake(parts, { name: 'alleyProps', remap: { MI_Trim_Metal: alleyMetal() } }));
+  // 모루 받침: 이끼 낀 초록 바위 → 망치질 자국 난 나무 그루터기
+  const stump = buildStump(grad, 0.52, 0.27); stump.position.set(-1.5, 0, -0.7); stump.rotation.y = 0.5; A.add(stump);
+  // 물건 밑 접지 그림자 (공중에 뜬 느낌 줄이기)
+  for (const [r, x, z, o] of [[0.6, -1.5, -0.7, 0.5], [0.75, -3.7, -2.2, 0.45], [0.42, -3.75, 0.55, 0.4], [0.36, -4.55, -0.75, 0.4], [1.3, 3.0, -2.15, 0.3]]) A.add(contactBlob(r, x, z, o));
   // 상자 노점: 공방 계산대와 같은 방향(손님 쪽 = 오른쪽 안 → 그룹 회전 0.6), 자리는 고물 더미를 피해 조금 왼쪽 앞
   // (world.js QUEUE_ST가 이 자리 기준). 그룹 로컬은 예전 배치 기준(노점 중심 원점, 손님 쪽 +x, 길이 방향 z)
   const stall = new THREE.Group(); stall.position.set(1.5, 0, -0.1); stall.rotation.y = 0.6; A.add(stall);
@@ -526,7 +523,7 @@ function buildAlleyV2() {
   ], { name: 'junk' });
   junk.position.set(3.0, 0, -2.15); A.add(junk); A.junk = junk;
   A.flames = [];
-  fireCones(A, A.flames, -3.7, 0.98, -2.2, 0.17, 7, true);
+  noiseFlames(A, A.flames, -3.7, 0.98, -2.2, 0.17, 6, true);
   A.visible = false;
   return A;
 }

@@ -7,9 +7,53 @@ import { RenderPass } from '../vendor/three/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../vendor/three/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from '../vendor/three/jsm/postprocessing/ShaderPass.js';
-import { VignetteShader } from '../vendor/three/jsm/shaders/VignetteShader.js';
-import { ColorCorrectionShader } from '../vendor/three/jsm/shaders/ColorCorrectionShader.js';
 import { FXAAShader } from '../vendor/three/jsm/shaders/FXAAShader.js';
+import { GTAOPass } from '../vendor/three/jsm/postprocessing/GTAOPass.js';
+
+/* 색보정 + 비네트 한 패스: 밝은 곳은 따뜻하게, 그늘은 살짝 차갑게(스플릿 톤), 가장자리만 은은히 어둡게 */
+const GradeVigShader = {
+  name: 'GradeVigShader',
+  uniforms: {
+    tDiffuse: { value: null },
+    uShadow: { value: new THREE.Color(0.95, 0.985, 1.05) },
+    uHigh: { value: new THREE.Color(1.045, 1.0, 0.94) },
+    uSat: { value: 1.04 },
+    uVig: { value: 0.2 },
+    uVigCol: { value: new THREE.Color(0.16, 0.09, 0.06) },
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform vec3 uShadow, uHigh, uVigCol; uniform float uSat, uVig; varying vec2 vUv;
+    void main(){
+      vec4 c = texture2D(tDiffuse, vUv);
+      float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+      c.rgb *= mix(uShadow, uHigh, smoothstep(0.03, 0.45, l));
+      c.rgb = max(mix(vec3(l), c.rgb, uSat), 0.0);
+      vec2 d = (vUv - 0.5) * vec2(1.0, 0.82);
+      float v = smoothstep(0.32, 0.78, length(d)) * uVig;
+      c.rgb = mix(c.rgb, c.rgb * uVigCol * 4.0, v);
+      gl_FragColor = c;
+    }`,
+};
+
+/* 앰비언트 오클루전(GTAO, three 공식 패스) — 반 해상도, 반투명·발광판(불꽃·연기·햇살·하늘)은 제외, 그림자 맵은 다시 안 그림 */
+class SoftAO extends GTAOPass {
+  setSize(w, h) { super.setSize(Math.max(1, Math.round(w * 0.5)), Math.max(1, Math.round(h * 0.5))); }
+  _overrideVisibility() {
+    const cache = this._visibilityCache;
+    this.scene.traverse(o => {
+      if (!o.visible) return;
+      const m = o.material;
+      if (o.isPoints || o.isLine || o.isLine2 || o.isSprite || (m && !Array.isArray(m) && (m.transparent || m.isShaderMaterial || m.isMeshBasicMaterial))) { o.visible = false; cache.push(o); }
+    });
+  }
+  _renderOverride(renderer, ...a) {
+    const au = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+    const bg = this.scene.background; this.scene.background = null;
+    super._renderOverride(renderer, ...a);
+    this.scene.background = bg; renderer.shadowMap.autoUpdate = au;
+  }
+}
 
 const mobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900);
 const weak = (navigator.hardwareConcurrency || 8) <= 4;
@@ -29,6 +73,7 @@ export const GFX = {
   preset: 'auto',
   get bgHalf() { return this.preset !== 'high'; },
   get shadows() { return this.preset !== 'low'; },
+  get ao() { return this.preset === 'high'; },   // 화면 AO(GTAO)는 '높음'을 직접 고를 때만 (FPS 약 25% 비용) — 기본은 재질에 구운 구석 AO
 };
 try { const g = JSON.parse(localStorage.getItem(GKEY)); if (g && (g.preset in PRESET_TIER || g.preset === 'auto')) GFX.preset = g.preset; } catch (e) {}
 export const GFX_PRESETS = [['auto', '자동'], ['high', '높음'], ['mid', '보통'], ['low', '낮음']];
@@ -80,20 +125,20 @@ export function initPost(renderer, scene, camera) {
   const composer = new EffectComposer(renderer, rt);
   composer.setPixelRatio(pr);
   composer.addPass(new RenderPass(scene, camera));
+  // 구석·접지 AO (낮음·보통 프리셋에선 끔)
+  const ao = new SoftAO(scene, camera, innerWidth, innerHeight, undefined,
+    { radius: 0.45, distanceExponent: 1.4, thickness: 1.2, scale: 1.0, samples: 12, distanceFallOff: 1.0 },
+    { lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 8 });
+  ao.blendIntensity = 0.75; ao.enabled = GFX.ao;
+  composer.addPass(ao);
   // 블룸: 임계값을 높게 잡아 불꽃·발광 재질·가산 파티클만 번지게 (벽·옷은 번지지 않음)
   const bloom = new Bloom160(new THREE.Vector2(innerWidth, innerHeight), 0.32, 0.5, 0.86);
   bloom.enabled = T.bloom;
   composer.addPass(bloom);
-  // 색보정: 아주 살짝 따뜻하게(주황빛 공방), 어두운 쪽은 붉은 갈색으로
-  const grade = new ShaderPass(ColorCorrectionShader);
-  grade.uniforms.powRGB.value.set(1.02, 1.0, 1.04);
-  grade.uniforms.mulRGB.value.set(1.02, 1.0, 0.97);
-  grade.uniforms.addRGB.value.set(0.004, 0.0, -0.004);
+  // 색보정(스플릿 톤: 밝은 곳 따뜻하게·그늘 살짝 차갑게) + 비네트를 한 패스로
+  const grade = new ShaderPass(GradeVigShader);
   composer.addPass(grade);
-  // 비네트: 가장자리만 은은하게
-  const vig = new ShaderPass(VignetteShader);
-  vig.uniforms.offset.value = 0.62; vig.uniforms.darkness.value = 0.95;   // 모서리 약 17% 어둡게
-  composer.addPass(vig);
+  const vig = grade;
   composer.addPass(new OutputPass());
   const fxaa = new ShaderPass({ ...FXAAShader, fragmentShader: fxaaFrag(FXAAShader.fragmentShader) });
   fxaa.enabled = T.fxaa;
@@ -104,7 +149,7 @@ export function initPost(renderer, scene, camera) {
     fxaa.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
   };
   setSize(innerWidth, innerHeight);
-  P = { composer, bloom, grade, vig, fxaa, setSize, renderer, scene, get pr() { return pr; }, set pr(v) { pr = v; } };
+  P = { composer, bloom, ao, grade, vig, fxaa, setSize, renderer, scene, get pr() { return pr; }, set pr(v) { pr = v; } };
   if (!GFX.shadows) renderer.shadowMap.enabled = false;
   // 화면 번쩍임(3D 화면 위, UI 아래)
   const fl = document.createElement('div'); fl.id = 'fxFlash';
@@ -134,7 +179,7 @@ export function setGfxPreset(name) {
   if (P) {
     const T = TIERS[QUALITY.tier];
     P.pr = Math.min(devicePixelRatio, T.prCap); P.setSize(innerWidth, innerHeight);
-    P.bloom.enabled = T.bloom; P.fxaa.enabled = T.fxaa;
+    P.bloom.enabled = T.bloom; P.fxaa.enabled = T.fxaa; P.ao.enabled = GFX.ao;
     if (P.renderer.shadowMap.enabled !== GFX.shadows) {
       P.renderer.shadowMap.enabled = GFX.shadows;
       P.scene?.traverse(o => { for (const m of [].concat(o.material || [])) m.needsUpdate = true; });
@@ -152,6 +197,7 @@ export function postTick(dt) {
   if (fps >= 42 || drops >= 4) return;
   drops++;
   if (P.pr > 1.01) { P.pr = Math.max(1, P.pr - 0.25); P.setSize(innerWidth, innerHeight); }
+  else if (P.ao.enabled) { P.ao.enabled = false; }
   else if (P.bloom.enabled) { P.bloom.enabled = false; }
   else if (QUALITY.tier > 0) { QUALITY.tier--; }
   grace = 1.5;

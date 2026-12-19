@@ -86,6 +86,12 @@ function PRESETS(C) {
     mist: { tex: 'k', tile: K.smoke, blend: 'normal', life: [1.4, 2.4], speed: [0.3, 0.8], size: [0.5, 0.9], rot: [0, TAU],
       shape: () => new ConeEmitter({ radius: 0.2 * k, angle: 0.4 }),
       beh: () => [new SizeOverLife(bz(0.4, 1, 1.4, 1.8)), new RotationOverLife(new IntervalValue(-0.4, 0.4)), new SpeedOverLife(bz(1, 0.6, 0.4, 0.3)), new ColorOverLife(G([['#ffffff', 0], ['#ffffff', 1]], [[0, 0], [0.5, 0.15], [0.3, 0.6], [0, 1]]))] },
+    // 화덕 연기: 부드럽게 번지며 커지고 서서히 옅어짐 (툰 구름 도장 대신)
+    smokeSoft: { tex: 'k', tile: K.smoke, blend: 'normal', life: [2.4, 3.6], speed: [0.22, 0.42], size: [0.35, 0.55], rot: [0, TAU],
+      shape: () => new ConeEmitter({ radius: 0.12 * k, angle: 0.22 }),
+      beh: () => [new SizeOverLife(bz(0.45, 1.1, 1.9, 2.6)), new RotationOverLife(new IntervalValue(-0.35, 0.35)), new SpeedOverLife(bz(1, 0.8, 0.6, 0.5)),
+        new Noise(new ConstantValue(0.35), new ConstantValue(0.12 * k), new ConstantValue(0.2), new ConstantValue(0)),
+        new ColorOverLife(G([['#ffffff', 0], ['#ffffff', 1]], [[0, 0], [0.32, 0.18], [0.2, 0.55], [0, 1]]))] },
     // 물방울
     drop: { tex: 'q2', blend: 'normal', life: [0.45, 0.75], speed: [1.6, 3.2], size: [0.09, 0.15], tileRange: [36, 45],
       shape: () => new ConeEmitter({ radius: 0.15 * k, angle: 0.7 }),
@@ -412,7 +418,7 @@ export const FX = {
     C.impact(w, pos, p);
   }),
   ember: M((w, pos) => w.spawn('ember', pos, 1, { exact: true })),
-  smoke: M((w, pos, n = 1, color = '#d8d0c8') => { w.spawn('puff', pos, n, { exact: true, color }); if (Math.random() < 0.5) w.spawn('mist', pos, 1, { exact: true, color, alpha: 0.6 }); }),
+  smoke: M((w, pos, n = 1, color = '#d8d0c8') => { w.spawn('smokeSoft', pos, n, { exact: true, color }); }),
   steam: M((w, pos) => {
     w.spawn('steamPuff', pos, 9, { color: '#ffffff' });
     w.spawn('mist', pos, 10, { color: '#ffffff', speed: 2.2, size: 1.2 });
