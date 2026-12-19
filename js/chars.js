@@ -181,8 +181,77 @@ async function parseVRM(name) {
   // removeUnnecessaryVertices/combineSkeletons는 정점 속성을 공유하는 머리카락 프리미티브의 본 인덱스를 중복 재매핑해 머리카락이 팔·다리로 늘어나는 버그가 있어 사용하지 않음
   for (const [hb, node] of Object.entries(vrm.humanoid.normalizedHumanBones || {})) if (node?.node) node.node.name = 'N_' + hb;
   vrm.scene.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; o.receiveShadow = false; o.raycast = () => {}; } });
+  tuneVRMLook(vrm);
   vrm.scene.updateMatrixWorld(true);
   return vrm;
+}
+
+/* ---------- 캐릭터 셰이딩 (MToon) ----------
+   방은 반구광 1.6 + 햇빛 2.2 + 화덕 점광원(톤매핑 없음)이라, VRoid 기본값(흰 블라우스·밝은 피부, 그림자색 ≈ 밝은색,
+   GI 균등화 0.9)으로는 캐릭터가 하얗게 날아가고 명암 경계가 없었다. 캐릭터 재질만:
+   - 밝은색을 낮추고(방 조명은 그대로), 그림자색은 따뜻하고 어둡게(회색 X), 명암 경계를 또렷하게
+   - GI 균등화를 낮춰 위(하늘)·아래(바닥 반사) 방향감을 살림
+   - 화덕 쪽에서만 들어오는 따뜻한 림(프레넬 × 화덕 방향 × 거리 감쇠). 블룸·발광 없이 셰이더 덧셈 한 줄
+   파싱 때 한 번만 적용(풀에서 재사용해도 중복 적용 없음). 손님 색 바꾸기(world.tintPerson)·의상(outfit.js)은 이 값 위에 곱한다 */
+export const CHAR_RIM = {
+  pos: { value: new THREE.Vector3(-3.7, 0.9, -1.7) },   // 화덕 불 위치(world.js가 실제 위치로 맞춤)
+  col: { value: new THREE.Color(0, 0, 0) },             // 0 = 꺼짐. 대장간 장면 렌더 중에만 켠다(world.js scene.onBeforeRender)
+};
+const LOOK = {   // lit: 밝은색 배율, sh: 그림자색 배율(RGB, 따뜻하게), toony/shift: 명암 경계(높을수록 또렷)
+  face: { lit: 0.78, sh: [0.86, 0.66, 0.6], toony: 0.55, shift: 0.02 },
+  skin: { lit: 0.76, sh: [0.8, 0.58, 0.5], toony: 0.6, shift: -0.08 },
+  hair: { lit: 0.58, sh: [0.46, 0.3, 0.28], toony: 0.85, shift: -0.02, em: 0.5, gi: 0.3, mc: 0.6 },
+  cloth: { lit: 0.7, sh: [0.66, 0.52, 0.46], toony: 0.78, shift: -0.1 },
+  eye: { lit: 0.8 },
+  misc: { lit: 0.76, sh: [0.8, 0.64, 0.56] },
+};
+function lookOf(n) {
+  if (/_HAIR/i.test(n)) return LOOK.hair;
+  if (/_EYE$/i.test(n)) return LOOK.eye;
+  if (/Face_\d+_SKIN/i.test(n)) return LOOK.face;
+  if (/_FACE$/i.test(n)) return LOOK.eye;   // 눈썹·속눈썹·입: 색 그대로, 밝기만 얼굴과 맞춤
+  if (/_SKIN/i.test(n)) return LOOK.skin;
+  if (/_CLOTH/i.test(n)) return LOOK.cloth;
+  return LOOK.misc;
+}
+const rimInject = (sh) => {
+  sh.uniforms.uFRimPos = CHAR_RIM.pos; sh.uniforms.uFRimCol = CHAR_RIM.col;
+  sh.fragmentShader = sh.fragmentShader
+    .replace('void main() {', 'uniform vec3 uFRimPos;\nuniform vec3 uFRimCol;\nvoid main() {')
+    .replace('col += totalEmissiveRadiance;', `col += totalEmissiveRadiance;
+  #ifndef OUTLINE
+  {
+    vec3 fL = ( viewMatrix * vec4( uFRimPos, 1.0 ) ).xyz + vViewPosition;
+    float fD = length( fL ); fL /= max( fD, 1e-4 );
+    float fFr = pow( saturate( 1.0 - dot( viewDir, normal ) ), 3.0 );
+    float fM = saturate( dot( normal, fL ) * 1.5 + 0.15 );
+    col += uFRimCol * mix( vec3( 1.0 ), diffuseColor.rgb, 0.5 ) * ( fFr * fM / ( 1.0 + 0.09 * fD * fD ) );
+  }
+  #endif`);
+};
+const _shTmp = new THREE.Color();
+function tuneVRMLook(vrm) {
+  const seen = new Set();
+  vrm.scene.traverse(o => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material || [])) {
+      if (!m || !m.isMToonMaterial || seen.has(m)) continue;
+      seen.add(m);
+      const L = lookOf(m.name || '');
+      if (m.color) m.color.multiplyScalar(L.lit);
+      if (L.sh && m.shadeColorFactor) m.shadeColorFactor.multiplyScalar(L.lit).multiply(_shTmp.setRGB(L.sh[0], L.sh[1], L.sh[2]));
+      else if (m.shadeColorFactor) m.shadeColorFactor.multiplyScalar(L.lit);
+      if (L.toony != null) { m.shadingToonyFactor = L.toony; m.shadingShiftFactor = L.shift; }
+      if (L.em != null && m.emissive) m.emissive.multiplyScalar(L.em);   // 머리카락 하이라이트(엔젤링) 눈부심 절제
+      if (L.mc != null && m.matcapFactor) m.matcapFactor.multiplyScalar(L.mc);   // 머리카락 광택 줄무늬(매트캡)도 살짝 낮춤
+      if ('giEqualizationFactor' in m) m.giEqualizationFactor = L.gi ?? 0.5;
+      if (m.isOutline) continue;   // 외곽선 패스는 림 불필요
+      const ob0 = m.onBeforeCompile;   // MToon 자체 onBeforeCompile(THREE_VRM_THREE_REVISION 정의 등)을 먼저 실행해야 함
+      m.onBeforeCompile = function (sh, r) { ob0?.call(this, sh, r); rimInject(sh); };
+      const k0 = m.customProgramCacheKey;
+      m.customProgramCacheKey = function () { return k0.call(this) + '|frim1'; };
+    }
+  });
 }
 function vrmHeight(vrm) {
   const h = vrm.humanoid.getNormalizedBoneNode('head'); const p = new THREE.Vector3();
@@ -754,6 +823,7 @@ export function buildCharPerson(name, opts = {}) {
         const down = Math.max(0, -d.y); if (down < 0.05) continue;
         R.rotBone(ua, _ax.set(0, 0, 1), (sd === 'L' ? 1 : -1) * R.armOut * down);
       }
+      if (vrm) idleLayer(dt, shotW);
       R.post?.(dt);
       if (R.ik) footIK(dt);
       if (vrm) updateVRM(dt);
@@ -793,6 +863,32 @@ export function buildCharPerson(name, opts = {}) {
       if (vrm) vrm.humanoid?.update?.();   // vrm.update()가 이미 정규화→원본 본 복사를 끝낸 뒤라 다시 반영(안 하면 화면에 안 보임)
     },
   };
+  // ---- 대기 생동감(덧셈 레이어): 숨쉬기(가슴·어깨) + 상체 무게 이동 + 고개 흔들림 ----
+  // 대기 계열 기본 클립이고 원샷(망치질·단조 자세·필살 자세 등)·들고 가기·전투 훅이 없을 때만, 가중치를 부드럽게 올리고 내린다.
+  // 리타깃이 매 프레임 이 본들의 회전을 새로 쓰므로 누적되지 않음. 정규화 본(레스트 = 단위 회전)이라 로컬 축 = 몸 축(소각)
+  const IDLE_KEYS = { idle: 1, wait: 1, talk: 1, sad: 1 };
+  const ib = {}; for (const k of ['N_spine', 'N_chest', 'N_upperChest', 'N_neck', 'N_head', 'N_leftShoulder', 'N_rightShoulder']) ib[k] = tb[k] || null;
+  let idleW = 0, idleT = Math.random() * 100;
+  const ip = { br: 0.95 + Math.random() * 0.25, sw: 0.12 + Math.random() * 0.05, hd: Math.random() * 6 };   // 사람마다 박자 다르게
+  const _iq = new THREE.Quaternion(), _ie = new THREE.Euler();
+  const addRot = (b, x, y, z) => { if (b) b.quaternion.multiply(_iq.setFromEuler(_ie.set(x, y, z))); };
+  function idleLayer(dt, shotW) {
+    const want = IDLE_KEYS[R.baseKey] && !R.oneShot && !R.noIdle && !R.post ? 1 - shotW : 0;
+    idleW += (want - idleW) * Math.min(1, dt * 3);
+    if (idleW < 0.01) return;
+    idleT += dt;
+    const t = idleT, w = idleW;
+    const br = Math.sin(t * 1.75 * ip.br), br2 = Math.sin(t * 1.75 * ip.br - 0.6);   // 숨: 약 3.4초 주기, 어깨는 살짝 늦게
+    const sw = Math.sin(t * Math.PI * 2 * ip.sw), sw2 = Math.sin(t * Math.PI * 2 * ip.sw * 0.5 + 1.3);   // 무게 이동: 약 7~8초
+    const hy = Math.sin(t * 0.41 + ip.hd) * 0.6 + Math.sin(t * 0.23 + ip.hd * 2) * 0.4, hp = Math.sin(t * 0.57 + ip.hd);
+    addRot(ib.N_spine, -0.008 * br * w, 0.012 * sw2 * w, 0.014 * sw * w);
+    addRot(ib.N_chest, -0.012 * br * w, 0, -0.006 * sw * w);
+    addRot(ib.N_upperChest, -0.016 * br * w, 0, 0);
+    addRot(ib.N_leftShoulder, 0, 0, 0.018 * br2 * w);
+    addRot(ib.N_rightShoulder, 0, 0, -0.018 * br2 * w);
+    addRot(ib.N_neck, 0.006 * br * w, 0.025 * hy * w, -0.008 * sw * w);
+    addRot(ib.N_head, 0.018 * hp * w, 0.035 * hy * w, 0.012 * sw2 * w);
+  }
   // ---- VRM: 표정(자동 깜빡임·기분), 시선, 스프링본 ----
   const EX = { blink: 0, happy: 0, sad: 0, angry: 0, surprised: 0, relaxed: 0 };
   let blinkT = 1 + Math.random() * 3, blinkPh = -1, moodKey = null, moodT = 0;
