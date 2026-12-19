@@ -362,3 +362,14 @@ for (const u of BIZUP) u.cost = flat(u.cost, u.stage, 2, BIZ_G[u.k]);
 for (const q of QUESTS) if (q.reward?.gold) q.reward.gold = dStage(q.reward.gold, q.stage);
 for (const h of HUNTS) for (const f of h.foes) for (const d of f.drops) if (d.k === 'gold') d.n = d.n.map(x => Math.max(1, Math.round(x / priceIdx(h.stage))));
 FEEL.splice(0, FEEL.length, { v: 300000, n: '성', u: '채' }, { v: 8000, n: '저택', u: '채' }, { v: 300, n: '군마', u: '마리' }, { v: 2, n: '빵', u: '덩이' });
+
+/* ---------- 뜨임 색 (반제품 마무리 2공정, docs/plans/apprentice-finishing.md P2) ----------
+   담금질한 쇠를 살짝 다시 데우면 겉의 산화막 색이 맑은 쇠 → 짚색 → 금빛 → 구릿빛 → 보라 → 청색 → 잿빛으로 흐른다.
+   0..1 눈금(게이지 관·쇠 셰이더 js/equip/forgeitem.js 같은 흐름). 날붙이는 단단하게(짚색~금빛), 도구·갑주는 질기게(보라), 장신구는 청색 */
+export const TEMPER = {
+  marks: [[0.24, '짚색'], [0.38, '금빛'], [0.52, '구릿빛'], [0.67, '보라'], [0.8, '청색']],
+  tgt: { dagger: 0.26, sword: 0.33, great: 0.38, rapier: 0.44, spear: 0.5, axe: 0.58, horseshoe: 0.66, shield: 0.66, helm: 0.66, armor: 0.68, gloves: 0.66, boots: 0.66, cloak: 0.66, ring: 0.8, neck: 0.8, earring: 0.8, crown: 0.8 },
+  why: { edge: '단단한 날', tough: '질긴 쇠', blue: '푸른 빛깔' },
+  edge: new Set(['dagger', 'sword', 'great', 'rapier', 'spear']),   // 청색까지 가면 날이 물러진다
+  blue: 0.74,   // 이 너머 = 청색(날붙이엔 지나침)
+};

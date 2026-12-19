@@ -73,12 +73,15 @@ function itemBox(root, filter, out = new THREE.Box3()) {
 /* ---------- 달군 쇠 재질 ---------- */
 /** 열 셰이더 묶음. drive = { color, emissive, emissiveIntensity } (craftstage.heatColor 가 쓰는 대상) */
 export function heatFx(heat0 = 0.85) {
-  const U = { uHotCol: { value: new THREE.Color('#ffb04a') }, uHotEmi: { value: new THREE.Color('#ff8a20') }, uHotEI: { value: 0.6 }, uHeat: { value: heat0 } };
+  // uTmp/uTmpOn: 뜨임 색(반제품 마무리 2공정) — 다 식힌 쇠 위로 산화막 색 띠가 슴베 쪽에서 끝 쪽으로 기어간다
+  const U = { uHotCol: { value: new THREE.Color('#ffb04a') }, uHotEmi: { value: new THREE.Color('#ff8a20') }, uHotEI: { value: 0.6 }, uHeat: { value: heat0 }, uTmp: { value: -0.2 }, uTmpOn: { value: 0 } };
   const own = [];
   const fx = {
     U, own,
     drive: { color: U.uHotCol.value, emissive: U.uHotEmi.value, emissiveIntensity: 0.6 },
     sync(heat) { U.uHotEI.value = fx.drive.emissiveIntensity; U.uHeat.value = heat; },
+    /** 뜨임: x = 쇠 가운데의 색 위치(data.js TEMPER 눈금 0..1), on = 섞임(0 = 달군/식은 쇠 그대로) */
+    temper(x, on = 1) { U.uTmp.value = x; U.uTmpOn.value = on; },
     /** src 재질(맵·노멀맵을 이어받음) → 달군 쇠 재질. toItem: 메쉬 → 물건 공간 행렬, box: 뜨거운 부분(물건 공간) */
     /* 스스로 빛나는 금속: 햇빛 디퓨즈는 거의 0, 발광이 주인공. UV 텍스처는 안 씀(늘어난 결 = 나뭇결 문제) —
        노이즈·비늘은 물건 좌표(vItemP)로 계산. 비늘 = 드문드문 얇게 갈라진 어두운 막(틈으로 열이 비침) */
@@ -90,8 +93,23 @@ export function heatFx(heat0 = 0.85) {
       m.onBeforeCompile = sh => {
         Object.assign(sh.uniforms, U, own);
         sh.vertexShader = 'uniform mat4 uToItem;\nvarying vec3 vItemP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vItemP = (uToItem * vec4(transformed, 1.0)).xyz;');
-        sh.fragmentShader = `uniform vec3 uHotCol, uHotEmi, uBoxC, uBoxH; uniform float uHotEI, uHeat;
+        sh.fragmentShader = `uniform vec3 uHotCol, uHotEmi, uBoxC, uBoxH; uniform float uHotEI, uHeat, uTmp, uTmpOn;
 varying vec3 vItemP;
+vec3 tl(float r, float g, float b) { return pow(vec3(r, g, b) / 255.0, vec3(2.2)); }
+// 뜨임 산화막 색 (data.js TEMPER 눈금, css --gg-temper 와 같은 흐름): 맑은 쇠 → 옅은 짚색 → 짚색·금빛 → 구릿빛 → 보라 → 청색 → 잿빛 청
+vec3 tmpCol(float x) {
+  vec3 c = tl(176.0, 180.0, 184.0);
+  c = mix(c, tl(222.0, 212.0, 182.0), smoothstep(0.0, 0.12, x));
+  c = mix(c, tl(226.0, 196.0, 120.0), smoothstep(0.12, 0.25, x));
+  c = mix(c, tl(206.0, 152.0, 62.0), smoothstep(0.25, 0.39, x));
+  c = mix(c, tl(156.0, 92.0, 48.0), smoothstep(0.39, 0.52, x));
+  c = mix(c, tl(124.0, 62.0, 82.0), smoothstep(0.52, 0.61, x));
+  c = mix(c, tl(96.0, 58.0, 132.0), smoothstep(0.61, 0.69, x));
+  c = mix(c, tl(52.0, 78.0, 150.0), smoothstep(0.69, 0.8, x));
+  c = mix(c, tl(96.0, 124.0, 152.0), smoothstep(0.8, 0.92, x));
+  c = mix(c, tl(132.0, 142.0, 150.0), smoothstep(0.92, 1.05, x));
+  return c;
+}
 float hh3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float vn3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(hh3(i), hh3(i + vec3(1,0,0)), f.x), mix(hh3(i + vec3(0,1,0)), hh3(i + vec3(1,1,0)), f.x), f.y),
@@ -109,9 +127,17 @@ float vn3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f)
             float crack = 1.0 - smoothstep(0.0, 0.04, abs(vn3(vItemP * 180.0) - 0.5));
             float scale = sc * (1.0 - crack * 0.85) * smoothstep(0.25, 0.55, uHeat);
             vec3 hotDiff = vec3(0.05, 0.035, 0.03);
-            diffuseColor.rgb = mix(uHotCol * (0.9 + 0.1 * nLo), mix(hotDiff, vec3(0.045, 0.036, 0.032), scale), hw);`)
+            diffuseColor.rgb = mix(uHotCol * (0.9 + 0.1 * nLo), mix(hotDiff, vec3(0.045, 0.036, 0.032), scale), hw);
+            // 뜨임: 슴베 쪽이 먼저 데워져 색이 앞서고 끝은 뒤따른다(띠가 날을 따라 기어감). 얇은 날 가장자리는 조금 빠름
+            float tY = clamp(hq.y * 0.5 + 0.5, 0.0, 1.0);
+            float tx = uTmp + (0.5 - tY) * 0.46 + min(abs(hq.x), 1.0) * 0.045 + (nLo - 0.5) * 0.035;
+            vec3 tCol = tmpCol(tx);
+            tCol = mix(vec3(dot(tCol, vec3(0.3, 0.59, 0.11))), tCol, 0.82);          // 얇은 산화막: 채도 절제
+            tCol = mix(tl(150.0, 154.0, 160.0), tCol, 0.8) * 0.86;                     // 쇠 바탕이 비쳐 보이게
+            diffuseColor.rgb = mix(diffuseColor.rgb, tCol * (0.92 + 0.14 * nLo), uTmpOn);`)
           .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-            roughnessFactor = clamp(roughnessFactor + (nLo - 0.5) * 0.25 + scale * 0.35, 0.05, 1.0);`)
+            roughnessFactor = clamp(roughnessFactor + (nLo - 0.5) * 0.25 + scale * 0.35, 0.05, 1.0);
+            roughnessFactor = mix(roughnessFactor, 0.34 + (nLo - 0.5) * 0.14, uTmpOn);   // 갈아 낸 면: 조금 매끈`)
           .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
             { vec3 dp = vec3(vn3(sp + vec3(0.25,0,0)), vn3(sp + vec3(0,0.25,0)), vn3(sp + vec3(0,0,0.25))) - vn3(sp);   // 미세 요철(아주 약하게)
               normal = normalize(normal - (dp - dot(dp, normal) * normal) * 0.35); }`)
@@ -128,9 +154,12 @@ float vn3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f)
             eh *= 0.78 + 0.22 * clamp(dot(normal, normalize(vec3(-0.3, 0.6, 0.75))), 0.0, 1.0);   // 면 방향에 따라 밝기 조금 달리(형태감)
             eh = max(mix(vec3(dot(eh, vec3(0.3, 0.59, 0.11))), eh, 1.25), 0.0);   // 채도 살짝 올림(분홍·연어색 방지)
             eh *= mix(1.0, 0.36 + 0.65 * crack, scale);                 // 비늘 막은 어둡고, 갈라진 틈만 빛남
-            totalEmissiveRadiance = eh * uHotEI * 1.3;`);
+            totalEmissiveRadiance = eh * uHotEI * 1.3;
+            { vec3 rv = reflect(normalize(vViewPosition), normal);   // 갈아 낸 쇠의 넓고 옅은 윤(조명 없이도 금속으로 읽히게, 번쩍임 없음)
+              float sheen = pow(clamp(dot(rv, normalize(vec3(-0.35, 0.75, 0.55))) * 0.5 + 0.5, 0.0, 1.0), 6.0);
+              totalEmissiveRadiance = mix(totalEmissiveRadiance, tCol * (0.07 + 0.16 * sheen) + vec3(0.05) * sheen, uTmpOn); }   // 어두운 공방에서도 색이 읽히게 아주 조금만(빛나지 않음)`);
       };
-      m.customProgramCacheKey = () => 'forgeHot2' + (src?.normalMap ? 'n' : '');
+      m.customProgramCacheKey = () => 'forgeHot3' + (src?.normalMap ? 'n' : '');
       own.mat = m; fx.own.push(m); return m;
     },
     /** 지오메트리 하나 전체가 뜨거운 덩어리 (막대·판) */

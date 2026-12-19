@@ -280,7 +280,7 @@ async function scavengeRun() {
   camTo('home'); await walkTo(W.smith, SPOT.home.p, SPOT.home.r);
 }
 /* ---------- 반제품 마무리 (선반 → 화덕에 잠깐 → 물/기름 담금질 → 공개) ---------- */
-// 5~15초 한 박자: 판정은 담금질 하나(P1). P2의 뜨임 색은 G.FINISH_STEPS에 'temper'를 더하고 여기 한 단계 끼우면 된다
+// 판정 두 번: 담금질(물/기름 + 타이밍, P1) → 뜨임 색(P2, 모루 위 근접 샷). 직접 단조에는 뜨임이 없다(첫 제작·초반 흐름 그대로)
 async function finishFlow(id) {
   if (UI.busy || W.town || W.mg) return;
   const b = S.rack.find(x => x.id === id); if (!b) return;
@@ -305,9 +305,20 @@ async function finishFlow(id) {
     CS.quench(v3(-3.75, 0.75, 0.55));
     FX.splash(v3(-3.75, 0.75, 0.55)); SFX.hiss(); shake(r.proc === 'water' ? 0.03 : 0.015);
     await wait(0.6);
-    smith.anim.carry = false; CS.drop();
-    // 3. 공개 — 단조와 같은 쇼케이스 카드
-    const out = G.finishBlank(id, { quench: r });
+    // 3. 뜨임 색: 건진 쇠를 따뜻한 모루에 눕히고, 산화막 색 띠가 알맞은 색에 오면 손 떼기
+    CS.carry(smith);
+    camTo('anvil');
+    await walkTo(smith, SPOT.anvil.p, SPOT.anvil.r);
+    smith.anim.carry = false; CS.temperBegin();
+    await wait(0.7);
+    const tp = await U.temperGame(b.bp, diff);
+    CS.temperEnd();
+    { const s = toScreen((CS.CS.m?.position || v3(-1.57, 0.9, -0.65)).clone().add(v3(0, 0.08, -0.02))); U.judgePop(s.x, s.y, tp.score); }
+    if (tp.soft) SFX.sad?.();
+    await wait(0.9);
+    CS.drop();
+    // 4. 공개 — 단조와 같은 쇼케이스 카드
+    const out = G.finishBlank(id, { quench: r, temper: tp });
     if (!out) throw new Error('blank gone');
     const it = out.it;
     if (out.cracked) { U.toast('🩶 물에서 실금이 갔어요 — 잔금 때문에 값이 조금 깎여요'); SFX.sad(); }

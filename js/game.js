@@ -1,5 +1,5 @@
 /* 게임 규칙·경제 (화면과 분리된 순수 로직) */
-import { GRADES, METALS, GEMS, BLUEPRINTS, STAGES, ROLES, GIVEN, BIDDERS, BRANCH_TOWNS, PREFIX, EPITHET, OPTS, FLAVOR, NEWS, AWAKEN, FEEL, UPGRADES, BIZUP, KINDS, BP, MT, GM, QUESTS, FOES, PLACES, GEM_FX, REGULARS, TRAITS, REG_CHANCE, LEGEND, HUNTS, LOOT, VEINS, UNIQUES, UQ, BOSS_UNIQ, BOUNTY_T, dCost, dStage, priceIdx, ECON_OLD, niceGold } from './data.js';
+import { GRADES, METALS, GEMS, BLUEPRINTS, STAGES, ROLES, GIVEN, BIDDERS, BRANCH_TOWNS, PREFIX, EPITHET, OPTS, FLAVOR, NEWS, AWAKEN, FEEL, UPGRADES, BIZUP, KINDS, BP, MT, GM, QUESTS, FOES, PLACES, GEM_FX, REGULARS, TRAITS, REG_CHANCE, LEGEND, HUNTS, LOOT, VEINS, UNIQUES, UQ, BOSS_UNIQ, BOUNTY_T, dCost, dStage, priceIdx, ECON_OLD, niceGold, TEMPER } from './data.js';
 import { freshWardrobe, migrateWardrobe, hammerOf } from './equip/data.js';
 import { EQ_SLOTS, SLOT_OF, slotOfBp } from './data.js';
 import { setBonuses } from './equip/sets.js';
@@ -362,8 +362,15 @@ export const isMastered = sel => mastery(sel).n >= MASTER_N;
 export const quickQ = sel => +(mastery(sel).best * 0.9).toFixed(2);
 export const canQuick = () => false;   // 직접 단조는 언제나 손으로(사용자 결정 2026-12-19). 숙련 제작은 반제품 마무리에만
 /* ---------- 작업대 선반 · 반제품 마무리 (docs/plans/apprentice-finishing.md P1) ---------- */
-// 마무리 공정 목록 — P1은 담금질 하나. P2에서 'temper'(뜨임 색)를 뒤에 붙이면 finishBlank가 점수를 평균 낸다
-export const FINISH_STEPS = ['quench'];
+// 마무리 공정 목록 — 담금질(P1) → 뜨임 색(P2). 날 세우기는 그 뒤
+export const FINISH_STEPS = ['quench', 'temper'];
+/* 뜨임 색: 담금질 점수를 바탕으로 더하고 빼는 공정(릴렉스 — 크게 망치지 않음)
+   알맞은 색에서 떼면 +0.14까지, 살짝 빗나가면 거의 그대로, 날붙이를 청색까지 끌면 조금 깎인다 */
+export const temperTarget = bp => TEMPER.tgt[bp] ?? 0.66;
+export const temperIsEdge = bp => TEMPER.edge.has(bp);
+export const temperName = x => TEMPER.marks.reduce((a, m) => Math.abs(m[0] - x) < Math.abs(a[0] - x) ? m : a)[1];
+export const temperWhy = bp => TEMPER.why[temperIsEdge(bp) ? 'edge' : temperTarget(bp) >= TEMPER.blue ? 'blue' : 'tough'];
+const TEMPER_W = 0.35, TEMPER_MID = 0.6;
 export const rackCap = () => Math.min(12, 6 + 2 * (S.up.rack || 0));
 export const blankName = b => `${MT[b.metal].name} ${BP[b.bp].name}`;
 // 반제품 도매가: 다 마무리한 물건의 1할 남짓(마무리하면 5~10배) — 선반이 차면 가장 거친 것부터 이 값에 넘긴다
@@ -380,14 +387,15 @@ export function sellBlank(id, how = 'auto') {
   if (how !== 'auto') emitEv('money', { price, how: 'wholesale', combo: 0, bonus: 0 });
   return price;
 }
-/** 반제품 하나를 마무리한다. res = { quench: { score, proc: 'water'|'oil' } } (P2: temper 추가)
- *  물: 빠르고 위험 — 크게 빗나가면 잔금이 갈 수 있지만 품질 끝이 높다. 기름: 순하고 안전 — 끝이 0.8에서 멈춘다 */
+/** 반제품 하나를 마무리한다. res = { quench: { score, proc: 'water'|'oil' }, temper?: { score, x, soft } }
+ *  물: 빠르고 위험 — 크게 빗나가면 잔금이 갈 수 있지만 품질 끝이 높다. 기름: 순하고 안전 — 끝이 0.8에서 멈춘다
+ *  뜨임 색(있을 때만): 담금질 점수에 ±로 얹힌다(숙련 마무리는 뜨임 없이 담금질 점수만) */
 export function finishBlank(id, res, quick = false) {
   const b = S.rack.find(x => x.id === id); if (!b) return null;
   const qn = res.quench || { score: 0.5, proc: 'oil' };
   const qs = qn.proc === 'oil' ? Math.min(0.8, qn.score) : qn.score;
-  const steps = FINISH_STEPS.map(k => k === 'quench' ? qs : (res[k]?.score ?? qs));
-  const score = steps.reduce((a, x) => a + x, 0) / steps.length;
+  const tp = res.temper;
+  const score = tp ? Math.max(0, Math.min(1.08, qs + (tp.score - TEMPER_MID) * TEMPER_W)) : qs;
   const cracked = !quick && qn.proc === 'water' && qn.score < 0.45 && Math.random() < 0.5;
   let q = b.rough * 0.4 + score * 0.6;
   if (cracked) q *= 0.7;
@@ -401,6 +409,12 @@ export function finishBlank(id, res, quick = false) {
   if (g < b.g0) g = b.g0;   // 도제가 잡아 둔 결은 지킨다
   const it = makeItem(b, g, Math.min(1.25, q));
   if (cracked) { it.opts.push('잔금 — 물에서 실금이 갔다'); it.flaw = 'crack'; }
+  if (tp) {   // 뜨임 색은 물건에 한 줄로 남는다(맞힌 색 = 자랑, 날을 청색까지 = 흠)
+    const nm = temperName(tp.x);
+    if (tp.soft) { it.opts.push('뜨임 지나침 — 날이 조금 무르다'); it.flaw ||= 'soft'; }
+    else if (tp.score >= 0.65) it.opts.push(`${nm} 뜨임`);
+    it.temper = nm;
+  }
   it.isNew = recordItem(it, true);
   gainXp(Math.ceil(Math.sqrt(it.base)) * (1 + q) * (quick ? 0.5 : 0.9));
   it.quick = quick; it.fin = qn.proc;

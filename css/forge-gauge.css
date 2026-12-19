@@ -12,17 +12,19 @@
   --gg-heat:#241b18 0%,#3d1d16 8%,#6a2216 20%,#9a2c19 32%,#c23f1d 44%,#dc5f24 56%,#ec8430 68%,#f4a948 80%,#f8cd7c 91%,#fbe6b4 100%;
   /* 담금질: 왼쪽 뜨거움 → 오른쪽 강철 */
   --gg-quench:#fbe3a8 0%,#f5b350 10%,#ee8a32 22%,#dc6226 34%,#c2421e 46%,#952d1a 58%,#652318 69%,#45281f 79%,#55575a 90%,#7d838a 100%;
+  /* 뜨임 산화막 색 (js/equip/forgeitem.js tmpCol · js/data.js TEMPER 눈금): 맑은 쇠 → 짚색 → 금빛 → 구릿빛 → 보라 → 청색 → 잿빛 */
+  --gg-temper:#b0b4b8 0%,#ded4b6 12%,#e2c478 25%,#ce983e 39%,#9c5c30 52%,#7c3e52 61%,#603a84 69%,#344e96 80%,#607c98 92%,#7a858e 100%;
 }
 
 /* ---------- 계기판 판(가열·담금질) ---------- */
-#mini .mg.heat,#mini .mg.quench{
+#mini .mg.heat,#mini .mg.quench,#mini .mg.temper{
   border-radius:3px;padding:10px 14px 9px;color:var(--gg-ink);
   background:linear-gradient(180deg,rgba(32,24,18,.95),rgba(15,11,8,.95));
   box-shadow:inset 0 0 0 1px var(--gg-brassD),inset 0 0 0 3px rgba(10,7,5,.9),inset 0 0 0 4px rgba(201,162,92,.10),0 12px 30px rgba(0,0,0,.5);
   animation:gIn .32s cubic-bezier(.2,.8,.3,1) both;
 }
 /* 네 모서리 황동 꺾쇠 */
-#mini .mg.heat::before,#mini .mg.quench::before{
+#mini .mg.heat::before,#mini .mg.quench::before,#mini .mg.temper::before{
   content:'';position:absolute;inset:5px;pointer-events:none;--c:rgba(230,200,138,.6);
   background:
     linear-gradient(var(--c),var(--c)) top left/9px 1px no-repeat,linear-gradient(var(--c),var(--c)) top left/1px 9px no-repeat,
@@ -35,15 +37,15 @@
 /* 제목: 작은 황동 문양 + 세리프 + 아래 가는 장식선 */
 #mini .mg .mgT{display:flex;align-items:center;justify-content:center;gap:6px;position:relative;font-family:var(--fg-serif,serif);font-weight:700;font-size:15px;letter-spacing:.12em;color:var(--gg-ink);line-height:1.2}
 #mini .mg .mgT small{font-family:inherit;font-weight:500;font-size:11px;letter-spacing:.06em;color:var(--gg-dim);margin-left:2px}
-#mini .mg.heat .mgT,#mini .mg.quench .mgT{padding-bottom:9px}
-#mini .mg.heat .mgT::after,#mini .mg.quench .mgT::after{content:'';position:absolute;left:50%;bottom:0;width:min(150px,80%);height:5px;transform:translateX(-50%);
+#mini .mg.heat .mgT,#mini .mg.quench .mgT,#mini .mg.temper .mgT{padding-bottom:9px}
+#mini .mg.heat .mgT::after,#mini .mg.quench .mgT::after,#mini .mg.temper .mgT::after{content:'';position:absolute;left:50%;bottom:0;width:min(150px,80%);height:5px;transform:translateX(-50%);
   background:linear-gradient(90deg,transparent,rgba(201,162,92,.65) 35%,rgba(201,162,92,.65) 65%,transparent) center/100% 1px no-repeat}
-#mini .mg.heat .mgT::before,#mini .mg.quench .mgT::before{content:'';position:absolute;left:50%;bottom:0;width:5px;height:5px;margin-left:-2.5px;transform:rotate(45deg);background:var(--gg-brass2);box-shadow:0 0 0 1.5px rgba(15,11,8,.95)}
+#mini .mg.heat .mgT::before,#mini .mg.quench .mgT::before,#mini .mg.temper .mgT::before{content:'';position:absolute;left:50%;bottom:0;width:5px;height:5px;margin-left:-2.5px;transform:rotate(45deg);background:var(--gg-brass2);box-shadow:0 0 0 1.5px rgba(15,11,8,.95)}
 .gI{width:14px;height:14px;flex:none;fill:var(--gg-brass2);filter:drop-shadow(0 1px 0 rgba(0,0,0,.6))}
 .gI .gL{fill:none;stroke:var(--gg-brass2);stroke-width:1.2;stroke-linecap:round}
 
 /* 안내 글 */
-#mini .mg.heat .mgH,#mini .mg.quench .mgH{font-size:12.5px;line-height:1.45;color:#c8b694;margin-top:4px}
+#mini .mg.heat .mgH,#mini .mg.quench .mgH,#mini .mg.temper .mgH{font-size:12.5px;line-height:1.45;color:#c8b694;margin-top:4px}
 #mini .mg kbd{font:600 11px/1.5 var(--fb,sans-serif);padding:0 5px;margin:0 1px;border-radius:2px;color:var(--gg-ink);background:linear-gradient(180deg,rgba(255,240,215,.10),rgba(255,240,215,.03));box-shadow:inset 0 0 0 1px var(--gg-brassD),0 1px 0 rgba(0,0,0,.6)}
 #mini .mg .mgH b{color:var(--gg-brass2);font-weight:600}
 
@@ -111,7 +113,7 @@
 #mini.judged[data-j=perfect] .zone i{animation:gHitZ .26s ease-out forwards}
 @keyframes gHitZ{0%{opacity:1;filter:brightness(1.35)}100%{opacity:.9;filter:none}}
 /* 판정 뒤 사라짐: 커지며 튀지 않고 잠깐 머물렀다가 살짝 내려가며 흐려짐 */
-#mini.judged .mg.heat,#mini.judged .mg.quench{animation:gOut .3s ease-in forwards}
+#mini.judged .mg.heat,#mini.judged .mg.quench,#mini.judged .mg.temper{animation:gOut .3s ease-in forwards}
 @keyframes gOut{0%,45%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,5px)}}
 
 /* ---------- 담금질 마무리: 물 / 기름 고르기 ---------- */
@@ -177,3 +179,12 @@
 #mini .mg.setG .gem .gI .gL{stroke:rgba(255,220,226,.75);stroke-width:.6}
 #mini .mg.dent .dentX{width:46px;height:46px;font-size:0;background:radial-gradient(circle,rgba(255,206,150,.85) 0 14%,rgba(255,120,70,.35) 30%,transparent 46%,rgba(255,120,80,.95) 47% 53%,rgba(255,120,80,.25) 56%,transparent 64%);box-shadow:none}
 #mini .mg.dent .dentX::after{content:'';position:absolute;inset:0;background:linear-gradient(var(--gg-brass2),var(--gg-brass2)) 50% 0/1.5px 6px no-repeat,linear-gradient(var(--gg-brass2),var(--gg-brass2)) 50% 100%/1.5px 6px no-repeat,linear-gradient(var(--gg-brass2),var(--gg-brass2)) 0 50%/6px 1.5px no-repeat,linear-gradient(var(--gg-brass2),var(--gg-brass2)) 100% 50%/6px 1.5px no-repeat}
+/* ---------- 뜨임 색 (반제품 마무리 2공정): 산화막 색 관 + 목표 색 조각 ---------- */
+#mini .mg.temper{min-width:0}
+#mini .mg.temper .bar2{position:absolute;left:10px;top:20px;width:280px;height:10px;margin:0;border-radius:1px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.55),inset 0 0 6px rgba(0,0,0,.45);
+  background:linear-gradient(180deg,rgba(0,0,0,.3),rgba(255,244,222,.26) 30%,rgba(255,244,222,0) 58%,rgba(0,0,0,.4)),linear-gradient(90deg,var(--gg-temper))}
+/* 목표 구간: 불씨 대신 차분한 황동빛(색 관을 가리지 않게 가운데는 비움) */
+#mini .mg.temper .bar2 .zone{background:linear-gradient(180deg,rgba(230,200,138,.16) 0 7px,transparent 7px calc(100% - 7px),rgba(230,200,138,.16) calc(100% - 7px))}
+#mini .mg.temper .bar2 .zone i{top:-3px;bottom:auto;height:2px;left:30%;right:30%;background:linear-gradient(90deg,rgba(246,226,176,0),rgba(246,226,176,.9) 30% 70%,rgba(246,226,176,0));box-shadow:none}
+#mini .mg.temper .mgH{display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px}
+#mini .mg.temper .tSw{width:9px;height:9px;flex:none;transform:rotate(45deg);background:var(--tc);box-shadow:0 0 0 1px rgba(15,11,8,.95),0 0 0 2px rgba(201,162,92,.55)}

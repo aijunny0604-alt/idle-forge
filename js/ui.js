@@ -5,7 +5,7 @@ import * as G from './game.js';
 import { S, fmt, fmtR, feel, BP, MT, GM, GRADES, METALS, GEMS, BLUEPRINTS, STAGES, KINDS, UPGRADES, BIZUP, AWAKEN, REGULARS, TRAITS, LEGEND } from './game.js';
 import { itemIcon, toScreen, W } from './world.js';
 import { emoSrc } from './emoji.js';
-import { EQ_SLOTS, SLOT_NAME, SLOT_ICON, slotOfBp } from './data.js';
+import { EQ_SLOTS, SLOT_NAME, SLOT_ICON, slotOfBp, TEMPER } from './data.js';
 import { buildLoadout, compare as dgCompare, skillSlots } from './dungeon/loadout.js';
 import { wardrobeHtml, outfitShopHtml, bindWardrobe, setTipHtml } from './equip/wardrobe.js';
 import { SFX, AUDIO, setBgm, setSfx, setBgmVolume, setSfxVolume, pushScene, popScene } from './audio.js';
@@ -411,7 +411,7 @@ function pCraft() {
 function pRack() {
   const L = [...S.rack].sort((a, b) => b.g0 - a.g0 || b.rough - a.rough), cap = G.rackCap();
   document.querySelector('#dock [data-id=craft]')?.classList.remove('nb');
-  let h = `<p class="rackLead">도제가 모양까지 잡아 둔 쇠예요. 담금질로 마무리하면 값이 몇 배로 뛰어요.</p>`;
+  let h = `<p class="rackLead">도제가 모양까지 잡아 둔 쇠예요. 담금질하고 뜨임 색을 맞춰 마무리하면 값이 몇 배로 뛰어요.</p>`;
   if (!L.length) return h + `<div class="rackEmpty">${S.up.appr > 0 ? '선반이 비었어요 — 도제가 결 좋은 쇠를 뽑으면 여기 올려 둬요' : '도제를 들이면 고급 이상 반제품이 여기 쌓여요'}</div>`;
   h += `<div class="rackList">${L.map(b => {
     const gr = GRADES[b.g0], est = G.baseValue(b, b.g0, b.rough * 0.4 + 0.54), fm = G.finMastery(b.bp), qk = G.canQuickFinish(b);
@@ -460,6 +460,29 @@ export function finishQuenchGame(diff, anchor) {
       if (t0 == null) return null;
       const d = Math.abs(this.x - c); return { score: d < hw * 0.4 ? 1 : d < hw ? 0.75 : Math.max(0.15, 0.5 - d * 2) };
     } }).then(score => { removeEventListener('keydown', keyH); return { score, proc: proc || 'oil' }; });
+}
+/* 뜨임 색 눈금 (css --gg-temper · forgeitem tmpCol 과 같은 흐름) — 안내 글의 작은 색 조각용 */
+const TSTOPS = [[0, '#b0b4b8'], [0.12, '#ded4b6'], [0.25, '#e2c478'], [0.39, '#ce983e'], [0.52, '#9c5c30'], [0.61, '#7c3e52'], [0.69, '#603a84'], [0.8, '#344e96'], [0.92, '#607c98'], [1.05, '#848e96']];
+const temperCss = x => { let i = 0; while (i < TSTOPS.length - 2 && x > TSTOPS[i + 1][0]) i++; const [a, ca] = TSTOPS[i], [b, cb] = TSTOPS[i + 1]; return new THREE.Color(ca).lerp(new THREE.Color(cb), Math.max(0, Math.min(1, (x - a) / (b - a)))).getStyle(); };
+/** 뜨임 색: 다 식힌 쇠를 따뜻한 모루에 눕히면 색 띠가 짚색 → 금빛 → 구릿빛 → 보라 → 청색으로 기어간다.
+ *  물건에 알맞은 색이 날 가운데에 오면 Space(한 번). 안 누르면 끝까지 가서 지나침. 약 3~6초 */
+export function temperGame(bp, diff) {
+  const c = G.temperTarget(bp), edge = G.temperIsEdge(bp), hw = 0.085 * Math.min(1.25, diff) * skillW(), T = 5.4, lead = 0.6;
+  const nm = G.temperName(c);
+  let X = -0.06;
+  const sc = x => { if (edge && x >= TEMPER.blue) return 0.2; const d = Math.abs(x - c); return d < hw * 0.4 ? 1 : d < hw ? 0.75 : Math.max(0.2, 0.6 - (d - hw) * 2.2); };
+  return miniLoop({ kind: 'temper', hold: 380,
+    html: `<div class="mg temper">${gTitle('temper', '뜨임 색', '마무리')}
+      <div class="gScale h">${gScale(false, true)}<div class="bar2">${gZone(false, c, hw)}<div class="needle"></div></div></div>
+      <div class="mgH"><i class="tSw" style="--tc:${temperCss(c)}"></i>${BP[bp].name} · ${G.temperWhy(bp)}엔 <b>${nm}</b> — 그 색이 날 가운데 오면 <kbd>Space</kbd></div></div>`,
+    frame(t, box) {
+      const u = Math.max(0, t - lead) / T, x = -0.06 + 1.1 * u * (0.8 + 0.2 * u);   // 처음엔 느긋하게, 뒤로 갈수록 조금 빨리(진짜 뜨임처럼)
+      X = x; (this.nd ||= box.querySelector('.needle')).style.left = Math.max(0, Math.min(1, x)) * 100 + '%';
+      mgw('temper', { x, c, hw });
+      if (x >= 1.04) return { score: sc(x) };
+    },
+    press() { return X < 0.05 ? null : { score: sc(X) }; },   // 색이 오르기 전 누름(담금질 때 누른 손)은 무시
+  }).then(score => ({ score, x: X, soft: edge && X >= TEMPER.blue }));
 }
 
 function pHunt() {
@@ -972,6 +995,7 @@ function centerMg(box) {
   el.style.left = '50%';
   if (el.classList.contains('ring')) { el.style.top = Math.round(innerHeight * 0.46) + 'px'; return; }   // 원 과녁: 중심 기준
   const h = el.offsetHeight || 300;
+  if (el.classList.contains('temper')) { el.style.top = Math.max(64, innerHeight - h - Math.max(28, innerHeight * 0.05)) + 'px'; return; }   // 뜨임: 쇠 색을 봐야 하므로 화면 아래
   el.style.top = Math.max(64, Math.round((innerHeight - h) / 2 - innerHeight * 0.03)) + 'px';
 }
 function miniLoop(setup) {
@@ -1026,13 +1050,14 @@ const GLYPH = {
   grind: '<path d="M1.6 12.4 11.2 2.8l2.6-.6-.6 2.6-9.6 9.6z"/><path class="gL" d="M3.4 10.6l2 2"/>',
   dent: '<path d="M8 1.4 13.4 3.4v4.2c0 3.4-2.3 5.6-5.4 7-3.1-1.4-5.4-3.6-5.4-7V3.4z"/>',
   set: '<path d="M4.4 2.4h7.2L14.4 6 8 14 1.6 6z"/><path class="gL" d="M1.6 6h12.8M6 2.4 8 6l2-3.6M8 6v8"/>',
+  temper: '<path d="M1.4 11.8h11.2l2-1.1v2.2l-2 1.1H1.4z"/><path class="gL" d="M4.6 9.2c-.8-.9.8-1.8 0-2.7s.8-1.8 0-2.7M8.4 9.2c-.8-.9.8-1.8 0-2.7s.8-1.8 0-2.7"/>',
 };
 const glyph = k => `<svg class="gI" viewBox="0 0 16 16" aria-hidden="true">${GLYPH[k] || ''}</svg>`;
 const gTitle = (k, name, sub = '') => `<div class="mgT">${glyph(k)}<span>${name}</span>${sub ? `<small>${sub}</small>` : ''}</div>`;
 // 눈금 SVG — vert: 가열(아래 0 → 위 1), 가로: 담금질(왼쪽 뜨거움 → 오른쪽 강철)
 const GSCALE = {};
-function gScale(vert) {
-  const k = vert ? 'v' : 'h'; if (GSCALE[k]) return GSCALE[k];
+function gScale(vert, temper = false) {
+  const k = vert ? 'v' : temper ? 't' : 'h'; if (GSCALE[k]) return GSCALE[k];
   let s = '';
   const defs = '<defs><linearGradient id="gBr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4e2b0"/><stop offset=".45" stop-color="#c9a25c"/><stop offset=".55" stop-color="#8a6630"/><stop offset="1" stop-color="#d8b874"/></linearGradient></defs>';
   if (vert) {   // 관: x 44..56, y 8..208 (높이 200)
@@ -1041,7 +1066,7 @@ function gScale(vert) {
     s = `<svg class="gSvg" viewBox="0 0 96 216" width="96" height="216" aria-hidden="true">${defs}<rect class="gCap" x="41" y="2" width="18" height="6" rx="1"/><rect class="gCap" x="41" y="208" width="18" height="6" rx="1"/><rect class="gFrame" x="43.5" y="7.5" width="13" height="201" rx="1"/><path class="gSpine" d="M60 8v200"/>${s}</svg>`;
   } else {      // 관: x 10..290, y 20..30 (너비 280)
     for (let i = 0; i <= 40; i++) { const x = 10 + i * 7, mj = i % 10 === 0, md = i % 5 === 0; s += `<path class="${mj ? 'tM' : md ? 'tm' : 'tn'}" d="M${x} 16v-${mj ? 8 : md ? 5.5 : 3}"/>`; }
-    for (const [v, n] of [[0.06, '황백'], [0.3, '주황'], [0.52, '선홍'], [0.74, '암적'], [0.95, '강철']]) s += `<text x="${10 + v * 280}" y="48" text-anchor="middle">${n}</text>`;
+    for (const [v, n] of temper ? TEMPER.marks : [[0.06, '황백'], [0.3, '주황'], [0.52, '선홍'], [0.74, '암적'], [0.95, '강철']]) s += `<text x="${10 + v * 280}" y="48" text-anchor="middle">${n}</text>`;
     s = `<svg class="gSvg" viewBox="0 0 300 52" width="300" height="52" aria-hidden="true">${defs}<rect class="gCap" x="4" y="17" width="6" height="16" rx="1"/><rect class="gCap" x="290" y="17" width="6" height="16" rx="1"/><rect class="gFrame" x="9.5" y="19.5" width="281" height="11" rx="1"/><path class="gSpine" d="M10 16h280"/>${s}</svg>`;
   }
   return (GSCALE[k] = s);

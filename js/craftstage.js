@@ -186,7 +186,7 @@ function setStage(i) {
 export function begin(sel, stage = 0) {   // stage 3 = 도제가 모양을 잡아 둔 반제품(마무리용)
   end(true);
   S.on = true; S.sel = sel; S.heat = 0.25; S.cool = 0; S.k = 0; S.tilt = 0; S.sq = 0; S.sqV = 0;
-  S.quenching = false; S.dip = null;   // 지난 담금질 상태가 남으면 다음 단조의 쇠가 처음부터 식어 버렸음
+  S.quenching = false; S.dip = null; S.tmp = null;   // 지난 담금질·뜨임 상태가 남으면 다음 단조의 쇠가 처음부터 식어 버렸음
   S.m = buildMetal(sel); setStage(stage);
   const fp = W.firePos || v3(-3.7, 0.5, -2.05);
   // 리네는 화덕 앞 옆자리에서 집게로 쇠를 불 속에 넣고 있다 (카메라는 옆얼굴 쪽)
@@ -470,6 +470,12 @@ function barTilt(obj, pos) {   // 레일: 길이 방향 = 쇠 길이 방향(월�
   _by.crossVectors(_n, _bx);
   obj.quaternion.setFromRotationMatrix(_bm.makeBasis(_bx, _by, _n));
 }
+/** 지금 모양(단계)의 앞쪽 가장자리 월드 z — 단계마다 한 번 재서 쇠 위치에 더한다 */
+function frontZ() {
+  const u = S.m.userData, k = 'fz' + S.stage;
+  if (u[k] == null) { S.m.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(u.stages[S.stage]); u[k] = b.isEmpty() ? 0.04 : b.max.z - S.m.position.z; }
+  return S.m.position.z + u[k];
+}
 function drawInd(dt) {
   if (!S.ind) S.ind = buildInd();
   const I = S.ind; hideInd();
@@ -494,7 +500,10 @@ function drawInd(dt) {
     R.uMode.value = 0; R.uT.value = st.target * R0 / Q; R.uTol.value = st.tol * R0 / Q; R.uR.value = Math.max(0, st.r) * R0 / Q;
     R.uNear.value += ((near ? 1 : 0) - R.uNear.value) * Math.min(1, dt * 18);
   } else if (S.kind === 'grind' || S.kind === 'set') {
-    const c = metalPoint(0.5, 0); I.g.position.copy(c).add(v3(0, 0.012, 0.02)); barTilt(I.g, c);
+    const c = metalPoint(0.5, 0);
+    // 날 세우기 레일은 쇠 앞(카메라 쪽) 모루 윗면 가장자리에 자처럼 놓는다 — 쇠 위에 뜨면 뒷날을 가렸음
+    if (S.kind === 'grind') { I.g.position.set(c.x, c.y - 0.022, frontZ() + 0.045); barTilt(I.g, I.g.position); }
+    else { I.g.position.copy(c).add(v3(0, 0.012, 0.02)); barTilt(I.g, c); }
     const set = S.kind === 'set', Wd = L + 0.03, H = 0.06;
     I.bar.visible = true; I.bar.position.set(0, 0, 0); I.bar.scale.set(Wd, H, 1);
     B.uMode.value = set ? 1 : 0; B.uL.value = L; B.uW.value = Wd; B.uH.value = H;
@@ -526,6 +535,7 @@ function onMg(ev, st) {
   if (ev === 'end') { if (S.zoom && S.phase !== 'recoil') zoomOut(0.35); return; }
   if (ev === 'heat') { S.heat = lerp(0.2, 1, clamp(st.x, 0, 1)); return; }
   if (ev === 'quench') { S.heat = lerp(0.92, 0.18, clamp(st.x, 0, 1)); return; }   // 게이지 색 = 쇠 색
+  if (ev === 'temper') { if (S.tmp && !S.tmp.done) S.tmp.x = st.x; return; }      // 게이지 바늘 = 쇠 가운데 색
   S.st = st;
   // 이번에 칠 곳(자국·보석 홈)을 집게로 망치 바로 아래로
   if (!S.slid && S.m) {
@@ -568,6 +578,28 @@ export function quench(pos) {
 }
 export function drop() { S.dip = null; if (S.m) { S.m.removeFromParent(); } }
 
+/* ---------- 뜨임 색 (반제품 마무리 2공정) ----------
+   물에서 건진 쇠를 따뜻한 모루에 눕히면 산화막 색 띠가 슴베 쪽에서 끝 쪽으로 천천히 기어간다(forgeitem 셰이더 uTmp).
+   판정은 ui.temperGame이 내고 여기서는 쇠 색·카메라만 */
+export function temperBegin() {
+  if (!S.m) return;
+  S.dip = null; S.quenching = false; S.heat = 0; S.inFire = null;
+  if (S.tongs) S.tongs.visible = false;
+  place(); S.cool = 0; S.tilt = 0; S.sq = 0; S.sqV = 0;   // place()는 식는 쇠(cool)로 두므로 끈다 — 다 식은 쇠
+  S.m.position.z += 0.1;   // 타격점(모루 뒤쪽)보다 앞, 모루 면 가운데에 눕힌다(근접 샷에서 모루 뒤로 떠 보이지 않게)
+  S.tmp = { x: -0.15, on: 0 };
+  MGW.dieg = false; S.kind = null; hideInd();
+  temperShot();
+}
+function temperShot() {
+  const c = W.cam; if (!c || !S.m) return;
+  const a = S.m.position, por = innerWidth < innerHeight;
+  // 쇠 앞쪽 위에서 내려다보는 근접 샷: 넓은 면(색 띠)이 잘 보이고, 아래쪽엔 게이지 자리
+  c.tLook.set(a.x, a.y - (por ? 0.1 : 0.035), a.z);
+  c.tPos.set(a.x + 0.03, a.y + (por ? 0.7 : 0.4), a.z + (por ? 0.5 : 0.5)); c.tFov = por ? 48 : 29;
+}
+export function temperEnd() { if (S.tmp) S.tmp.done = true; }
+
 export function end(silent) {
   MGW.on = null; MGW.dieg = false; clearTimeout(zoomT); S.zoom = null; S.inFire = null; W.fireDim = 1;
   if (S.tongs) S.tongs.removeFromParent();
@@ -575,7 +607,7 @@ export function end(silent) {
   if (S.ind) { S.ind.g.removeFromParent(); S.ind.gem.removeFromParent(); S.ind = null; }
   if (S.m) { S.m.removeFromParent(); S.m.userData.fx?.dispose(); S.m = null; }   // 이번 단조에서 만든 막대 지오메트리·달군 쇠 재질만 정리(모델 원본은 공유)
   if (S.rig && S.act) { try { S.rig.stopOneShot(0.2); } catch (e) {} }
-  S.act = null; S.phase = 'idle'; S.on = false; S.kind = null;
+  S.act = null; S.phase = 'idle'; S.on = false; S.kind = null; S.tmp = null;
   if (S.settle) { const r = S.settle; S.settle = null; r(); }
   if (!silent) focus(false);
 }
@@ -591,6 +623,7 @@ export function tick(dt) {
   heatColor(S.heat, u.mat, u.steel);
   if (S.heat > 0.3) u.mat.emissiveIntensity *= 1 + 0.06 * Math.sin(S.t * 7.3) + 0.03 * Math.sin(S.t * 17.1);   // 달군 쇠의 은은한 일렁임
   u.fx?.sync(S.heat);   // 열 색 → 모든 조각의 공유 유니폼
+  if (S.tmp) { S.tmp.on = Math.min(1, S.tmp.on + dt * 2.5); u.fx?.temper(S.tmp.x, S.tmp.on); }
   W.fireDim = lerp(W.fireDim ?? 1, S.inFire ? 0.5 : 1, Math.min(1, dt * 4));   // 화덕 옆 근접 샷: 불빛 절반(눈부심 금지)
   tickTongs(); tickRunes(dt);
   if (S.dip) {   // 담금질: 0.12초 만에 수면으로, 이어서 천천히 가라앉음
