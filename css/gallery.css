@@ -1,0 +1,86 @@
+/* 내 작품 갤러리 + 사진 모드 (js/gallery.js) — 흑단·황동, 모서리 2~4px, 절제된 빛 */
+#galBox{position:fixed;right:16px;top:12px;z-index:40;display:flex;flex-direction:column;
+  max-height:calc((100vh - 108px) / calc(var(--ui-scale) * var(--ui-user, 1)));
+  width:min(392px,calc(100vw / calc(var(--ui-scale) * var(--ui-user, 1)) - 32px));zoom:calc(var(--ui-scale) * var(--ui-user, 1));
+  background:linear-gradient(180deg,rgba(28,21,16,.97),rgba(18,13,10,.97));border-radius:4px;color:var(--fg-ink);
+  box-shadow:inset 0 0 0 1px var(--fg-brassD),0 12px 40px rgba(0,0,0,.55);animation:fgIn .24s var(--cz-ease);overflow:hidden}
+#galBox.hidden{display:none}
+#galBox::before{content:'';position:absolute;inset:4px;border:1px solid rgba(201,162,92,.12);border-radius:2px;pointer-events:none;z-index:3;
+  background:
+    linear-gradient(var(--fg-brass),var(--fg-brass)) 0 0/10px 1px no-repeat,linear-gradient(var(--fg-brass),var(--fg-brass)) 0 0/1px 10px no-repeat,
+    linear-gradient(var(--fg-brass),var(--fg-brass)) 100% 0/10px 1px no-repeat,linear-gradient(var(--fg-brass),var(--fg-brass)) 100% 0/1px 10px no-repeat,
+    linear-gradient(var(--fg-brass),var(--fg-brass)) 0 100%/10px 1px no-repeat,linear-gradient(var(--fg-brass),var(--fg-brass)) 0 100%/1px 10px no-repeat,
+    linear-gradient(var(--fg-brass),var(--fg-brass)) 100% 100%/10px 1px no-repeat,linear-gradient(var(--fg-brass),var(--fg-brass)) 100% 100%/1px 10px no-repeat}
+.galHd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 10px 9px 16px;flex:none;
+  background:linear-gradient(180deg,rgba(201,162,92,.10),rgba(201,162,92,0));border-bottom:1px solid var(--fg-brassL)}
+.galHd h2{margin:0;display:flex;align-items:center;gap:6px;font:600 17px/1.2 var(--fg-serif);color:var(--fg-brass2);letter-spacing:.04em;white-space:nowrap}
+.galHdBtns{display:flex;gap:5px}
+.galIco,.galBack{width:28px;height:28px;display:grid;place-items:center;padding:0;border:0;border-radius:2px;background:transparent;color:var(--fg-ink2);
+  box-shadow:inset 0 0 0 1px var(--fg-brassD);font-size:13px;cursor:var(--cur-hand,pointer)}
+.galBack{width:24px;height:24px;font-size:18px;line-height:1;color:var(--fg-brass2)}
+.galIco:hover,.galBack:hover{background:rgba(201,162,92,.12);color:#fff}
+.galBar{display:flex;align-items:center;gap:8px;padding:9px 12px 7px;flex:none}
+.galChips{display:flex;flex-wrap:wrap;gap:4px;flex:1;min-width:0}
+.galChips button{padding:3px 7px;border:0;border-radius:2px;background:rgba(201,162,92,.06);color:var(--fg-ink2);font:500 11.5px/1.3 var(--fb);
+  box-shadow:inset 0 0 0 1px var(--fg-brassL);cursor:var(--cur-hand,pointer);white-space:nowrap}
+.galChips button:hover{color:var(--fg-ink)}
+.galChips button.on{background:rgba(201,162,92,.18);color:var(--fg-brass2);box-shadow:inset 0 0 0 1px var(--fg-brassD)}
+.galCnt{flex:none;font-size:11px;color:var(--fg-dim);white-space:nowrap}
+.galGrid{flex:0 1 auto;min-height:0;overflow:auto;padding:4px 12px 14px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;align-content:start;
+  scrollbar-width:thin;scrollbar-color:rgba(201,162,92,.35) transparent}
+.galCell{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:4px 4px 5px;border:0;border-radius:3px;min-width:0;
+  background:linear-gradient(180deg,rgba(255,240,215,.035),rgba(0,0,0,.12));box-shadow:inset 0 0 0 1px var(--fg-brassL);color:var(--fg-ink);cursor:var(--cur-hand,pointer);text-align:left}
+.galCell::after{content:'';position:absolute;left:4px;right:4px;bottom:0;height:2px;background:var(--gc);opacity:.75;border-radius:1px}
+.galCell:hover{box-shadow:inset 0 0 0 1px var(--fg-brassD);background:linear-gradient(180deg,rgba(255,240,215,.07),rgba(0,0,0,.08))}
+.galTh{display:block;aspect-ratio:1;border-radius:2px;background:radial-gradient(70% 70% at 50% 45%,color-mix(in srgb,var(--gc) 16%,#2a2018),#14100c) center/contain no-repeat;
+  background-size:contain}
+.galTh[style*="url"]{background-color:#16110d}
+.galCell b{font:500 11px/1.25 var(--fb);color:var(--fg-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.galCell small{display:flex;align-items:center;gap:3px;font-size:10px;line-height:1.2;color:var(--gc);white-space:nowrap}
+.galSw{display:inline-block;width:9px;height:9px;border-radius:1px;vertical-align:-1px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.35)}
+.galEmpty{grid-column:1/-1;margin:24px 6px;text-align:center;color:var(--fg-ink2);font-size:13px;line-height:1.6}
+.galEmpty small{color:var(--fg-dim);font-size:11.5px}
+/* 상세: 받침대 쇼케이스 + 기록 */
+.galDet{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;overflow:auto;scrollbar-width:thin}
+.galStage{position:relative;flex:none;height:min(270px,34vh);background:radial-gradient(70% 60% at 50% 45%,color-mix(in srgb,var(--gc) 13%,#2a2018),#16110d 72%,#0f0b08);
+  border-bottom:1px solid var(--fg-brassL)}
+.galInfo{padding:12px 16px 14px}
+.galInfo h3{margin:0 0 6px;font:600 17px/1.3 var(--fg-serif);color:var(--fg-ink);letter-spacing:.02em;word-break:keep-all}
+.galMeta{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+.galMeta span,.galMeta em{padding:2px 6px;border-radius:2px;font:500 11px/1.3 var(--fb);font-style:normal;color:var(--fg-ink2);box-shadow:inset 0 0 0 1px var(--fg-brassL)}
+.galMeta .galG{color:var(--gc);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gc) 45%,transparent)}
+.galInfo dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0 0 12px;font-size:12.5px}
+.galInfo dt{color:var(--fg-dim)}
+.galInfo dd{margin:0;color:var(--fg-ink);display:flex;align-items:center;gap:6px;min-width:0;word-break:keep-all}
+.galQ{display:inline-block;width:72px;height:4px;border-radius:1px;background:rgba(201,162,92,.14);overflow:hidden}
+.galQ i{display:block;height:100%;background:linear-gradient(90deg,#8f6f3c,var(--fg-brass2))}
+.galDim{color:var(--fg-dim)}
+.galPhotoBtn{width:100%;padding:8px 10px;border:0;border-radius:3px;background:rgba(201,162,92,.12);color:var(--fg-brass2);font:600 13px/1.2 var(--fb);
+  box-shadow:inset 0 0 0 1px var(--fg-brassD);cursor:var(--cur-hand,pointer)}
+.galPhotoBtn:hover{background:rgba(201,162,92,.2);color:#fff3dc}
+
+/* ---------- 사진 모드 ---------- */
+body.galPhoto>*:not(#gl):not(#galPhoto):not(#galHit):not(#galVig):not(script){visibility:hidden!important}
+body.galPhoto #ui *{visibility:hidden!important}
+#galHit{position:fixed;inset:0;z-index:90;cursor:grab;touch-action:none}
+#galHit.drag{cursor:grabbing}
+#galVig{--vig:0;position:fixed;inset:0;z-index:89;pointer-events:none;
+  background:radial-gradient(ellipse at center,rgba(18,11,7,0) 46%,rgba(18,11,7,var(--vig)) 100%)}
+#galVig.shut::after{content:'';position:absolute;inset:0;background:#fff8ec;animation:galShut .32s ease-out both}
+@keyframes galShut{from{opacity:.22}to{opacity:0}}
+#galPhoto{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:91;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 14px;
+  max-width:calc(100vw - 24px);padding:7px 10px 6px;border-radius:3px;background:rgba(17,12,9,.86);box-shadow:inset 0 0 0 1px var(--fg-brassD),0 8px 24px rgba(0,0,0,.45);
+  color:var(--fg-ink);font:500 12px/1.2 var(--fb);transition:opacity .2s;zoom:calc(var(--ui-user, 1))}
+body.galBarOff #galPhoto{opacity:0;pointer-events:none}
+.gpGrp{display:flex;align-items:center;gap:3px}
+.gpK{margin-right:3px;font:600 11.5px/1 var(--fg-serif);color:var(--fg-brass);letter-spacing:.04em}
+#galPhoto button{padding:4px 8px;border:0;border-radius:2px;background:transparent;color:var(--fg-ink2);font:500 12px/1.2 var(--fb);white-space:nowrap;
+  box-shadow:inset 0 0 0 1px var(--fg-brassL);cursor:var(--cur-hand,pointer)}
+#galPhoto button:hover:not(:disabled){color:var(--fg-ink);background:rgba(201,162,92,.08)}
+#galPhoto button.on{color:var(--fg-brass2);background:rgba(201,162,92,.18);box-shadow:inset 0 0 0 1px var(--fg-brassD)}
+#galPhoto button:disabled{opacity:.45;cursor:default}
+#galPhoto .gpSave{color:#1a120c;background:linear-gradient(180deg,var(--fg-brass2),var(--fg-brass));box-shadow:none;font-weight:600}
+#galPhoto .gpSave:hover:not(:disabled){background:linear-gradient(180deg,#f0d7a2,var(--fg-brass2));color:#1a120c}
+#galPhoto kbd{margin-left:3px;padding:0 3px;border-radius:2px;font:500 10px/1.4 var(--fb);color:var(--fg-dim);box-shadow:inset 0 0 0 1px var(--fg-brassL)}
+.gpHint{flex-basis:100%;text-align:center;font-size:10.5px;color:var(--fg-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:760px){#galBox{left:8px;right:8px;width:auto}.galGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}

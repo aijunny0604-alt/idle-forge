@@ -740,6 +740,7 @@ export function updateWorld(dt) {
   if (c.shake > 0) { const a = c.shake * (0.35 + 0.65 * sw); W.camera.position.x += R(-1, 1) * a; W.camera.position.y += R(-1, 1) * a; c.shake = Math.max(0, c.shake - dt * 0.6); }
   const fov = c.tFov || 30; if (Math.abs(W.camera.fov - fov) > 0.01) { W.camera.fov += (fov - W.camera.fov) * Math.min(1, dt * 4); W.camera.updateProjectionMatrix(); }
   W.camera.lookAt(_cl);
+  W.camHook?.(dt);   // 사진 모드(js/gallery.js): 자유 궤도 카메라가 W.cam(프리셋 상태)은 그대로 두고 화면 카메라만 덮어쓴다
   updateFx(dt);
 }
 const _cd = new THREE.Vector3(), _cl = new THREE.Vector3();
