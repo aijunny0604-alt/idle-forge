@@ -51,6 +51,7 @@ window.bake = async (o) => {
   o = { yaw: 55, pitch: 8, frames: 1, warm: 2, w: 768, h: 768, unit: 2.1, foot: 0.08, ...o };
   for (const k in people) people[k].root.removeFromParent();
   const p = await person(o.name, o.held); scene.add(p.root); p.root.rotation.y = THREE.MathUtils.degToRad(o.yaw);
+  p.root.traverse(q => { if (q.name === 'acc_headband') q.visible = false; for (const m of [q.material].flat()) if (o.tuck && m && /body.*skin|skin.*body/i.test(m.name || '')) { m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = 40000; } });   // 떠 보이는 머리띠 제거, 옷을 뚫는 살은 뒤로
   R3.setSize(o.w, o.h); const asp = o.w / o.h;
   Object.assign(cam, { left: -o.unit * asp / 2, right: o.unit * asp / 2, top: o.unit * (1 - o.foot), bottom: -o.unit * o.foot }); cam.updateProjectionMatrix();
   const pt = THREE.MathUtils.degToRad(o.pitch); cam.position.set(0, Math.sin(pt) * 10, Math.cos(pt) * 10); cam.lookAt(0, 0, 0);
@@ -180,6 +181,7 @@ window.bakeObj = async (o) => {
   r.k = { len: bx.max.x - bx.min.x, hgt: bx.max.y - bx.min.y }; return [r];
 };
 window.freshPerson = () => { for (const k in people) { people[k].root.removeFromParent(); delete people[k]; } };
+window.meshList = async n => { const r = []; (await person(n)).root.traverse(q => { if (q.isMesh) r.push([q.name || '-', q.geometry.type, q.geometry.attributes.position.count, q.visible ? 1 : 0, [q.material].flat().map(m => (m.name || '') + '#' + (m.color?.getHexString() || '')).join('/'), '<' + q.parent.name].join(' ')); }); return r; };
 window.info = () => ({ clips: Object.keys(CH.clips), CLIP, models: Object.keys(CH.models) });
 window.ready = true;
 </script>

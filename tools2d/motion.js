@@ -121,4 +121,14 @@ function carryLayer(R, u) {
   walkLayer(R, u); const b = S(u * T * 2 + 0.6) * 0.03; R.rotBone('N_chest', Y, -0.14); R.rotBone('N_spine', X, -0.07);
   aim(R, 'N_leftUpperArm', 'N_leftLowerArm', 0.26, -0.68 + b, 0.62); aim(R, 'N_leftLowerArm', 'N_leftHand', -0.02, 0.10 + b * 1.6, 1);
 }
-export const LAYERS = { carry: carryLayer, idle: idleLayer, swing: swingLayer, heat: heatLayer, quench: quenchLayer, cheer: cheerLayer, walk: walkLayer };
+/* 손님 서 있기: 한 손은 허리띠, 한 손은 편히. 이따금 화덕 쪽을 봄 */
+function standLayer(R, u) {
+  const b = S(u * T * 2), b2 = S(u * T * 2 - 0.7), s = S(u * T); R.hipShift(0.012 * s, -0.004 + 0.003 * b, 0); R.rotBone('N_hips', Z, 0.02 + 0.014 * s); R.rotBone('N_spine', Z, -0.03 - 0.02 * s);
+  R.rotBone('N_chest', X, -0.018 * b); R.rotBone('N_upperChest', X, -0.02 * b); R.rotBone('N_leftUpperLeg', Z, -0.06); R.rotBone('N_rightUpperLeg', Z, 0.06);
+  aim(R, 'N_rightUpperArm', 'N_rightLowerArm', -0.24, -0.96, 0.02 + 0.02 * b2); aim(R, 'N_rightLowerArm', 'N_rightHand', -0.08, -0.96, 0.26);
+  aim(R, 'N_leftUpperArm', 'N_leftLowerArm', 0.50, -0.84, -0.10); aim(R, 'N_leftLowerArm', 'N_leftHand', -0.60, -0.42, 0.62);
+  R.rotBone('N_neck', X, -0.10); R.rotBone('N_head', X, -0.08 + 0.02 * S(u * T + 1)); R.rotBone('N_head', Y, 0.12 * S(u * T + 0.6)); R.rotBone('N_head', Z, 0.03 * S(u * T + 2));
+}
+/* 손님 걷기: 고개를 들고 */
+function strollLayer(R, u) { R.rotBone('N_chest', Y, 0.05 * S(u * T)); R.rotBone('N_neck', X, -0.12); R.rotBone('N_head', X, -0.12 + 0.015 * S(u * T * 2)); }
+export const LAYERS = { stand: standLayer, stroll: strollLayer, carry: carryLayer, idle: idleLayer, swing: swingLayer, heat: heatLayer, quench: quenchLayer, cheer: cheerLayer, walk: walkLayer };
