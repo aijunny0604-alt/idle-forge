@@ -15,14 +15,14 @@ body::after{content:'';position:fixed;inset:0;background:var(--ink);pointer-even
 #card .wide{max-width:560px}.sk{display:flex;flex-direction:column;gap:9px;margin-top:18px}.sk button{text-align:left;padding:13px 20px;display:flex;justify-content:space-between;gap:30px;align-items:baseline}.sk b{font-size:19px}.sk span{font-size:15px;opacity:.8}
 .play #title{opacity:0;transform:translateY(14px);pointer-events:none}
 button{font:inherit;font-size:18px;color:var(--cream);background:rgba(18,11,13,.62);border:1px solid rgba(216,171,98,.55);border-radius:3px;padding:11px 26px;cursor:pointer;transition:background .2s,border-color .2s}button:hover,button:focus-visible{background:rgba(120,58,22,.72);border-color:var(--gold);outline:0}
-#say{position:fixed;left:0;right:0;bottom:0;padding:60px 0 2.2vh;background:linear-gradient(transparent,rgba(10,6,8,.72));text-align:center;opacity:0;transition:opacity .35s;text-shadow:0 2px 12px #000,0 0 3px #000}#say.on{opacity:1}#say b{display:block;font-size:23px;font-weight:700;letter-spacing:.03em}#say span{display:block;margin-top:3px;font-size:16px;opacity:.95}
+#say{pointer-events:none;position:fixed;left:0;right:0;bottom:0;padding:60px 0 2.2vh;background:linear-gradient(transparent,rgba(10,6,8,.72));text-align:center;opacity:0;transition:opacity .35s;text-shadow:0 2px 12px #000,0 0 3px #000}#say.on{opacity:1}#say b{display:block;font-size:23px;font-weight:700;letter-spacing:.03em}#say span{display:block;margin-top:3px;font-size:16px;opacity:.95}
 .pop{position:absolute;transform:translate(-50%,-50%);font-size:30px;font-weight:700;letter-spacing:.06em;text-shadow:0 2px 10px #000,0 0 2px #000;animation:pp 1.05s cubic-bezier(.2,.9,.3,1) forwards}.pop.p{color:#ffe2a0;font-size:40px}.pop.g{color:#f0c07a}.pop.o{color:#d8cbb8;font-size:25px}.pop.m{color:#9d97a4;font-size:23px}
 @keyframes pp{0%{opacity:0;transform:translate(-50%,-10%) scale(.8)}14%{opacity:1;transform:translate(-50%,-58%) scale(1.07)}28%{transform:translate(-50%,-60%) scale(1)}72%{opacity:1}100%{opacity:0;transform:translate(-50%,-105%)}}
 #card{position:fixed;inset:0;padding-left:12vw;display:flex;align-items:center;justify-content:center;gap:clamp(24px,5vw,80px);opacity:0;pointer-events:none;transition:opacity .5s}#card.on{opacity:1;pointer-events:auto}#card img{height:min(68vh,640px);filter:drop-shadow(0 14px 26px rgba(0,0,0,.7));transform:rotate(9deg)}
 #card>div{max-width:380px}#card small{font-size:16px;letter-spacing:.08em}#card h2{margin:6px 0 10px;font-size:34px;line-height:1.25}#card p{margin:0 0 20px;opacity:.78;line-height:1.6}#card dl{display:grid;grid-template-columns:auto 1fr;gap:7px 22px;margin:0 0 26px;padding:14px 0;border-block:1px solid rgba(216,171,98,.3)}#card dt{opacity:.66}#card dd{margin:0;text-align:right}
 </style></head>
 <body><canvas id="c"></canvas><canvas id="g"></canvas><div id="hud"></div>
-<div id="top"></div><div id="order"></div><div id="day"></div><div id="talk"></div><div id="hint"></div><button id="leave">내려놓기</button>
+<div id="top"></div><div id="order"></div><div id="day"></div><div id="talk"></div><button id="leave">내려놓기</button>
 <div id="title"><h1>망치 하나로</h1><p>식어가는 마을, 마지막 화덕</p><button id="start">화덕에 불 지피기</button> <button id="cont" hidden></button></div>
 <div id="say"></div><div id="card"></div>
 <script type="module" src="./js25/main.js"></script></body></html>

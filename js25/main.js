@@ -46,17 +46,16 @@ const pop = (txt, cls, v) => { const s = S.toScreen(v), d = document.createEleme
 const KEY = 'hammer-25d', fresh = () => ({ day: 0, gold: 0, stars: 0, max: 0, sk: [], best: null });
 let V = fresh(); const load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }, save = () => { try { localStorage.setItem(KEY, JSON.stringify(V)); } catch {} };
 const has = k => V.sk.includes(k);
-let mode = 'title', job = null, cust = null, queue = [], near = null, near0 = null, moveTo = null, want = null, run = 0;
+let mode = 'title', job = null, cust = null, queue = [], near = null, moveTo = null, want = null, run = 0;
 // job = { o, m:Metal, heat, burn, crack, hits:[], done, q }
-const say = (t, k = '') => { $('#say').innerHTML = t ? `<b>${t}</b>${k ? `<span>${k}</span>` : ''}` : ''; $('#say').classList.toggle('on', !!t); };
+const say = (t, k = '') => { $('#say').innerHTML = (t ? `<b>${t}</b>` : '') + (k ? `<span>${k}</span>` : ''); $('#say').classList.toggle('on', !!(t || k)); };
 const talk = (who, line) => { const e = $('#talk'); e.innerHTML = line ? `<b>${who}</b>${line}` : ''; e.classList.toggle('on', !!line); };
 const stars = n => '<i class="s">' + '★'.repeat(n) + '</i><i class="s0">' + '★'.repeat(5 - n) + '</i>';
 function hud() {
   $('#top').innerHTML = `<b>${V.day + 1}일째</b><span>${G.fmt(V.gold)} 골드</span><span>별 ${V.stars}</span>`; const o = job?.o;
   $('#order').innerHTML = o ? `<h3>${BPN[o.bp]}</h3><p>${WHO[o.who].name} · ${WANT[o.want].t}</p>` : ''; $('#order').classList.toggle('on', !!o && !job.done);
 }
-const guide = () => { if (mode !== 'free') return; if (!job) return say(cust?.ready ? '손님이 기다린다' : '', cust?.ready ? 'WASD · 방향키 · 바닥 클릭으로 이동, 가까이서 E' : ''); if (job.done) return say(`${BPN[job.o.bp]} 완성`, '손님에게 건네기'); const av = job.m.p.reduce((a, b) => a + b) / job.m.d.n;
-  if (job.heat < .45) return say(av > .05 ? '쇠가 식었다' : '쇠를 달굴 차례', '화덕으로'); av > .8 ? say('모양이 잡혔다', '물통에서 담금질하거나 모루에서 더 다듬기') : say('쇠가 달았다', '식기 전에 모루로'); };
+const avg = () => job.m.p.reduce((a, b) => a + b) / job.m.d.n, guide = () => say('');
 
 /* ---------- 조작 ---------- */
 let down = false, press = null, leave = null; const K = new Set(), onP = () => { unlockAudio(); down = true; press && press(); }, offP = () => { down = false; };
@@ -65,30 +64,30 @@ let sx = 0, useMouse = false;
 addEventListener('pointermove', e => { sx = e.clientX; useMouse = true; });
 addEventListener('pointerdown', e => { if (e.target.closest('button')) return; sx = e.clientX; useMouse = true; if (mode === 'free') { unlockAudio(); clickMove(e.clientX, e.clientY); } else onP(); });
 addEventListener('pointerup', offP); addEventListener('blur', () => { offP(); K.clear(); });
-addEventListener('keydown', e => { const c = e.code; if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return; K.add(c); if (MV[c]) { useMouse = false; moveTo = want = null; }
-  if (mode === 'free') { if (c === 'KeyE' || c === 'Space' || c === 'Enter') act(); } else if (c === 'Space' || c === 'KeyE') onP(); if ((c === 'Escape' || c === 'KeyS' || c === 'ArrowDown') && leave) leave(); });
+addEventListener('keydown', e => { const c = e.code; if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return; K.add(c); if (MV[c]) useMouse = false;
+  if (c === 'Space' && mode !== 'free') onP(); if (c === 'Escape' && leave) leave(); });
 addEventListener('keyup', e => { K.delete(e.code); if (e.code === 'Space' || e.code === 'KeyE') offP(); });
 const open = k => k === 'cust' ? !!cust?.ready && (!job || job.done) : !!job && !job.done && (k === 'fire' ? job.heat < .97 : k === 'anvil' ? job.heat > .30 : job.heat > .40 && job.m.p.reduce((a, b) => a + b) / job.m.d.n > .5);
 function clickMove(x, y) {
   let b = null, bd = innerHeight * .15; for (const k in ST) { if (!open(k)) continue; const s = S.toScreen(ST[k].p), d = Math.hypot(s.x - x, (s.y + innerHeight * .05 - y) * .7); if (d < bd) { bd = d; b = k; } }
-  if (b) { want = b; moveTo = { x: ST[b].x, z: ST[b].z }; return; } const f = S.floor(x, y); want = null; if (f) moveTo = { x: clamp(f.x, -2, 2), z: clamp(f.z, -5.9, -4.2) };
+  if (b) { want = b; moveTo = { x: ST[b].x, z: ST[b].z }; }
 }
 const ticks = new Set(), loop = f => new Promise((res, rej) => { let e = 0; const id = run, g = dt => { e += dt; if (id !== run) { ticks.delete(g); return; } if (f(dt, e)) { ticks.delete(g); res(); } }; ticks.add(g); }), wait = s => loop((d, e) => e >= s), anim = (k, o) => new Promise(r => rine.play(k, { loop: false, ...o, done: r }));
+/** 다음 할 일: 걷기는 라인이 알아서, 손님이 누르는 건 망치질뿐. 다른 곳을 누르면 그쪽으로 간다 */
+function nextStop() { if (!job || job.done) return cust?.ready ? 'cust' : null; if (job.force) return 'fire'; return job.goal === 'tub' ? (job.heat < .72 ? 'fire' : 'tub') : job.heat < .5 ? 'fire' : 'anvil'; }
 /** 정해진 자리로 스스로 걷기 */
 async function walk(a, x, z, v = 1.35) { const s0 = a.x, z0 = a.z, D = Math.hypot(x - s0, z - z0) / v; if (D < .03) return; a.flip = x < s0; a.base(a === rine && carrying() ? 'carry' : 'walk'); a.speed = 1; await loop((dt, e) => { const k = Math.min(1, e / D); a.x = lerp(s0, x, k); a.z = lerp(z0, z, k); return k >= 1; }); }
 const carrying = () => !!job;
 function rest() { if (carrying()) { rine.base('carry'); rine.speed = 0; } else rine.base('idle'); }
 function freeMove(dt) {
-  let vx = 0, vz = 0; for (const c of K) if (MV[c]) { vx += MV[c][0]; vz += MV[c][1]; }
-  const sp = (has('feet') ? 1.95 : 1.55); if (moveTo && !vx && !vz) { const dx = moveTo.x - rine.x, dz = moveTo.z - rine.z, d = Math.hypot(dx, dz); if (d < sp * dt * 1.2) { moveTo = null; if (want) { near = want; want = null; return act(); } } else { vx = dx / d; vz = dz / d; } }
+  let vx = 0, vz = 0; if (!moveTo) { const k = nextStop(); if (k && open(k)) { want = k; moveTo = { x: ST[k].x, z: ST[k].z }; } }
+  const sp = (has('feet') ? 2.6 : 2.0); if (moveTo && !vx && !vz) { const dx = moveTo.x - rine.x, dz = moveTo.z - rine.z, d = Math.hypot(dx, dz); if (d < sp * dt * 1.2) { moveTo = null; if (want) { near = want; want = null; return act(); } } else { vx = dx / d; vz = dz / d; } }
   const l = Math.hypot(vx, vz); if (l > .01) { vx /= l; vz /= l; if (Math.abs(vx) > .1) rine.flip = vx < 0; rine.base(carrying() ? 'carry' : 'walk'); rine.speed = sp / 1.4; rine.x += vx * sp * dt; rine.z += vz * sp * .85 * dt; } else rest();
   // 막힌 곳: 모루, 벽
   const ox = (rine.x - AN.x) / .46, oz = (rine.z - AN.z) / .34, o = Math.hypot(ox, oz); if (o < 1 && o > .001) { rine.x = AN.x + ox / o * .46; rine.z = AN.z + oz / o * .34 + (Math.abs(ox) < .3 ? dt : 0); } rine.x = clamp(rine.x, rine.z < -5.1 ? -.85 : -1.35, 2); rine.z = clamp(rine.z, -5.9, -4.2);
-  near = null; let bd = .62; for (const k in ST) if (open(k)) { const d = Math.hypot(rine.x - ST[k].x, (rine.z - ST[k].z) * .9); if (d < bd) { bd = d; near = k; } }
+
 }
-const ACT = { fire: '달구기', anvil: '두드리기', tub: '담금질', cust: '' };
-function drawHint() { const h = $('#hint'); const k = mode === 'free' ? near : null; if (k !== near0) { near0 = k; h.classList.toggle('on', !!k); if (k) h.innerHTML = `<kbd>E</kbd>${k === 'cust' ? (job?.done ? '건네기' : '이야기 듣기') : ACT[k]}`; } if (k) { const s = S.toScreen(ST[k].p); h.style.transform = `translate(${s.x}px,${s.y}px) translate(-50%,-50%)`; } }
-async function act() { const k = near; if (mode !== 'free' || !k || !open(k)) return; mode = 'busy'; moveTo = null; SFX.click(); near0 = null; $('#hint').classList.remove('on'); await ({ fire: heatStep, anvil: hammerStep, tub: quenchStep, cust: job?.done ? handOver : takeOrder })[k](); if (mode === 'busy') { mode = 'free'; guide(); } }
+async function act() { const k = near; if (mode !== 'free' || !k || !open(k)) return; mode = 'busy'; moveTo = null; SFX.click(); await ({ fire: heatStep, anvil: hammerStep, tub: quenchStep, cust: job?.done ? handOver : takeOrder })[k](); if (mode === 'busy') { mode = 'free'; guide(); } }
 const view = () => { S.shot([rine.x * .42, 1.52, -.75], [rine.x * .62, 1.08, -5.3], 33, 1.9); };
 
 /* ---------- 계기: 얇은 호(온도·힘) + 아래쪽 쇠 도면 ---------- */
@@ -130,6 +129,7 @@ async function handOver() {
 
 /* ---------- 달구기 ---------- */
 async function heatStep() {
+  job.force = false;
   S.shot([.75, 1.36, -2.45], [.98, .92, -6.0], 31); if (rine.x < .2 && rine.z < -5.0) await walk(rine, -.3, -4.75); await walk(rine, ST.fire.x, ST.fire.z); rine.flip = false; rine.play('heat'); job.at = 'tip'; mode = 'fire'; SFX.fire();
   say('쇠를 달군다', '누르고 있으면 풀무질 · 밝은 주황에서 놓기'); const lo = .80, hi = .93; ring = { heat: 1, p: FIRE.clone().add(new THREE.Vector3(.10, .12, 0)), r: 165, a0: 1.42, a1: 2.08, v: job.heat, lo, hi }; let ft = 0, vel = 0, on = false, out = false; leave = () => { out = true; }; down = false;
   await loop((dt, e) => { if (down) { on = true; vel = Math.min(has('coal') ? .46 : .34, vel + dt * .6); ft += dt; if (ft > .5) { ft = 0; SFX.fire(); } } else vel *= Math.exp(-dt * 9); job.heat = Math.min(1.06, job.heat + vel * dt); fireK += ((down ? 1.2 : 1) - fireK) * Math.min(1, dt * 5); ring.v = job.heat;
@@ -141,17 +141,18 @@ async function heatStep() {
 /* ---------- 두드리기 ---------- */
 const HOT = h => h >= .60 ? 1 : h >= .42 ? .66 : .22;
 async function hammerStep() {
-  S.shot([-.02, 1.76, -2.52], [-.20, .87, -5.25], 32); if (rine.x > .1) await walk(rine, .1, -4.7); await walk(rine, ST.anvil.x, ST.anvil.z); rine.flip = false; const m = job.m; job.at = 'anvil'; SFX.clank(.4); mode = 'anvil'; seg = m.p.indexOf(Math.min(...m.p)); let out = false, combo = 0, f = 0, ch = 0; $('#leave').classList.add('on'); leave = $('#leave').onclick = () => { out = true; }; const lo = has('eye') ? .66 : .72, hi = .90; rine.play('swing', { loop: false, from: 0, to: 0 }); down = false; const hint = () => say(job.heat < .42 ? '쇠가 식었다' : combo >= 5 ? '신들린 망치' : '', job.heat < .42 ? '화덕에서 다시 달구기 · S 내려놓기' : m.p.some(v => v < .85) ? '마우스 · A D 로 자리 고르기, 누르고 있다가 눈금에서 놓기' : '모양이 잡혔다 · S 내려놓기'); hint(); useMouse = false; let kd = false;
+  S.shot([-.02, 1.76, -2.52], [-.20, .87, -5.25], 32); if (rine.x > .1) await walk(rine, .1, -4.7); await walk(rine, ST.anvil.x, ST.anvil.z); rine.flip = false; const m = job.m; job.at = 'anvil'; SFX.clank(.4); mode = 'anvil'; seg = m.p.indexOf(Math.min(...m.p)); let out = false, combo = 0, ch = 0; job.goal = null; $('#leave').classList.add('on'); leave = $('#leave').onclick = () => { out = true; if (avg() > .8) job.goal = 'tub'; else job.force = true; }; const lo = has('eye') ? .66 : .72, hi = .90; rine.play('swing', { loop: false, from: 0, to: 0 }); down = false; const hint = () => { say(combo >= 5 ? '신들린 망치' : '', avg() > .8 ? '모양이 잡혔다 · 더 다듬거나 담금질하기' : '마우스로 자리를 고르고, 누르고 있다가 눈금에서 놓기'); $('#leave').textContent = avg() > .8 ? '담금질하기' : '다시 달구기'; }; hint(); useMouse = false; let kd = false;
   while (!out) {
     ch = 0; ring = { p: new THREE.Vector3(HIT.x - .03, 1.06, -5.2), r: 150, a0: 1.18, a1: 1.82, v: 0, lo, hi }; let go = false;
     await loop((dt, e) => {
+      if (!down && job.heat < .38) { job.force = true; out = true; say('쇠가 식었다'); return true; }
       if (!down) { if (useMouse) seg = clamp(Math.floor((sx - (innerWidth - PW()) / 2) / (m.L / (m.d.L1 * 1.10) * PW()) * m.d.n), 0, m.d.n - 1); const kx = (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0) - (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0); if (kx && !kd) { seg = clamp(seg + kx, 0, m.d.n - 1); SFX.tick(); } kd = !!kx; if (ch > .08) go = true; else ch = 0; }
       else { ch = Math.min(1, ch + dt / .95); } ring.v = ch; const tf = 7.6 * Math.sin(Math.min(1, ch / .85) * Math.PI / 2); rine.f += (tf - rine.f) * Math.min(1, dt * 16); rine.speed = 0; if (ch >= 1) rine.f = 7.4 + Math.sin(e * 40) * .12; return go || out; });
     if (!go) break; ring = null; const ok = ch >= lo && ch <= hi, over = ch > hi, pw = ok ? 1 : over ? 1.15 : .22 + ch * .8, hf = HOT(job.heat), fever = combo >= 5; SFX.whoosh(); rine.speed = 1; await anim('swing', { from: Math.max(6, rine.f), to: 11, speed: 1.7 });
     const gain = .30 * pw * hf * m.d.k * (has('heavy') ? 1.2 : 1) * (ok ? 1.12 : 1); m.strike(seg, gain, over ? .32 : .16, fever ? .10 : 0); if (ch > .45) job.hits.push(ok ? 1 : .55); combo = ok && hf === 1 ? combo + 1 : 0; if (!fever) job.heat = Math.max(0, job.heat - .026 * (has('apron') ? .75 : 1));
     if (hf < .3 && ch > .5 && Math.random() < .35) { job.crack += .05; pop('금이 갔다', 'm', new THREE.Vector3(.1, 1.45, -5.2)); SFX.sad(); } else if (ok) pop(combo > 1 ? `완벽 ${combo}` : '완벽', 'p', new THREE.Vector3(.30, 1.20, -5.2)); else pop(over ? '너무 셌다' : ch < .45 ? '톡' : '약하다', over ? 'm' : 'o', new THREE.Vector3(.30, 1.20, -5.2));
     const q = (ok ? 1 : .35 + pw * .3) * (.35 + hf * .65); stop = ok ? .085 : .04; flash = q * (fever ? 1.1 : .85); S.sh = 1 + 5 * q; S.kick = .010 + .020 * q; sparks(HIT.x, HIT.y + .02, -5.28, 10 + q * (fever ? 80 : 52) | 0, .5 + q * .6); SFX.clank(.35 + q); if (ok) SFX.perfect(); if (combo === 5) { SFX.combo?.(5); if (cust) talk(WHO[cust.o.who].name, '…소리부터 다르군.'), setTimeout(() => talk(), 2200); }
-    hint(); rine.play('swing', { loop: false, from: 11, to: 18, speed: 1.35 }); await loop((dt, e) => e > .26 && (down || rine.f >= 17.5) || e > .5); if (out) break; rine.play('swing', { loop: false, from: Math.min(rine.f, 18), to: 21 }); rine.f = down ? 1.5 : 0;
+    hint(); if (job.heat < .42) { say('쇠가 식었다'); await anim('swing', { from: 11, to: 18, speed: 1.35 }); await wait(.25); if (!out) { if (m.p.every(v => v > .88)) job.goal = 'tub'; job.force = true; } break; } rine.play('swing', { loop: false, from: 11, to: 18, speed: 1.35 }); await loop((dt, e) => e > .26 && (down || rine.f >= 17.5) || e > .5); if (out) break; rine.play('swing', { loop: false, from: Math.min(rine.f, 18), to: 21 }); rine.f = down ? 1.5 : 0;
   }
   $('#leave').classList.remove('on'); leave = null; ring = null; mode = 'busy'; job.at = 'carry'; view(); await wait(.1);
 }
@@ -199,7 +200,7 @@ function frame(now) {
   // 창밖: 아침 → 저녁
   const tk = dayMax ? 1 - (queue.length + (cust ? 1 : 0)) / dayMax : 0; dayK = lerp(dayK, tk, dt * .5); U.dusk.value = dayK; LP[3].set(-2.0, 2.0, -5.2, 1.9); LC[3].set(lerp(.05, .13, dayK), lerp(.075, .06, dayK), lerp(.12, .04, dayK)); shaftM.uniforms.c.value.set(lerp(.42, .95, dayK), lerp(.56, .50, dayK), lerp(.82, .28, dayK)); foreM.uniforms.k.value = smooth(-1.6, -.5, S.pos.z);
   if (cust) { const e = $('#talk'); if (e.classList.contains('on')) { const s = S.toScreen(new THREE.Vector3(cust.a.x + .05, 1.98, cust.a.z)); e.style.left = clamp(s.x, 230, innerWidth - 230) + 'px'; e.style.top = Math.max(190, s.y) + 'px'; } }
-  ambient(dt); P.tick(ad); const D = S.fin.uniforms.dim; D.value += (dimTo - D.value) * Math.min(1, dt * 4); S.frame(dt); S.heat(FIRE); drawGauge(); drawHint(); FPS.n++;
+  ambient(dt); P.tick(ad); const D = S.fin.uniforms.dim; D.value += (dimTo - D.value) * Math.min(1, dt * 4); S.frame(dt); S.heat(FIRE); drawGauge(); FPS.n++;
 }
 const FPS = { n: 0 }; window.__f = { S, rine, P, G, FPS, ST, room, anvil, actors, press: onP, release: offP, act, go: k => { want = k; moveTo = { x: ST[k].x, z: ST[k].z }; }, begin: d => begin({ ...fresh(), day: d || 0 }), leave: () => leave && leave(), seg: i => { useMouse = false; seg = i; }, get ring() { return ring; }, get mode() { return mode; }, get job() { return job; }, get cust() { return cust; }, get V() { return V; } };
 S.shot([.25, 1.5, -.9], [.35, 1.12, -5.3], 34, 9); requestAnimationFrame(frame); setTimeout(() => { S.rate = 1.9; document.body.classList.add('ready'); window.ready = true; }, 400);
