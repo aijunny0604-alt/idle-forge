@@ -70,26 +70,23 @@ function hud() {
   $('#top').innerHTML = `<b>${V.day + 1}일째</b><span>${G.fmt(V.gold)} 골드</span><span>별 ${V.stars}</span>`; const o = job?.o;
   $('#order').innerHTML = o ? `<h3>${BPN[o.bp]}</h3><p>${WHO[o.who].name} · ${WANT[o.want].t}</p>` : ''; $('#order').classList.toggle('on', !!o && !job.done);
 }
-const avg = () => job.m.p.reduce((a, b) => a + b) / job.m.d.n, guide = () => say('');
+const guide = () => say('');
 
 /* ---------- 조작 ---------- */
-let down = false, press = null, leave = null; const K = new Set(), onP = () => { unlockAudio(); down = true; press && press(); }, offP = () => { down = false; };
-const MV = { KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0], KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1] };
-let sx = 0, useMouse = false;
-addEventListener('pointermove', e => { sx = e.clientX; useMouse = true; });
-addEventListener('pointerdown', e => { if (e.target.closest('button')) return; sx = e.clientX; useMouse = true; if (mode === 'free') { unlockAudio(); clickMove(e.clientX, e.clientY); } else onP(); });
+let down = false, press = null; const K = new Set(), onP = () => { unlockAudio(); down = true; press && press(); }, offP = () => { down = false; };
+addEventListener('pointerdown', e => { if (e.target.closest('button')) return; if (mode === 'free') { unlockAudio(); clickMove(e.clientX, e.clientY); } else onP(); });
 addEventListener('pointerup', offP); addEventListener('blur', () => { offP(); K.clear(); });
-addEventListener('keydown', e => { const c = e.code; if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return; K.add(c); if (MV[c]) useMouse = false;
-  if (c === 'Space' && mode !== 'free') onP(); if (c === 'Escape' && leave) leave(); });
+addEventListener('keydown', e => { const c = e.code; if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return; K.add(c);
+  if (c === 'Space' && mode !== 'free') onP(); });
 addEventListener('keyup', e => { K.delete(e.code); if (e.code === 'Space' || e.code === 'KeyE') offP(); });
-const open = k => k === 'cust' ? !!cust?.ready && (!job || job.done) : !!job && !job.done && (k === 'fire' ? job.heat < .97 : k === 'anvil' ? job.heat > .30 : job.heat > .40 && job.m.p.reduce((a, b) => a + b) / job.m.d.n > .5);
+const open = k => k === 'cust' ? !!cust?.ready && (!job || job.done) : !!job && !job.done && k === nextStop();
 function clickMove(x, y) {
   let b = null, bd = innerHeight * .15; for (const k in ST) { if (!open(k)) continue; const s = S.toScreen(ST[k].p), d = Math.hypot(s.x - x, (s.y + innerHeight * .05 - y) * .7); if (d < bd) { bd = d; b = k; } }
   if (b) { want = b; moveTo = { x: ST[b].x, z: ST[b].z }; }
 }
 const ticks = new Set(), loop = f => new Promise((res, rej) => { let e = 0; const id = run, g = dt => { e += dt; if (id !== run) { ticks.delete(g); return; } if (f(dt, e)) { ticks.delete(g); res(); } }; ticks.add(g); }), wait = s => loop((d, e) => e >= s), anim = (k, o) => new Promise(r => rine.play(k, { loop: false, ...o, done: r }));
 /** 다음 할 일: 걷기는 라인이 알아서, 손님이 누르는 건 망치질뿐. 다른 곳을 누르면 그쪽으로 간다 */
-function nextStop() { if (!job || job.done) return cust?.ready ? 'cust' : null; if (job.force) return 'fire'; return job.goal === 'tub' ? (job.heat < .72 ? 'fire' : 'tub') : job.heat < .5 ? 'fire' : 'anvil'; }
+function nextStop() { if (!job || job.done) return cust?.ready ? 'cust' : null; return !job.hot ? 'fire' : job.shaped ? 'tub' : 'anvil'; }
 /** 정해진 자리로 스스로 걷기 */
 async function walk(a, x, z, v = 1.35) { const s0 = a.x, z0 = a.z, D = Math.hypot(x - s0, z - z0) / v; if (D < .03) return; a.flip = x < s0; a.base(a === rine && carrying() ? carryK() : 'walk'); a.speed = 1; await loop((dt, e) => { const k = Math.min(1, e / D); a.x = lerp(s0, x, k); a.z = lerp(z0, z, k); return k >= 1; }); }
 const carrying = () => !!job, carryK = () => job.done ? 'bring' : 'carry';
@@ -112,20 +109,19 @@ function drawGauge() {
   const d = Math.min(devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight; if (gc.width !== (W * d | 0) || gc.height !== (H * d | 0)) { gc.width = W * d; gc.height = H * d; } gx.setTransform(d, 0, 0, d, 0, 0); gx.clearRect(0, 0, W, H);
   if (ring) {
     const s = S.toScreen(ring.p), k = H / 900, r = (ring.r || 104) * k, a0 = Math.PI * (ring.a0 ?? .82), a1 = Math.PI * (ring.a1 ?? 1.68), A = v => a0 + (a1 - a0) * v; gx.lineCap = 'butt'; gx.lineWidth = 12 * k; gx.strokeStyle = 'rgba(14,10,14,.70)'; gx.beginPath(); gx.arc(s.x, s.y, r, a0 - .02, a1 + .02); gx.stroke();
-    if (ring.heat) { gx.lineWidth = 5 * k; for (let i = 0; i < 60; i++) { gx.strokeStyle = hcol(i / 60); gx.beginPath(); gx.arc(s.x, s.y, r, A(i / 60), A((i + 1.2) / 60)); gx.stroke(); } }
-    else if (ring.v > 0) { gx.lineWidth = (5 + 4 * (ring.hot || 0)) * k; ring.hot = (ring.hot || 0) * .90; const ok = ring.v >= ring.lo && ring.v <= ring.hi; gx.strokeStyle = ok ? '#ffe2a0' : ring.v > ring.hi ? '#c9603a' : '#b98a4e'; gx.beginPath(); gx.arc(s.x, s.y, r, a0, A(ring.v)); gx.stroke(); }
-    gx.lineWidth = 1.6 * k; gx.strokeStyle = 'rgba(240,212,158,.95)'; for (const e of [ring.lo, ring.hi]) { const a = A(e), c = Math.cos(a), q = Math.sin(a); gx.beginPath(); gx.moveTo(s.x + c * (r - 9 * k), s.y + q * (r - 9 * k)); gx.lineTo(s.x + c * (r + 12 * k), s.y + q * (r + 12 * k)); gx.stroke(); } gx.beginPath(); gx.arc(s.x, s.y, r + 10 * k, A(ring.lo), A(ring.hi)); gx.stroke();
-    if (ring.heat) { const a = A(clamp(ring.v)), n = (rr, da) => [s.x + Math.cos(a + da) * rr, s.y + Math.sin(a + da) * rr]; gx.fillStyle = '#f4e3c0'; gx.shadowColor = 'rgba(0,0,0,.8)'; gx.shadowBlur = 5; gx.beginPath(); gx.moveTo(...n(r - 11 * k, 0)); gx.lineTo(...n(r - 31 * k, .04)); gx.lineTo(...n(r - 31 * k, -.04)); gx.fill(); gx.shadowBlur = 0; }
+    if (ring.heat) { const e = clamp(ring.v / ring.heat); gx.lineWidth = 6 * k; for (let i = 0; i < 60 * e; i++) { gx.strokeStyle = hcol(i / 60 * ring.heat); gx.beginPath(); gx.arc(s.x, s.y, r, A(i / 60), A(Math.min(e, (i + 1.2) / 60))); gx.stroke(); } }
+    else {
+      const ok = ring.v >= ring.lo && ring.v <= ring.hi; gx.lineWidth = 6 * k; gx.strokeStyle = 'rgba(236,190,104,.80)'; gx.beginPath(); gx.arc(s.x, s.y, r, A(ring.lo), A(ring.hi)); gx.stroke();
+      if (ring.v > 0) { gx.lineWidth = (6 + 4 * (ring.hot || 0)) * k; ring.hot = (ring.hot || 0) * .90; gx.strokeStyle = ok ? '#ffe2a0' : '#b98a4e'; gx.beginPath(); gx.arc(s.x, s.y, r, a0, A(ring.v)); gx.stroke(); }
+      gx.lineWidth = (ok ? 2.6 : 1.6) * k; gx.strokeStyle = 'rgba(240,212,158,.95)'; gx.beginPath(); gx.arc(s.x, s.y, r + 10 * k, A(ring.lo), A(ring.hi)); gx.stroke();
+    }
   }
-  plan = lerp(plan, mode === 'anvil' ? 1 : 0, .14); OV.on = plan > .02 && !!job; if (!OV.on) return; const m = job.m, w = PW(), x0 = (W - w) / 2, y0 = H - 150 * H / 900 + bump * 120 * H / 900, sc = w / (m.d.L1 * 1.10); gx.globalAlpha = plan; { const c = OV.cam, e = (1 - plan) * .35; c.left = -x0 / sc; c.right = (W - x0) / sc; c.top = (y0 + e * 300) / sc; c.bottom = -(H - y0 - e * 300) / sc; c.updateProjectionMatrix(); ovB.scale.set(w * 1.5 / sc, 1, 330 * H / 900 / sc); ovB.position.x = w / 2 / sc; ovB.material.uniforms.k.value = plan; m.top.visible = plan > .5; if (m.top.parent !== OV.scene) { OV.scene.children.filter(q => q !== ovB).forEach(q => OV.scene.remove(q)); OV.scene.add(m.top); } }
+  plan = lerp(plan, mode === 'anvil' ? 1 : 0, .14); OV.on = plan > .02 && !!job; if (!OV.on) return; const m = job.m, w = PW(), x0 = (W - w) / 2, y0 = H - 138 * H / 900 + bump * 120 * H / 900, sc = w / (m.d.L1 * 1.10); gx.globalAlpha = plan; { const c = OV.cam, e = (1 - plan) * .35; c.left = -x0 / sc; c.right = (W - x0) / sc; c.top = (y0 + e * 300) / sc; c.bottom = -(H - y0 - e * 300) / sc; c.updateProjectionMatrix(); ovB.scale.set(w * 1.5 / sc, 1, 330 * H / 900 / sc); ovB.position.x = w / 2 / sc; ovB.material.uniforms.k.value = plan; m.top.visible = plan > .5; if (m.top.parent !== OV.scene) { OV.scene.children.filter(q => q !== ovB).forEach(q => OV.scene.remove(q)); OV.scene.add(m.top); } }
   // 목표 윤곽
   const N = m.w.length - 1, G2 = m.d.L1 * sc; gx.lineWidth = 1.4; gx.strokeStyle = 'rgba(236,206,150,.75)'; gx.setLineDash([4, 6]); gx.beginPath(); for (let i = 0; i <= N; i++) gx.lineTo(x0 + i / N * G2, y0 - m.goal(i / N) * sc); for (let i = N; i >= 0; i--) gx.lineTo(x0 + i / N * G2, y0 + m.goal(i / N) * sc); gx.closePath(); gx.stroke(); gx.setLineDash([]);
-  // 지금 모양
-  const L = m.L * sc;
-  // 고른 자리
-  const a = x0 + seg / m.d.n * L + 4, b = x0 + (seg + 1) / m.d.n * L - 4, v = m.p[seg], hh = 34 * H / 900; gx.strokeStyle = v > 1.14 ? '#d0623c' : v > .9 ? '#ffe2a0' : '#d8ab62'; gx.lineWidth = 2; gx.beginPath(); gx.moveTo(a, y0 - hh + 7); gx.lineTo(a, y0 - hh); gx.lineTo(b, y0 - hh); gx.lineTo(b, y0 - hh + 7); gx.moveTo(a, y0 + hh - 7); gx.lineTo(a, y0 + hh); gx.lineTo(b, y0 + hh); gx.lineTo(b, y0 + hh - 7); gx.stroke(); gx.fillStyle = '#efe0c2'; gx.font = `${15 * H / 900 | 0}px "Noto Serif KR",serif`; gx.textAlign = 'center'; gx.fillText(v > 1.14 ? '너무 얇다' : v > .9 ? '알맞다' : v > .6 ? '조금 더' : '두껍다', (a + b) / 2, y0 + hh + 20 * H / 900); gx.globalAlpha = 1;
+  gx.globalAlpha = 1;
 }
-const PW = () => Math.min(innerWidth * .5, 760); let seg = 0;
+const PW = () => Math.min(innerWidth * .40, 620); let seg = 0;
 
 /* ---------- 손님 ---------- */
 const actors = {}; const actorOf = n => actors[n] ||= new Folk(S, META[n], n);
@@ -135,7 +131,7 @@ async function nextCust() {
 }
 async function takeOrder() {
   const { o, a } = cust; S.shot([-1.0, 1.52, -2.0], [-1.22, 1.27, -4.7], 31, 2.2); await walk(rine, ST.cust.x, ST.cust.z); rine.flip = true; rest(); talk(WHO[o.who].name, o.line); say('', ''); press = () => { ok = true; }; let ok = false; await loop((d, e) => ok && e > .4); ok = false;
-  talk(WHO[o.who].name, `${WANT[o.want].l} <em>${BPN[o.bp]}</em>`); await loop((d, e) => ok && e > .3); press = null; talk(); job = { o, m: new Metal(o.bp), heat: 0, burn: 0, crack: 0, hits: [], done: false }; S.scene.add(job.m.mesh); SFX.coin(); hud();
+  talk(WHO[o.who].name, `${WANT[o.want].l} <em>${BPN[o.bp]}</em>`); await loop((d, e) => ok && e > .3); press = null; talk(); job = { o, m: new Metal(o.bp), heat: 0, hits: [], done: false }; S.scene.add(job.m.mesh); SFX.coin(); hud();
 }
 async function handOver() {
   const { o, a } = cust, n = job.st, pay = Math.round(job.it.base * (.55 + .2 * n) * (has('gold') ? 1.25 : 1)), gear = GEAR[o.bp]; let skip = false; press = null; const beat = s => loop((d, e) => skip || e >= s);
@@ -152,49 +148,52 @@ async function handOver() {
 }
 /* ---------- 달구기 ---------- */
 async function heatStep() {
-  job.force = false;
   S.shot([.74, 1.32, -2.55], [.92, .97, -6.0], 30); if (rine.x < .2 && rine.z < -5.0) await walk(rine, -.3, -4.75); await walk(rine, ST.fire.x, ST.fire.z); rine.flip = false; rine.play('heat'); rine.pump = 0; job.at = 'tip'; mode = 'fire'; SFX.fire(); S.focus(FIREP, .3, 2);
-  const lo = .80, hi = .93, HUE = [[.26, '아직 검다'], [.50, '검붉은 빛'], [.70, '붉은 빛'], [lo, '주황 빛'], [hi, '지금이다'], [.985, '너무 밝다'], [9, '쇠가 탄다']]; let hue = -1; const tell = () => { const i = HUE.findIndex(q => job.heat < q[0]); if (i !== hue) { hue = i; say(HUE[i][1], '누르고 있으면 풀무질 · 밝은 주황에서 놓기'); } }; tell();
-  ring = { heat: 1, p: FIRE.clone().add(new THREE.Vector3(.10, .12, 0)), r: 165, a0: 1.42, a1: 2.08, v: job.heat, lo, hi }; let vel = 0, on = false, out = false, ph = -1, fz = 0; const BEAT = .62; leave = () => { out = true; }; down = false; const tipP = () => ({ x: mp.x, y: mp.y });
+  const lo = .80, top = .91; say('달구기', '쇠가 환해질 때까지 누르고 있기');
+  ring = { heat: top, p: FIRE.clone().add(new THREE.Vector3(.10, .12, 0)), r: 165, a0: 1.42, a1: 2.08, v: job.heat }; let vel = 0, ph = -1; const BEAT = .62; down = false; const tipP = () => ({ x: mp.x, y: mp.y });
   /* 사슬을 한 번 당길 때마다: 바람 → 불길이 솟고 → 숯불이 튄다 */
   const puff = () => { const q = .55 + job.heat * .45; air = Math.min(1.25, air + .85); SFX.bellows({ q, heat: job.heat }); S.jolt(.05 + .05 * q); S.kick = .006; for (let i = 0; i < 16 + q * 18; i++) { const e = R(1, -1); P.add({ x: FIRE.x + e * .24, y: FIRE.y + R(.06, 0), z: R(-5.9, -6.3), vx: e * R(.5, .1) + R(.2, -.2), vy: R(1.9, .7) * (.7 + q * .4), vz: R(.9, 0), fl: .9, dr: 1.0, g: -.05, s: R(.015, .006), st: .022, life: R(1.7, .6), c: [1.2, .64, .22], tw: R(16, 8) }); } if (q > .8) for (let i = 0; i < 3; i++) P.add({ kind: 1, x: FIRE.x + R(.2, -.2), y: 1.02, z: -6.0, vx: R(.1, -.1), vy: R(.5, .25), dr: .8, s: R(.13, .07), gr: .16, vr: R(.5, -.5), r: R(6), life: R(1.8, 1), a: R(.10, .05), c: [.40, .30, .27] }); };
   await loop((dt, e) => {
-    if (down) { on = true; vel = Math.min(has('coal') ? .46 : .34, vel + dt * .6); if (ph < 0) { ph = 0; puff(); } } else vel *= Math.exp(-dt * 9);
+    if (down) { vel = Math.min(has('coal') ? .46 : .34, vel + dt * .6); if (ph < 0) { ph = 0; puff(); } } else vel *= Math.exp(-dt * 9);
     if (ph >= 0) { const p0 = Math.floor(ph); ph += dt / BEAT; if (Math.floor(ph) > p0) down ? puff() : ph = -1; }
-    const y = ph < 0 ? 0 : ph % 1; rine.pump = y; const h0 = job.heat; job.heat = Math.min(1.06, job.heat + vel * dt); ring.v = job.heat; tell(); if (h0 < lo && job.heat >= lo) { SFX.ready(); ring.hot = 1; }
+    const y = ph < 0 ? 0 : ph % 1; rine.pump = y; const h0 = job.heat; job.heat = Math.min(top, job.heat + vel * dt); ring.v = job.heat; if (h0 < lo && job.heat >= lo) SFX.ready();
     S.focus(FIREP, .34 + .52 * clamp(job.heat) + air * .10, 3); if (job.heat > .55 && Math.random() < dt * 26 * (job.heat - .45)) { const k = R(1), a = tipP(); P.add({ x: a.x + (k - .5) * job.m.L * .9, y: a.y + R(.03, -.02), z: -5.7, vx: R(.12, -.12), vy: R(.5, .15), fl: .4, dr: 1, s: R(.010, .005), life: R(.9, .4), c: [1.2, .7, .26], tw: 14 }); }
-    if (job.heat > .985) { job.burn += dt * .16; fz += dt; if (fz > .13) { fz = 0; SFX.sizzle(); } if (Math.random() < dt * 60) { const a = tipP(); for (let i = 0; i < 4; i++) { const g = R(6.28), v = R(1.7, .6); P.add({ x: a.x + R(.12, -.12), y: a.y, z: -5.65, vx: Math.cos(g) * v, vy: Math.sin(g) * v + .5, g: 2.6, dr: 2, s: R(.011, .005), st: .04, life: R(.45, .18), c: [1.3, 1.05, .72] }); } } } return out || (on && !down && vel < .03 && job.heat > .5); });
-  leave = null; ring = null; rine.pump = null; const h = job.heat, okH = h >= lo && h <= hi; say(''); pop(h > .985 ? '쇠가 탔다' : okH ? '알맞다' : h > hi ? '조금 뜨겁다' : '조금 미지근하다', okH ? 'p' : h > .985 ? 'm' : 'o', FIRE.clone().setY(1.25)); okH ? SFX.perfect() : SFX.good();
+    return job.heat >= top || (!down && job.heat >= lo); });
+  ring = null; rine.pump = null; job.hot = true; say(''); pop('알맞다', 'p', FIRE.clone().setY(1.25)); SFX.perfect();
   /* 꺼내는 순간: 불씨가 쇠를 따라 나온다 */
-  SFX.whoosh(); air = okH ? .9 : .5; for (let i = 0; i < (okH ? 34 : 14); i++) P.add({ x: mp.x + R(.5, -.5) * job.m.L, y: mp.y + R(.04, -.03), z: -5.7, vx: R(.3, -1.1), vy: R(1.2, .3), vz: R(.6, 0), g: 1.4, dr: 1.1, fl: .4, s: R(.014, .006), st: .026, life: R(1.3, .5), c: [1.25, .72, .28], tw: 10 }); if (okH) S.focus(FIREP, 1, 14); await wait(.22); S.focus(null, 0, 3); job.at = 'carry'; view(); mode = 'busy'; await wait(.12);
+  SFX.whoosh(); air = .9; for (let i = 0; i < 34; i++) P.add({ x: mp.x + R(.5, -.5) * job.m.L, y: mp.y + R(.04, -.03), z: -5.7, vx: R(.3, -1.1), vy: R(1.2, .3), vz: R(.6, 0), g: 1.4, dr: 1.1, fl: .4, s: R(.014, .006), st: .026, life: R(1.3, .5), c: [1.25, .72, .28], tw: 10 }); S.focus(FIREP, 1, 14); await wait(.22); S.focus(null, 0, 3); job.at = 'carry'; view(); mode = 'busy'; await wait(.12);
 }
 
 /* ---------- 두드리기 ---------- */
-const HOT = h => h >= .60 ? 1 : h >= .42 ? .66 : .22;
+/** 누르면 망치가 올라가고, 금빛에서 놓으면 완벽. 계속 누르고 있어도 힘이 오르내릴 뿐 지나쳐서 망치는 일은 없다 */
 async function hammerStep() {
-  S.shot([-.02, 1.66, -2.42], [-.19, 1.02, -5.25], 33); if (rine.x > .1) await walk(rine, .1, -4.7); await walk(rine, ST.anvil.x, ST.anvil.z); rine.flip = false; const m = job.m; job.at = 'anvil'; SFX.clank(.4); mode = 'anvil'; seg = m.p.indexOf(Math.min(...m.p)); let out = false, combo = 0, ch = 0; job.goal = null; $('#leave').classList.add('on'); leave = $('#leave').onclick = () => { out = true; if (avg() > .8) job.goal = 'tub'; else job.force = true; }; const lo = has('eye') ? .66 : .72, hi = .90; rine.play('swing', { loop: false, speed: 0 }); down = false; const hint = () => { say(combo >= 5 ? '신들린 망치' : '', avg() > .8 ? '모양이 잡혔다 · 더 다듬거나 담금질하기' : '마우스로 자리를 고르고, 누르고 있다가 눈금에서 놓기'); $('#leave').textContent = avg() > .8 ? '담금질하기' : '다시 달구기'; }; hint(); useMouse = false; let kd = false;
-  while (!out) {
-    ch = 0; ring = { p: new THREE.Vector3(HIT.x - .03, 1.06, -5.2), r: 150, a0: 1.18, a1: 1.82, v: 0, lo, hi }; let go = false;
+  S.shot([-.02, 1.66, -2.42], [-.19, 1.02, -5.25], 33); if (rine.x > .1) await walk(rine, .1, -4.7); await walk(rine, ST.anvil.x, ST.anvil.z); rine.flip = false; const m = job.m; job.at = 'anvil'; SFX.clank(.4); mode = 'anvil'; seg = m.next; let combo = 0; const lo = has('eye') ? .62 : .74; rine.play('swing', { loop: false, speed: 0 }); down = false;
+  while (m.next >= 0) {
+    seg = m.next; say(combo >= 4 ? '신들린 망치' : '두드리기', '누르고 있다가 금빛에서 놓기'); let ch = 0, up = 1, go = false; ring = { p: new THREE.Vector3(HIT.x - .03, 1.06, -5.2), r: 150, a0: 1.18, a1: 1.82, v: 0, lo, hi: 1 };
     await loop((dt, e) => {
-      if (!down && job.heat < .38) { job.force = true; out = true; say('쇠가 식었다'); return true; }
-      if (!down) { if (useMouse) seg = clamp(Math.floor((sx - (innerWidth - PW()) / 2) / (m.L / (m.d.L1 * 1.10) * PW()) * m.d.n), 0, m.d.n - 1); const kx = (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0) - (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0); if (kx && !kd) { seg = clamp(seg + kx, 0, m.d.n - 1); SFX.tick(); } kd = !!kx; if (ch > .08) go = true; else ch = 0; }
-      else { const c0 = ch; ch = Math.min(1, ch + dt / .95); if (c0 < lo && ch >= lo) { SFX.ready(); ring.hot = 1; } } S.focus(HITP, ch * .30, 5); ring.v = ch; const tf = 7.6 * Math.sin(Math.min(1, ch / .85) * Math.PI / 2); rine.f += (tf - rine.f) * Math.min(1, dt * 16); rine.speed = 0; if (ch >= 1) rine.f = 7.4 + Math.sin(e * 40) * .12; return go || out; });
-    if (!go) break; ring = null; S.focus(HITP, .62, 13); const ok = ch >= lo && ch <= hi, over = ch > hi, pw = ok ? 1 : over ? 1.15 : .22 + ch * .8, hf = HOT(job.heat), fever = combo >= 5; rine.trP = clamp(ch * 1.2, .15, 1); SFX.whoosh(); rine.speed = 1; await anim('swing', { from: Math.max(6, rine.f), to: 11, speed: 1.7 });
-    const gain = .30 * pw * hf * m.d.k * (has('heavy') ? 1.2 : 1) * (ok ? 1.12 : 1); m.strike(seg, gain, over ? .32 : .16, fever ? .10 : 0); if (ch > .45) job.hits.push(ok ? 1 : .55); combo = ok && hf === 1 ? combo + 1 : 0; if (!fever) job.heat = Math.max(0, job.heat - .026 * (has('apron') ? .75 : 1));
-    if (hf < .3 && ch > .5 && Math.random() < .35) { job.crack += .05; pop('금이 갔다', 'm', new THREE.Vector3(.1, 1.45, -5.2)); SFX.sad(); } else if (ok) pop(combo > 1 ? `완벽 ${combo}` : '완벽', 'p', new THREE.Vector3(.30, 1.20, -5.2)); else pop(over ? '너무 셌다' : ch < .45 ? '톡' : '약하다', over ? 'm' : 'o', new THREE.Vector3(.30, 1.20, -5.2));
-    const q = (ok ? 1 : .35 + pw * .3) * (.35 + hf * .65); stop = ok ? .10 : over ? .12 : .03; flash = q * (fever ? 1.1 : .95); S.sh = .6 + 2.4 * q; S.kick = .010 + .018 * q; strikeFx(ok || over ? q : q * ch * .8, fever); rine.mood = ok && combo >= 3 ? 'joy' : null; S.focus(HITP, .45 + .55 * q, 34); SFX.strike({ q, kind: hf < .3 ? 'cold' : ok ? 'ok' : over ? 'over' : 'weak', prog: m.p[seg], step: Math.max(0, combo - 1) }); loop((d, e) => e > .16).then(() => S.focus(null, 0, 4)); if (combo === 5) { SFX.combo?.(5); if (cust) talk(WHO[cust.o.who].name, '…소리부터 다르군.'), setTimeout(() => talk(), 2200); }
-    hint(); if (job.heat < .42) { say('쇠가 식었다'); await anim('swing', { from: 11, to: 18, speed: 1.35 }); await wait(.25); if (!out) { if (m.p.every(v => v > .88)) job.goal = 'tub'; job.force = true; } break; } rine.play('swing', { loop: false, from: 11, to: 18, speed: 1.35 }); await loop((dt, e) => e > .26 && (down || rine.f >= 17.5) || e > .5); if (out) break; rine.play('swing', { loop: false, from: Math.min(rine.f, 18), to: 21 }); rine.f = down ? 1.5 : 0;
+      if (!down) { if (ch > .08) go = true; else ch = 0; } else { const c0 = ch; ch += up * dt / .9; if (ch >= 1) { ch = 1; up = -1; } else if (up < 0 && ch < .5) up = 1; if (c0 < lo && ch >= lo) { SFX.ready(); ring.hot = 1; } }
+      S.focus(HITP, ch * .30, 5); ring.v = ch; const tf = 7.6 * Math.sin(Math.min(1, ch / .85) * Math.PI / 2); rine.f += (tf - rine.f) * Math.min(1, dt * 16); rine.speed = 0; return go; });
+    ring = null; S.focus(HITP, .62, 13); const ok = ch >= lo, tap = ch < .35, fever = combo >= 4; rine.trP = clamp(ch * 1.2, .15, 1); SFX.whoosh(); rine.speed = 1; await anim('swing', { from: Math.max(6, rine.f), to: 11, speed: 1.7 });
+    m.strike(seg, (ok ? .66 : .24 + .36 * ch) * (has('heavy') ? 1.35 : 1), .46); job.hits.push(ok ? 1 : tap ? .45 : .75); combo = ok ? combo + 1 : 0; job.run = Math.max(job.run || 0, combo); if (!fever) job.heat = Math.max(.62, job.heat - .026);
+    pop(ok ? (combo > 1 ? `완벽 ${combo}` : '완벽') : tap ? '톡' : '좋다', ok ? 'p' : 'o', new THREE.Vector3(.30, 1.20, -5.2));
+    const q = ok ? 1 : .35 + ch * .4; stop = ok ? .10 : .03; flash = q * (fever ? 1.1 : .95); S.sh = .6 + 2.4 * q; S.kick = .010 + .018 * q; strikeFx(ok ? q : q * ch, fever); rine.mood = ok && combo >= 3 ? 'joy' : null; S.focus(HITP, .45 + .55 * q, 34); SFX.strike({ q, kind: ok ? 'ok' : 'weak', prog: m.p[seg], step: Math.max(0, combo - 1) }); loop((d, e) => e > .16).then(() => S.focus(null, 0, 4)); if (combo === 4) { SFX.combo?.(5); if (cust) talk(WHO[cust.o.who].name, '…소리부터 다르군.'), setTimeout(() => talk(), 2200); }
+    if (m.next < 0) { say('모양이 잡혔다'); await anim('swing', { from: 11, to: 18, speed: 1.35 }); SFX.good(); await wait(.35); break; }
+    rine.play('swing', { loop: false, from: 11, to: 18, speed: 1.35 }); await loop((dt, e) => e > .26 && (down || rine.f >= 17.5) || e > .5); rine.play('swing', { loop: false, from: Math.min(rine.f, 18), to: 21 }); rine.f = down ? 1.5 : 0;
   }
-  $('#leave').classList.remove('on'); leave = null; ring = null; rine.mood = null; S.focus(null, 0, 4); mode = 'busy'; job.at = 'carry'; view(); await wait(.1);
+  job.shaped = true; say(''); ring = null; rine.mood = null; S.focus(null, 0, 4); mode = 'busy'; job.at = 'carry'; view(); await wait(.1);
 }
 
 /* ---------- 담금질 ---------- */
 async function quenchStep() {
-  S.shot([-.92, 1.42, -2.75], [-1.0, 1.02, -5.4], 32); const m = job.m; if (rine.x > .1) await walk(rine, -.1, -4.75); const tx = .69; await walk(rine, -1.39 + tx, -5.40); rine.flip = true; rine.play('quench', { loop: false, from: 0, to: 2 }); job.at = 'tip'; mode = 'quench'; const lo = has('oil') ? .52 : .56, hi = has('oil') ? .74 : .69; say('담금질', '붉은빛이 알맞게 가라앉으면 누르기'); ring = { heat: 1, p: new THREE.Vector3(-1.39, 1.25, -5.4), v: job.heat, lo, hi }; let go = false, out = false; press = () => { go = true; }; leave = () => { out = true; };
-  await loop(dt => { job.heat = Math.max(0, job.heat - dt * .075); ring.v = job.heat; return go || out || job.heat < .3; }); press = leave = null; ring = null; if (!go) { job.at = 'carry'; view(); return; }
-  const h = job.heat, qs = h >= lo && h <= hi ? 1 : clamp(1 - Math.min(Math.abs(h - lo), Math.abs(h - hi)) * 4.2, .2); SFX.whoosh(); await anim('quench', { from: 2, to: 6.4, speed: 1.3 }); SFX.hiss(); S.sh = 3; S.kick = .02; steam(-1.39, 1.0, -5.4, 34); for (let i = 0; i < 26; i++) P.add({ x: -1.39 + R(.13, -.13), y: 1, z: -5.38, vx: R(.6, -.6), vy: R(1.3, .4), vz: R(.3, 0), g: 3.6, s: R(.02, .009), st: .012, life: .8, nc: true, c: [.42, .52, .66], a: .6 });
-  pop(qs === 1 ? '알맞다' : h > hi ? '너무 뜨거웠다' : '조금 식었다', qs === 1 ? 'p' : 'o', new THREE.Vector3(-1.3, 1.62, -5.4)); say(''); rine.play('quench', { loop: false, from: 6.4, speed: .9 }); let st = 0; await loop((dt, e) => { job.heat = Math.max(0, job.heat - dt * 1.1); st += dt; if (st > .07) { st = 0; steam(-1.39, 1, -5.4, 1, .8 * Math.max(.3, 1 - e / 2)); } return e > 1.7; }); qs === 1 ? SFX.good() : SFX.miss(); mode = 'busy';
-  const hs = job.hits.length ? job.hits.reduce((a, b) => a + b) / job.hits.length : .4, W = { shape: .5, quench: .25, hand: .25 }; W[job.o.want] += .25; const T = W.shape + W.quench + W.hand; const q = clamp((m.shape * W.shape + qs * W.quench + hs * W.hand) / T - Math.min(.2, job.burn) - Math.min(.2, job.crack), .05, 1); await reveal(q, [['모양', m.shape], ['담금질', qs], ['손맛', hs]]);
+  S.shot([-.92, 1.42, -2.75], [-1.0, 1.02, -5.4], 32); const m = job.m; if (rine.x > .1) await walk(rine, -.1, -4.75); const tx = .69; await walk(rine, -1.39 + tx, -5.40); rine.flip = true; rine.play('quench', { loop: false, from: 0, to: 2 }); job.at = 'tip'; mode = 'quench'; const lo = has('oil') ? .50 : .58, hi = has('oil') ? .92 : .86, T = has('apron') ? 2.5 : 1.8, h0 = job.heat; say('담금질', '누르고 있다가 금빛에서 놓기'); down = false;
+  ring = { p: new THREE.Vector3(-1.39, 1.25, -5.4), v: 0, lo, hi }; let v = 0, st = 0, dip = false; const puffs = (dt, k) => { st += dt; if (st > .07) { st = 0; steam(-1.39, 1, -5.4, 1, .8 * k); } };
+  /* 누르면 날이 물에 들어가고, 물이 가라앉는 때에 놓는다. 너무 일찍 떼면 그대로 기다린다 */
+  await loop(dt => {
+    if (down && !dip) { dip = true; SFX.whoosh(); rine.play('quench', { loop: false, from: 2, to: 6.4, speed: 1.3, done: () => { SFX.hiss(); S.sh = 3; S.kick = .02; steam(-1.39, 1.0, -5.4, 34); for (let i = 0; i < 26; i++) P.add({ x: -1.39 + R(.13, -.13), y: 1, z: -5.38, vx: R(.6, -.6), vy: R(1.3, .4), vz: R(.3, 0), g: 3.6, s: R(.02, .009), st: .012, life: .8, nc: true, c: [.42, .52, .66], a: .6 }); rine.play('quench', { loop: false, from: 6.4, to: 11, speed: .35 }); } }); }
+    if (down) { const v0 = v; v = Math.min(1, v + dt / T); if (v0 < lo && v >= lo) { SFX.ready(); ring.hot = 1; } } if (v > .16) puffs(dt, 1 - v * .7); job.heat = lerp(h0, .22, v); ring.v = v; return v >= 1 || (!down && v >= .35); });
+  ring = null; const ok = v >= lo && v <= hi, qs = ok ? 1 : .75; pop(ok ? '완벽' : '좋다', ok ? 'p' : 'o', new THREE.Vector3(-1.3, 1.62, -5.4)); say(''); ok ? SFX.perfect() : SFX.good(); rine.play('quench', { loop: false, from: Math.max(6.4, rine.f), speed: 1.2 }); await loop((dt, e) => { job.heat = Math.max(0, job.heat - dt * 1.1); puffs(dt, .4 * Math.max(.2, 1 - e)); return e > .8; }); mode = 'busy';
+  /* 모양은 완벽이 얼마나 끊기지 않았는지, 손맛은 한 타 한 타의 평균 */
+  const n = job.hits.length, hs = job.hits.reduce((a, b) => a + b) / n, sh = .72 + .28 * (job.run || 0) / n, W = { shape: .4, quench: .25, hand: .35 }; W[job.o.want] += .25; await reveal(clamp((sh * W.shape + qs * W.quench + hs * W.hand) / 1.25, .05, 1), [['모양', sh], ['담금질', qs], ['손맛', hs]]);
 }
 async function reveal(q, parts) {
   const pr = G.gradeProbs(q); let r = Math.random(), g = 0; for (; g < pr.length - 1; g++) { if (r < pr[g]) break; r -= pr[g]; } const sel = { bp: job.o.bp, metal: 'iron', gem: 'none' }; job.it = G.makeItem(sel, g, q); job.done = true; job.at = 'hide'; job.st = q >= .91 ? 5 : q >= .80 ? 4 : q >= .55 ? 3 : q >= .35 ? 2 : 1; if (!V.best || q > V.best.q) V.best = { q, n: job.it.name };
@@ -226,7 +225,7 @@ function frame(now) {
   requestAnimationFrame(frame); let dt = Math.min(.05, (now - last) / 1000 * (window.__spd || 1)); last = now; TIME.value += dt; const t = TIME.value; let ad = dt, pd = dt; const held = stop > 0; if (held) { stop -= dt; ad = 0; pd = dt * .16; }
   for (const f of [...ticks]) f(ad); if (mode === 'free') { freeMove(dt); if (mode === 'free') view(); } rine.tick(ad); for (const k in actors) if (actors[k].g.visible) actors[k].tick(ad);
   const n = .5 + .5 * Math.sin(t * 7.3) * Math.sin(t * 4.1 + 1) + .25 * Math.sin(t * 17.7); air *= Math.exp(-dt * 2.6); airU.value += (air - airU.value) * Math.min(1, dt * 12); lick.material.uniforms.k.value = lerp(lick.material.uniforms.k.value, mode === 'fire' ? .28 + airU.value * .45 : 0, Math.min(1, dt * 6)); S.fin.uniforms.hz.value.w = 1 + airU.value * 1.6; fl += ((.90 + n * .20) * (fireK + airU.value * .42) - fl) * Math.min(1, dt * 14); LP[0].set(FIRE.x, FIRE.y + .1, -6.0, 1.45); LC[0].set(1.30, .62, .24).multiplyScalar(fl); U.fire.value = fl; flame.material.uniforms.k.value = fl;
-  if (job) { if (mode !== 'fire' && mode !== 'quench' && !job.done && mode !== 'busy') job.heat = Math.max(0, job.heat - dt * .013 * (has('apron') ? .75 : 1)); job.m.heat = job.heat; job.m.tick(dt, held); placeMetal(); }
+  if (job) { if (mode !== 'fire' && mode !== 'quench' && !job.done && mode !== 'busy') job.heat = Math.max(job.hot ? .62 : 0, job.heat - dt * .013); job.m.heat = job.heat; job.m.tick(dt, held); placeMetal(); }
   const hk = job && job.m.mesh.visible ? Math.max(0, job.heat - .25) * 1.15 : 0; LP[1].set(mp.x, mp.y + .03, mp.z + .15, .5); LC[1].set(.95, .34, .09).multiplyScalar(hk); flash *= Math.exp(-dt * 11); LP[2].set(HIT.x, HIT.y + .08, -5.1, 1.1); if (job?.at !== 'anvil') LP[2].x = rine.x; LC[2].set(.62, .36, .16).multiplyScalar(flash);
   // 창밖: 아침 → 저녁
   const tk = dayMax ? 1 - (queue.length + (cust ? 1 : 0)) / dayMax : 0; dayK = lerp(dayK, tk, dt * .5); U.dusk.value = dayK; LP[3].set(-2.0, 2.0, -5.2, 1.9); LC[3].set(lerp(.05, .13, dayK), lerp(.075, .06, dayK), lerp(.12, .04, dayK)); shaftM.uniforms.c.value.set(lerp(.42, .95, dayK), lerp(.56, .50, dayK), lerp(.82, .28, dayK)); foreM.uniforms.k.value = smooth(-1.6, -.5, S.pos.z);
@@ -234,5 +233,5 @@ function frame(now) {
   burstT += (held ? .35 : 1) * dt / .15; burst.visible = burstT < 1; burstU.k.value = clamp(burstT); for (let i = 0; i < 4; i++) { bumpV += (-bump * 1100 - bumpV * 30) * dt / 4; bump += bumpV * dt / 4; } anvil.position.y = -bump * .10;
   ambient(held ? pd : dt); P.tick(pd); const D = S.fin.uniforms.dim; D.value += (dimTo - D.value) * Math.min(1, dt * 4); S.frame(dt); S.heat(FIRE); drawGauge(); FPS.n++;
 }
-const FPS = { n: 0 }; window.__f = { S, rine, P, G, FPS, ST, room, anvil, actors, press: onP, release: offP, act, go: k => { want = k; moveTo = { x: ST[k].x, z: ST[k].z }; }, begin: d => begin({ ...fresh(), day: d || 0 }), leave: () => leave && leave(), seg: i => { useMouse = false; seg = i; }, get ring() { return ring; }, get mode() { return mode; }, get job() { return job; }, get cust() { return cust; }, get V() { return V; } };
+const FPS = { n: 0 }; window.__f = { S, rine, P, G, FPS, ST, room, anvil, actors, press: onP, release: offP, act, go: k => { want = k; moveTo = { x: ST[k].x, z: ST[k].z }; }, begin: d => begin({ ...fresh(), day: d || 0 }), get ring() { return ring; }, get mode() { return mode; }, get job() { return job; }, get cust() { return cust; }, get V() { return V; } };
 S.shot([.25, 1.5, -.9], [.35, 1.12, -5.3], 34, 9); requestAnimationFrame(frame); setTimeout(() => { S.rate = 1.9; document.body.classList.add('ready'); window.ready = true; }, 400);

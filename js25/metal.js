@@ -26,11 +26,11 @@ export class Metal {
       for (let j = 0; j < M; j++) { const a = (j + .5) / M * Math.PI * 2, c = Math.cos(a), q = Math.sin(a), e = lerp(.35, 1.35, k), z = Math.sign(c) * Math.pow(Math.abs(c), e) * w, y = Math.sign(q) * Math.pow(Math.abs(q), e) * t; P.setXYZ(i * M + j, s * L, y, z); U.setXY(i * M + j, s, c); } }
     P.needsUpdate = U.needsUpdate = true; this.g.computeVertexNormals();
   }
-  strike(seg, gain, spill, all = 0) {
-    const n = this.d.n; this.p = this.p.map((v, i) => v + gain * (i === seg ? 1 : Math.abs(i - seg) === 1 ? spill : all)); this.hit = 1; this.sq = clamp(gain * 3.4, .25, 1.1); this.sv = 0; this.hitS = (seg + .5) / n; const c = this.hitS + (Math.random() - .5) * .08;
+  /** 아직 덜 펴진 첫 자리 (-1 이면 모양 완성) */
+  get next() { return this.p.findIndex(p => p < .88); }
+  strike(seg, gain, spill) {
+    const n = this.d.n; this.p = this.p.map((v, i) => Math.min(1.04, v + gain * (i === seg ? 1 : Math.abs(i - seg) === 1 ? spill : 0))); this.hit = 1; this.sq = clamp(gain * 1.6, .25, 1.1); this.sv = 0; this.hitS = (seg + .5) / n; const c = this.hitS + (Math.random() - .5) * .08;
     for (let i = 0; i <= N; i++) { const s = i / N, k = Math.exp(-(((s - c) * n * 1.4) ** 2)); this.dent[i] = this.dent[i] * (1 - k * .55) + k * .055 * Math.cos((s - c) * n * 5.5); }
   }
   tick(dt, held = false) { let mv = false; if (!held && (Math.abs(this.sq) > .004 || Math.abs(this.sv) > .05)) { for (let i = 0; i < 4; i++) { this.sv += (-this.sq * 620 - this.sv * 24) * dt / 4; this.sq += this.sv * dt / 4; } mv = true; } else if (held) mv = true; for (let i = 0; i < this.p.length; i++) { const d = this.p[i] - this.show[i]; if (Math.abs(d) > .0005) { this.show[i] += d * Math.min(1, dt * 22); mv = true; } } if (mv) this.build(); this.hit *= Math.exp(-dt * 5); for (const m of [this.mat, this.top.material]) { const u = m.uniforms; u.heat.value = this.heat; u.hit.value = this.hit; u.hs.value = this.hitS; } }
-  /** 모양 점수 0..1 */
-  get shape() { return this.p.reduce((a, p) => a + clamp(1 - Math.max(0, Math.abs(p - 1.02) - .10) * 1.7), 0) / this.p.length; }
 }

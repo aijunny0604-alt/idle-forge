@@ -7,11 +7,11 @@
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block}#g,#hud{pointer-events:none}#hud{position:fixed;inset:0}
 body::after{content:'';position:fixed;inset:0;background:var(--ink);pointer-events:none;transition:opacity 1.4s}body.ready::after{opacity:0}
 #title{position:fixed;left:0;bottom:0;padding:16vh 20vw 12vh 6vw;background:radial-gradient(ellipse at 0 100%,rgba(10,6,8,.86),transparent 68%);transition:opacity .6s,transform .6s}#title h1{margin:0;font-size:clamp(40px,5.4vw,84px);font-weight:700;letter-spacing:.02em;line-height:1.05;text-shadow:0 2px 22px rgba(0,0,0,.75)}#title p{margin:12px 0 26px;font-size:17px;opacity:.82;text-shadow:0 1px 8px #000}
-#top,#order,#hint,#talk,#day,#leave{position:fixed;opacity:0;transition:opacity .4s;text-shadow:0 1px 7px #000}#top{top:22px;left:28px;display:flex;gap:20px;align-items:baseline;font-size:16px}#top b{font-size:21px}#top span{opacity:.85}.play #top{opacity:1}
-#order{top:20px;right:28px;text-align:right}#order.on,#hint.on,#talk.on,#day.on,#leave.on{opacity:1}#order h3{margin:0;font-size:23px}#order p{margin:4px 0 0;font-size:15px;opacity:.85}
+#top,#order,#hint,#talk,#day{position:fixed;opacity:0;transition:opacity .4s;text-shadow:0 1px 7px #000}#top{top:22px;left:28px;display:flex;gap:20px;align-items:baseline;font-size:16px}#top b{font-size:21px}#top span{opacity:.85}.play #top{opacity:1}
+#order{top:20px;right:28px;text-align:right}#order.on,#hint.on,#talk.on,#day.on{opacity:1}#order h3{margin:0;font-size:23px}#order p{margin:4px 0 0;font-size:15px;opacity:.85}
 #hint{left:0;top:0;pointer-events:none;font-size:18px;white-space:nowrap;transition:opacity .2s}#hint kbd{display:inline-block;font:inherit;font-size:14px;line-height:22px;min-width:24px;text-align:center;margin-right:9px;border:1px solid var(--gold);border-radius:3px;background:rgba(18,11,13,.72)}
 #talk{word-break:keep-all;transform:translate(-100%,-50%);width:max-content;max-width:400px;padding:15px 21px 16px;background:rgba(20,13,15,.86);border:1px solid rgba(216,171,98,.38);border-radius:4px;font-size:17px;line-height:1.6;pointer-events:none;transition:opacity .25s}#talk b{display:block;font-size:14px;color:var(--gold);margin-bottom:3px}#talk em{font-style:normal;color:#ffe2a0}#talk small{display:block;margin-top:5px;font-size:15px;color:#f0c07a}#talk strong{display:block;font-size:21px;letter-spacing:.12em}.s,.s0{font-style:normal;color:#f5c469}.s0{color:rgba(239,224,194,.2)}
-#day{top:34%;left:0;right:0;text-align:center;font-size:54px;font-weight:700;pointer-events:none;transition:opacity .8s}#day small{display:block;font-size:20px;font-weight:400;margin-top:6px;opacity:.85}#leave{right:28px;bottom:28px;font-size:15px;padding:8px 18px;pointer-events:none}#leave.on{pointer-events:auto}
+#day{top:34%;left:0;right:0;text-align:center;font-size:54px;font-weight:700;pointer-events:none;transition:opacity .8s}#day small{display:block;font-size:20px;font-weight:400;margin-top:6px;opacity:.85}
 #card .wide{max-width:560px}.sk{display:flex;flex-direction:column;gap:9px;margin-top:18px}.sk button{text-align:left;padding:13px 20px;display:flex;justify-content:space-between;gap:30px;align-items:baseline}.sk b{font-size:19px}.sk span{font-size:15px;opacity:.8}
 .play #title{opacity:0;transform:translateY(14px);pointer-events:none}
 button{font:inherit;font-size:18px;color:var(--cream);background:rgba(18,11,13,.62);border:1px solid rgba(216,171,98,.55);border-radius:3px;padding:11px 26px;cursor:pointer;transition:background .2s,border-color .2s}button:hover,button:focus-visible{background:rgba(120,58,22,.72);border-color:var(--gold);outline:0}
@@ -22,7 +22,7 @@ button{font:inherit;font-size:18px;color:var(--cream);background:rgba(18,11,13,.
 #card>div{max-width:380px}#card small{font-size:16px;letter-spacing:.08em}#card h2{margin:6px 0 10px;font-size:34px;line-height:1.25}#card p{margin:0 0 20px;opacity:.78;line-height:1.6}#card dl{display:grid;grid-template-columns:auto 1fr;gap:7px 22px;margin:0 0 26px;padding:14px 0;border-block:1px solid rgba(216,171,98,.3)}#card dt{opacity:.66}#card dd{margin:0;text-align:right}
 </style></head>
 <body><canvas id="c"></canvas><canvas id="g"></canvas><div id="hud"></div>
-<div id="top"></div><div id="order"></div><div id="day"></div><div id="talk"></div><button id="leave">내려놓기</button>
+<div id="top"></div><div id="order"></div><div id="day"></div><div id="talk"></div>
 <div id="title"><h1>망치 하나로</h1><p>식어가는 마을, 마지막 화덕</p><button id="start">화덕에 불 지피기</button> <button id="cont" hidden></button></div>
 <div id="say"></div><div id="card"></div>
 <script type="module" src="./js25/main.js"></script></body></html>
