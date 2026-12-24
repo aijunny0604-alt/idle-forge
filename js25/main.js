@@ -2,15 +2,16 @@
    본편 세이브는 건드리지 않는다. 이 판의 진행은 'hammer-25d'에만 저장. */
 import * as THREE from 'three';
 import { Rig, loadRig } from './rig.js';
-import { Stage, Actor, Particles, buildRoom, buildAnvil, tex, mat, at, LIGHTS, TIME, ADD, BW, BH, clamp, lerp, smooth } from './engine.js';
+import { Folk } from './folk.js';
+import { Stage, Particles, buildRoom, buildAnvil, tex, mat, at, LIGHTS, TIME, ADD, BW, BH, clamp, lerp, smooth } from './engine.js';
 import { Metal } from './metal.js';
 import { DAYS, SKILLS, WHO, WANT, BPN, PRAISE } from './story.js';
 import * as G from '../js/game.js';
 import { GRADES } from '../js/data.js';
 import { SFX, unlockAudio, setScene } from '../js/audio.js';
 const $ = s => document.querySelector(s), R = (a = 1, b = 0) => b + Math.random() * (a - b), pick = a => a[Math.random() * a.length | 0], A2 = 'assets/2d/', json = u => fetch(u).then(r => r.json());
-const S = new Stage($('#c')), names = Object.keys(WHO), META = {}, TX = {};
-await Promise.all(names.map(async n => { const m = META[n] = await json(`${A2}${n}/anims.json`), t = TX[n] = {}; await Promise.all(Object.keys(m).map(async k => { t[k] = await Promise.all([tex(`${A2}${n}/${k}.webp`), tex(`${A2}${n}/${k}_n.webp`)]); })); }));
+const S = new Stage($('#c')), names = Object.keys(WHO), META = {};
+await Promise.all(names.map(async n => { META[n] = await loadRig(`${A2}${n}2/`); }));
 const [bgT, anT, rigD] = await Promise.all([tex(A2 + 'forge_bg.webp', true), tex(A2 + 'props/anvil.webp'), loadRig(A2 + 'rine2/')]);
 
 /* ---------- 무대 ---------- */
@@ -114,17 +115,17 @@ function drawGauge() {
 const PW = () => Math.min(innerWidth * .5, 760); let seg = 0;
 
 /* ---------- 손님 ---------- */
-const actors = {}; const actorOf = n => actors[n] ||= new Actor(S, META[n], TX[n], WHO[n].h || 1.04);
+const actors = {}; const actorOf = n => actors[n] ||= new Folk(S, META[n], n);
 async function nextCust() {
   const o = queue.shift(); if (!o) return dayEnd(); const a = actorOf(o.who); a.g.visible = a.s.visible = a.b.visible = true; a.x = -3.3; a.z = -4.62; cust = { o, a, ready: false }; guide(); SFX.bell();
   await walk(a, -1.72, -4.62, 1.05); a.flip = false; a.play('idle'); cust.ready = true; guide();
 }
 async function takeOrder() {
-  const { o, a } = cust; S.shot([-1.0, 1.52, -2.0], [-1.32, 1.24, -4.7], 30, 2.2); await walk(rine, ST.cust.x, ST.cust.z); rine.flip = true; rest(); talk(WHO[o.who].name, o.line); say('', ''); press = () => { ok = true; }; let ok = false; await loop((d, e) => ok && e > .4); ok = false;
+  const { o, a } = cust; S.shot([-1.0, 1.52, -2.0], [-1.22, 1.27, -4.7], 31, 2.2); await walk(rine, ST.cust.x, ST.cust.z); rine.flip = true; rest(); talk(WHO[o.who].name, o.line); say('', ''); press = () => { ok = true; }; let ok = false; await loop((d, e) => ok && e > .4); ok = false;
   talk(WHO[o.who].name, `${WANT[o.want].l} <em>${BPN[o.bp]}</em>`); await loop((d, e) => ok && e > .3); press = null; talk(); job = { o, m: new Metal(o.bp), heat: 0, burn: 0, crack: 0, hits: [], done: false }; S.scene.add(job.m.mesh); SFX.coin(); hud();
 }
 async function handOver() {
-  const { o, a } = cust; S.shot([-1.0, 1.52, -2.0], [-1.32, 1.24, -4.7], 30, 2.2); await walk(rine, ST.cust.x, ST.cust.z); rine.flip = true; rest(); say(''); await wait(.35); const n = job.st, pay = Math.round(job.it.base * (.55 + .2 * n) * (has('gold') ? 1.25 : 1)); S.scene.remove(job.m.mesh); job = null; rine.play('idle'); SFX.coin(); V.gold += pay; V.stars += n; V.max += 5; hud(); $('#order').classList.remove('on');
+  const { o, a } = cust; S.shot([-1.0, 1.52, -2.0], [-1.22, 1.27, -4.7], 31, 2.2); await walk(rine, ST.cust.x, ST.cust.z); rine.flip = true; rest(); say(''); await wait(.35); const n = job.st, pay = Math.round(job.it.base * (.55 + .2 * n) * (has('gold') ? 1.25 : 1)); S.scene.remove(job.m.mesh); job = null; rine.play('idle'); SFX.coin(); V.gold += pay; V.stars += n; V.max += 5; hud(); $('#order').classList.remove('on');
   talk(WHO[o.who].name, `<strong>${stars(n)}</strong>${PRAISE[o.who][n - 1]}<small>+${G.fmt(pay)} 골드</small>`); n >= 4 ? SFX.fanfare() : SFX.good(); let ok = false; press = () => { ok = true; }; await loop((d, e) => ok && e > .5); press = null; talk(); cust = null; (async () => { await walk(a, -3.4, -4.62, 1.15); a.g.visible = a.s.visible = a.b.visible = false; if (mode !== 'title') nextCust(); })();
 }
 
@@ -200,7 +201,7 @@ function frame(now) {
   const hk = job && job.m.mesh.visible ? Math.max(0, job.heat - .25) * 1.15 : 0; LP[1].set(mp.x, mp.y + .03, mp.z + .15, .5); LC[1].set(.95, .34, .09).multiplyScalar(hk); flash *= Math.exp(-dt * 11); LP[2].set(HIT.x, HIT.y + .08, -5.1, 1.1); if (job?.at !== 'anvil') LP[2].x = rine.x; LC[2].set(.62, .36, .16).multiplyScalar(flash);
   // 창밖: 아침 → 저녁
   const tk = dayMax ? 1 - (queue.length + (cust ? 1 : 0)) / dayMax : 0; dayK = lerp(dayK, tk, dt * .5); U.dusk.value = dayK; LP[3].set(-2.0, 2.0, -5.2, 1.9); LC[3].set(lerp(.05, .13, dayK), lerp(.075, .06, dayK), lerp(.12, .04, dayK)); shaftM.uniforms.c.value.set(lerp(.42, .95, dayK), lerp(.56, .50, dayK), lerp(.82, .28, dayK)); foreM.uniforms.k.value = smooth(-1.6, -.5, S.pos.z);
-  if (cust) { const e = $('#talk'); if (e.classList.contains('on')) { const s = S.toScreen(new THREE.Vector3(cust.a.x + .05, 1.98, cust.a.z)); e.style.left = clamp(s.x, 230, innerWidth - 230) + 'px'; e.style.top = Math.max(190, s.y) + 'px'; } }
+  if (cust) { const e = $('#talk'); if (e.classList.contains('on')) { const s = S.toScreen(new THREE.Vector3(cust.a.x - .36, 1.60, cust.a.z)); e.style.left = clamp(s.x, 430, innerWidth - 30) + 'px'; e.style.top = Math.max(120, s.y) + 'px'; } }
   ambient(dt); P.tick(ad); const D = S.fin.uniforms.dim; D.value += (dimTo - D.value) * Math.min(1, dt * 4); S.frame(dt); S.heat(FIRE); drawGauge(); FPS.n++;
 }
 const FPS = { n: 0 }; window.__f = { S, rine, P, G, FPS, ST, room, anvil, actors, press: onP, release: offP, act, go: k => { want = k; moveTo = { x: ST[k].x, z: ST[k].z }; }, begin: d => begin({ ...fresh(), day: d || 0 }), leave: () => leave && leave(), seg: i => { useMouse = false; seg = i; }, get ring() { return ring; }, get mode() { return mode; }, get job() { return job; }, get cust() { return cust; }, get V() { return V; } };
