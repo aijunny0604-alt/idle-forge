@@ -25,7 +25,7 @@ const TAIL = [[560, 74], [452, 150], [368, 330], [312, 540], [276, 760], [250, 9
 
 /* ---------- 동작 ----------
  p 골반 이동 x,y · r 골반 기울기 · c 가슴 · h 머리 · n/f 가까운/먼 손 위치(m) · ha 망치 각도 · ta 집게 각도 · a/b 가까운/먼 발 [x,y,각] · e 표정 · t 망치/집게 */
-const STAND = { p: [0, 0], r: 0, c: 0, h: 0, n: [-.185, .90], f: [.19, .905], ha: 1.45, ta: 0, a: [-.15, 0, 0], b: [.13, 0, 0], sq: 0, e: 'open', el: 1, ef: -1 };
+const STAND = { p: [0, 0], r: 0, c: 0, h: 0, n: [-.185, .90], f: [.19, .905], ha: 1.45, ga: -1.45, ta: 0, a: [-.15, 0, 0], b: [.13, 0, 0], sq: 0, e: 'open', el: 1, ef: -1 };
 const K = (f, o, ease = 'io') => ({ f, ease, o: { ...STAND, ...o } });
 const HAM = { h: 1 }, TON = { t: 1 };
 const FT = { a: [-.27, 0, -.02], b: [.24, 0, 0] };
@@ -47,6 +47,11 @@ export const CLIPS = {
     K(14.5, { ...FT, p: [.11, -.065], r: .02, c: .29, h: -.10, n: [.34, 1.06], f: [.08, .92], ha: -.30, e: 'focus' }),
     K(18, { ...FT, p: [.06, -.04], c: .18, h: -.03, n: [.30, 1.10], f: [.18, .93], ha: -.38, e: 'focus' }), K(21, { ...FT, p: [.05, -.035], c: .16, h: -.02, n: [.29, 1.10], f: [.20, .93], ha: -.38, e: 'focus' })] },
   quench: { n: 19, fps: 15, prop: TON, keys: [K(0, { ...FT, c: .02, n: [-.20, .96], f: [.31, 1.25], ta: -.18, e: 'focus' }), K(2, { ...FT, p: [-.03, .0], c: -.05, h: .05, n: [-.23, .97], f: [.30, 1.38], ta: -.12, e: 'focus' }, 'out'), K(3.2, { ...FT, p: [-.03, .004], c: -.06, h: .06, n: [-.24, .98], f: [.30, 1.40], ta: .05, e: 'focus' }), K(6.4, { ...FT, p: [.07, -.055], c: .20, h: -.04, n: [-.23, .95], f: [.38, 1.22], ta: 1.02, e: 'shut' }, 'out'), K(11, { ...FT, p: [.06, -.05], c: .17, h: -.02, n: [-.22, 1.0], f: [.37, 1.24], ta: 1.0, e: 'focus' }), K(18, { ...FT, p: [.05, -.045], c: .15, h: .0, n: [-.20, .97], f: [.37, 1.25], ta: .98, e: 'open' })] },
+  /* 완성품 들고 걷기 · 두 손으로 내밀기 · 기뻐하기 · 미안해하기 */
+  bring: { n: 24, fps: 24, gait: 1, gear: 1, keys: [K(0, { c: -.02, n: [.05, 1.02], f: [.29, 1.05], ga: -1.45 }), K(24, { c: -.02, n: [.05, 1.02], f: [.29, 1.05], ga: -1.45 })] },
+  offer: { n: 16, fps: 20, gear: 1, keys: [K(0, { n: [.05, 1.02], f: [.29, 1.05], ga: -1.45 }), K(5, { p: [-.01, -.012], c: -.02, h: .03, n: [.03, 1.00], f: [.27, 1.03], ga: -1.45 }), K(11, { p: [.03, -.004], c: .09, h: -.08, n: [.13, 1.08], f: [.38, 1.11], ga: -1.47, e: 'joy' }, 'back'), K(15, { p: [.03, -.004], c: .08, h: -.07, n: [.13, 1.08], f: [.38, 1.11], ga: -1.47, e: 'joy' })] },
+  glad: { n: 34, fps: 20, keys: [K(0, {}), K(4, { p: [0, -.05], c: .06, h: -.05, n: [.02, 1.10], f: [.13, 1.12], e: 'joy' }, 'out'), K(8, { p: [0, .030], c: -.05, h: .10, n: [.06, 1.20], f: [.14, 1.21], a: [-.15, .014, .1], b: [.13, .014, .1], e: 'shut' }, 'out'), K(13, { p: [0, -.02], c: .01, h: .04, n: [.05, 1.17], f: [.13, 1.18], e: 'joy' }), K(33, { p: [0, 0], c: 0, h: .07, n: [.05, 1.18], f: [.13, 1.19], e: 'joy' })] },
+  sorry: { n: 24, fps: 20, keys: [K(0, {}), K(9, { p: [-.01, -.012], c: .10, h: -.16, n: [.02, .90], f: [.09, .90], e: 'shut' }), K(23, { p: [-.01, -.010], c: .08, h: -.13, n: [.02, .90], f: [.09, .90] })] },
   cheer: { n: 26, fps: 15, prop: HAM, keys: [K(0, { n: [-.10, 1.0], ha: -.9 }), K(4, { p: [0, -.09], c: .12, h: -.08, n: [-.06, .98], f: [.18, .96], ha: -.6, e: 'shut' }, 'out'), K(8, { p: [.0, .035], c: -.10, h: .10, n: [-.24, 1.66], f: [.24, 1.18], ha: -1.75, a: [-.15, .015, .1], b: [.13, .015, .1], e: 'joy' }, 'back'), K(13, { p: [0, -.01], c: -.07, h: .09, n: [-.23, 1.61], f: [.22, 1.16], ha: -1.62, e: 'joy' }), K(25, { p: [0, 0], c: -.05, h: .07, n: [-.225, 1.62], f: [.22, 1.165], ha: -1.66, e: 'joy' })] },
 };
 const EASE = { io: k => k * k * (3 - 2 * k), in: k => k * k * k, out: k => 1 - (1 - k) ** 3, lin: k => k, back: k => 1 + 2.4 * (k - 1) ** 3 + 1.4 * (k - 1) ** 2 };
@@ -82,6 +87,17 @@ export class Puppet extends Actor {
     this.g.material.fragmentShader = this.g.material.fragmentShader.replace('if (c.a < .02) discard;', 'if (c.a < .02) discard; c.rgb /= c.a;').replace('texture2D(nm, s).xyz * 2. - 1.', 'texture2D(nm, s).xyz / max(texture2D(nm, s).a, .02) * 2. - 1.').replace('gl_FragColor = vec4(o, c.a * al);', 'o = mix(o, c.rgb * vec3(.94, .88, .87), .56); float L = max(o.r, max(o.g, o.b)); if (L > .72) o *= (.72 + .26 * (1. - exp(-(L - .72) / .42))) / L; gl_FragColor = vec4(o, c.a * al);');
     this.sp = {}; this.bl = 2 + Math.random(); this.T0 = Math.random() * 9; this.mixK = 1;
   }
+  /* 완성한 무기: { t 그림, len 길이(m), g 쥐는 자리(0 끝 ~ 1 자루 끝) } */
+  addGear(map, order) {
+    this.T.gear = map; const q = this.add('gear', 'gear', 1, 1, order, [1, 1, 1], [-.5, 0, 1, 1]); this.gu = q.u.gp = { value: -9 }; q.c.uniforms.gp = this.gu; q.c.fragmentShader = 'uniform sampler2D map; uniform vec3 tint; uniform float gp; varying vec2 u; void main(){ vec4 c = texture2D(map, u); float b = exp(-pow((u.y + (u.x - .5) * .12 - gp) * 11., 2.)) * smoothstep(.80, .62, u.y); gl_FragColor = vec4((c.rgb * tint + vec3(1., .95, .84) * b * .62) * c.a, c.a); }'; q.m.visible = false;
+  }
+  setGear(d) { this.gd = d; if (d) { const q = this.P.gear; q.u.map.value = d.t; q.u.px.value.set(1 / d.t.image.width, 1 / d.t.image.height); } this.P.gear.m.visible = !!d; this.gu.value = -9; }
+  glint() { this.gl = 0; }
+  /* 손목을 돌려 칼을 뒤집어 본다 */
+  turnOver(n = 1, s = .8) { this.roll = { t: 0, n, s }; }
+  putGear(H, a, dt) { let rk = 1; if (this.roll) { const q = this.roll; q.t += dt / q.s; if (q.t >= 1) this.roll = null; else rk = Math.max(.10, Math.abs(Math.cos(smooth(0, 1, q.t) * Math.PI * q.n))); } const d = this.gd, h = d.len * this.v.m, w = h * d.t.image.width / d.t.image.height * rk, m = mul([1, 0, 0, 1, H[0], H[1]], mul([Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0], [w, 0, 0, h, 0, -d.g * h])); this.P.gear.set((x, y) => ap(m, x, y)); this.gm = m; if (this.gl != null) { this.gl += dt / .55; this.gu.value = 1 - this.gl * 1.25; if (this.gl > 1) { this.gl = null; this.gu.value = -9; } } }
+  /* 칼날 위 한 점의 월드 좌표 (0 칼끝) */
+  gearAt(v) { const p = ap(this.gm, 0, v), { x0, y0, m } = this.v; return { x: this.x + (this.flip ? -1 : 1) * (p[0] - x0) / m * this.k0, y: (y0 - p[1]) / m * this.k0 }; }
   play(k, o = {}) { if (this.ready && k !== this.k && this.pose) { this.from = this.pose; this.mixK = 0; } if (this.ready) { this.k = k; this.a = this.meta[k]; this.loop = o.loop ?? true; this.speed = o.speed ?? 1; this.f = o.from ?? 0; this.end = o.to ?? this.a.n - 1; this.done = o.done ?? null; } else { this.k = 'idle'; this.a = this.meta.idle; this.f = 0; this.end = 1; this.loop = true; this.speed = 1; } }
   spring(n, to, k, c, dt) { const s = this.sp[n] ||= { a: to, v: 0 }; s.v += ((to - s.a) * k - s.v * c) * dt; s.a += s.v * dt; return s.a; }
   tick(dt) {
@@ -101,6 +117,7 @@ export class Rig extends Puppet {
     super(stage, data, scale, CLIPS, { x0: X0, y0: Y0, m: M, view: VIEW, rt: RT }); const { T } = data, P = this.P, add = this.add;
     const F = [.80, .76, .84]; add('tail', 'tail', 8, 34, 0); add('armF', 'armF', 16, 14, 5, [.90, .87, .92]); add('fistF', 'fist', 2, 2, 4.5, [.88, .84, .9]); add('legF', 'leg', 6, 40, 8, F); add('legN', 'leg', 6, 40, 9); add('torso', 'torso', 14, 22, 12); add('skirt', 'skirt', 22, 18, 11); add('head', 'head_open', 24, 30, 16);
     add('tongs', 'tongs', 1, 1, 4); add('hammer', 'hammer', 1, 1, 18, [1.06, .98, .90]); add('armN', 'armN', 14, 20, 21); add('fist', 'fist', 2, 2, 20); this.H = {}; for (const k of ['open', 'shut', 'joy', 'focus']) this.H[k] = T['head_' + k];
+    this.addGear(T.hammer, 19);
     // 망치 궤적(내리칠 때만)
     const g = new THREE.BufferGeometry(); this.trN = 10; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.trN * 6), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.trN * 4), 2)); const ix = []; for (let i = 0; i < this.trN - 1; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(ix); for (let i = 0; i < this.trN; i++) { g.attributes.uv.setXY(i * 2, i / (this.trN - 1), 0); g.attributes.uv.setXY(i * 2 + 1, i / (this.trN - 1), 1); }
     this.tr = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...PM, vertexShader: VS, uniforms: { k: this.trK = { value: 0 } }, fragmentShader: 'uniform float k; varying vec2 u; void main(){ float a = pow(1. - u.x, 1.6) * smoothstep(0., .5, u.y) * smoothstep(1.02, .8, u.y) * k; gl_FragColor = vec4(vec3(1., .86, .66) * a, a * .75); }' })); this.tr.renderOrder = 17; this.tr.frustumCulled = false; this.sc.add(this.tr); this.hist = [];
@@ -141,7 +158,7 @@ export class Rig extends Puppet {
     const prop = c.prop, hold = h => mul([1, 0, 0, 1, HN[0], HN[1]], [1, 0, 0, 1, -462, -878]); const fist = (q, H, a, grip, mir, sc = 1) => { let r = a - 1.35; const m = mul([1, 0, 0, 1, H[0], H[1]], mul([Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0], mul([mir * sc, 0, 0, sc, 0, 0], [1, 0, 0, 1, -462, -874]))); q.set((x, y) => ap(m, x, y)); };
     fist(P.fist, HN, aN, 0, 1, .9); fist(P.fistF, HF, aF, 0, 1, .86);
     /* 망치·집게: 그림은 세로, 손잡이 아래(망치)/위(집게) */
-    P.hammer.m.visible = prop === HAM; P.tongs.m.visible = prop === TON; this.hm = null; const put = (q, H, a, gx, gy, len, w = 1) => { const R = q.r, k = len / R[3], m = mul([1, 0, 0, 1, H[0], H[1]], mul([Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0], [k * w, 0, 0, k, -(R[0] + gx * R[2]) * k * w, -(R[1] + gy * R[3]) * k])); q.set((x, y) => ap(m, x, y)); return (u, v) => ap(m, R[0] + u * R[2], R[1] + v * R[3]); };
+    const gear = this.gd && (c.gear || this.k === 'cheer'); P.gear.m.visible = !!gear; if (gear) { const two = c.gear; P.gear.m.renderOrder = two ? 22 : 19; this.putGear(two ? HF : HN, two ? o.ga : o.ha + Math.PI / 2, dt); } P.hammer.m.visible = prop === HAM && !gear; P.tongs.m.visible = prop === TON; this.hm = null; const put = (q, H, a, gx, gy, len, w = 1) => { const R = q.r, k = len / R[3], m = mul([1, 0, 0, 1, H[0], H[1]], mul([Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0], [k * w, 0, 0, k, -(R[0] + gx * R[2]) * k * w, -(R[1] + gy * R[3]) * k])); q.set((x, y) => ap(m, x, y)); return (u, v) => ap(m, R[0] + u * R[2], R[1] + v * R[3]); };
     if (prop === HAM) { const h = put(P.hammer, HN, o.ha + Math.PI / 2, .52, .80, 500, 1.2); this.hm = [h(.5, .02), h(.5, .30)]; }
     if (prop === TON) { const h = put(P.tongs, HF, o.ta - Math.PI / 2, .5, .20, 540); this.tp = h(.5, .985); }
     /* 궤적 */

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Rig, loadRig } from './rig.js';
 import { Folk } from './folk.js';
+import { GEAR } from './gear.js';
 import { Stage, Particles, buildRoom, buildAnvil, tex, mat, at, LIGHTS, TIME, ADD, BW, BH, clamp, lerp, smooth } from './engine.js';
 import { Metal } from './metal.js';
 import { DAYS, SKILLS, WHO, WANT, BPN, PRAISE } from './story.js';
@@ -12,7 +13,7 @@ import { SFX, unlockAudio, setScene } from '../js/audio.js';
 const $ = s => document.querySelector(s), R = (a = 1, b = 0) => b + Math.random() * (a - b), pick = a => a[Math.random() * a.length | 0], A2 = 'assets/2d/', json = u => fetch(u).then(r => r.json());
 const S = new Stage($('#c')), names = Object.keys(WHO), META = {};
 await Promise.all(names.map(async n => { META[n] = await loadRig(`${A2}${n}2/`); }));
-const [bgT, anT, rigD] = await Promise.all([tex(A2 + 'forge_bg.webp', true), tex(A2 + 'props/anvil.webp'), loadRig(A2 + 'rine2/')]);
+const [bgT, anT, rigD] = await Promise.all([tex(A2 + 'forge_bg.webp', true), tex(A2 + 'props/anvil.webp'), loadRig(A2 + 'rine2/')]); for (const k in GEAR) GEAR[k].t = await tex(`${A2}props/${k}.webp`);
 
 /* ---------- 무대 ---------- */
 const FIRE = new THREE.Vector3(1.36, .52, -6.42), RIM = 1.0, AN = { x: .09, z: -5.32 }, HIT = { x: .013, y: .856 };
@@ -50,8 +51,8 @@ let V = fresh(); const load = () => { try { return JSON.parse(localStorage.getIt
 const has = k => V.sk.includes(k);
 let mode = 'title', job = null, cust = null, queue = [], near = null, moveTo = null, want = null, run = 0;
 // job = { o, m:Metal, heat, burn, crack, hits:[], done, q }
-const say = (t, k = '') => { $('#say').innerHTML = (t ? `<b>${t}</b>` : '') + (k ? `<span>${k}</span>` : ''); $('#say').classList.toggle('on', !!(t || k)); };
-const talk = (who, line) => { const e = $('#talk'); e.innerHTML = line ? `<b>${who}</b>${line}` : ''; e.classList.toggle('on', !!line); };
+const say = (t, k = '') => { if (t || k) $('#say').innerHTML = (t ? `<b>${t}</b>` : '') + (k ? `<span>${k}</span>` : ''); $('#say').classList.toggle('on', !!(t || k)); };
+const talk = (who, line) => { const e = $('#talk'); if (line) e.innerHTML = `<b>${who}</b>${line}`; e.classList.toggle('on', !!line); };
 const stars = n => '<i class="s">' + '★'.repeat(n) + '</i><i class="s0">' + '★'.repeat(5 - n) + '</i>';
 function hud() {
   $('#top').innerHTML = `<b>${V.day + 1}일째</b><span>${G.fmt(V.gold)} 골드</span><span>별 ${V.stars}</span>`; const o = job?.o;
@@ -78,13 +79,13 @@ const ticks = new Set(), loop = f => new Promise((res, rej) => { let e = 0; cons
 /** 다음 할 일: 걷기는 라인이 알아서, 손님이 누르는 건 망치질뿐. 다른 곳을 누르면 그쪽으로 간다 */
 function nextStop() { if (!job || job.done) return cust?.ready ? 'cust' : null; if (job.force) return 'fire'; return job.goal === 'tub' ? (job.heat < .72 ? 'fire' : 'tub') : job.heat < .5 ? 'fire' : 'anvil'; }
 /** 정해진 자리로 스스로 걷기 */
-async function walk(a, x, z, v = 1.35) { const s0 = a.x, z0 = a.z, D = Math.hypot(x - s0, z - z0) / v; if (D < .03) return; a.flip = x < s0; a.base(a === rine && carrying() ? 'carry' : 'walk'); a.speed = 1; await loop((dt, e) => { const k = Math.min(1, e / D); a.x = lerp(s0, x, k); a.z = lerp(z0, z, k); return k >= 1; }); }
-const carrying = () => !!job;
-function rest() { if (carrying()) { rine.base('carry'); rine.speed = 0; } else rine.base('idle'); }
+async function walk(a, x, z, v = 1.35) { const s0 = a.x, z0 = a.z, D = Math.hypot(x - s0, z - z0) / v; if (D < .03) return; a.flip = x < s0; a.base(a === rine && carrying() ? carryK() : 'walk'); a.speed = 1; await loop((dt, e) => { const k = Math.min(1, e / D); a.x = lerp(s0, x, k); a.z = lerp(z0, z, k); return k >= 1; }); }
+const carrying = () => !!job, carryK = () => job.done ? 'bring' : 'carry';
+function rest() { if (carrying()) { rine.base(carryK()); rine.speed = 0; } else rine.base('idle'); }
 function freeMove(dt) {
   let vx = 0, vz = 0; if (!moveTo) { const k = nextStop(); if (k && open(k)) { want = k; moveTo = { x: ST[k].x, z: ST[k].z }; } }
   const sp = (has('feet') ? 2.6 : 2.0); if (moveTo && !vx && !vz) { const dx = moveTo.x - rine.x, dz = moveTo.z - rine.z, d = Math.hypot(dx, dz); if (d < sp * dt * 1.2) { moveTo = null; if (want) { near = want; want = null; return act(); } } else { vx = dx / d; vz = dz / d; } }
-  const l = Math.hypot(vx, vz); if (l > .01) { vx /= l; vz /= l; if (Math.abs(vx) > .1) rine.flip = vx < 0; rine.base(carrying() ? 'carry' : 'walk'); rine.speed = sp / 1.4; rine.x += vx * sp * dt; rine.z += vz * sp * .85 * dt; } else rest();
+  const l = Math.hypot(vx, vz); if (l > .01) { vx /= l; vz /= l; if (Math.abs(vx) > .1) rine.flip = vx < 0; rine.base(carrying() ? carryK() : 'walk'); rine.speed = sp / 1.4; rine.x += vx * sp * dt; rine.z += vz * sp * .85 * dt; } else rest();
   // 막힌 곳: 모루, 벽
   const ox = (rine.x - AN.x) / .46, oz = (rine.z - AN.z) / .34, o = Math.hypot(ox, oz); if (o < 1 && o > .001) { rine.x = AN.x + ox / o * .46; rine.z = AN.z + oz / o * .34 + (Math.abs(ox) < .3 ? dt : 0); } rine.x = clamp(rine.x, rine.z < -5.1 ? -.85 : -1.35, 2); rine.z = clamp(rine.z, -5.9, -4.2);
 
@@ -117,7 +118,7 @@ const PW = () => Math.min(innerWidth * .5, 760); let seg = 0;
 /* ---------- 손님 ---------- */
 const actors = {}; const actorOf = n => actors[n] ||= new Folk(S, META[n], n);
 async function nextCust() {
-  const o = queue.shift(); if (!o) return dayEnd(); const a = actorOf(o.who); a.g.visible = a.s.visible = a.b.visible = true; a.x = -3.3; a.z = -4.62; cust = { o, a, ready: false }; guide(); SFX.bell();
+  const o = queue.shift(); if (!o) return dayEnd(); const a = actorOf(o.who); a.g.visible = a.s.visible = a.b.visible = true; a.x = -3.3; a.z = -4.62; a.reset(); cust = { o, a, ready: false }; guide(); SFX.bell();
   await walk(a, -1.72, -4.62, 1.05); a.flip = false; a.play('idle'); cust.ready = true; guide();
 }
 async function takeOrder() {
@@ -125,10 +126,18 @@ async function takeOrder() {
   talk(WHO[o.who].name, `${WANT[o.want].l} <em>${BPN[o.bp]}</em>`); await loop((d, e) => ok && e > .3); press = null; talk(); job = { o, m: new Metal(o.bp), heat: 0, burn: 0, crack: 0, hits: [], done: false }; S.scene.add(job.m.mesh); SFX.coin(); hud();
 }
 async function handOver() {
-  const { o, a } = cust; S.shot([-1.0, 1.52, -2.0], [-1.22, 1.27, -4.7], 31, 2.2); await walk(rine, ST.cust.x, ST.cust.z); rine.flip = true; rest(); say(''); await wait(.35); const n = job.st, pay = Math.round(job.it.base * (.55 + .2 * n) * (has('gold') ? 1.25 : 1)); S.scene.remove(job.m.mesh); job = null; rine.play('idle'); SFX.coin(); V.gold += pay; V.stars += n; V.max += 5; hud(); $('#order').classList.remove('on');
-  talk(WHO[o.who].name, `<strong>${stars(n)}</strong>${PRAISE[o.who][n - 1]}<small>+${G.fmt(pay)} 골드</small>`); n >= 4 ? SFX.fanfare() : SFX.good(); let ok = false; press = () => { ok = true; }; await loop((d, e) => ok && e > .5); press = null; talk(); cust = null; (async () => { await walk(a, -3.4, -4.62, 1.15); a.g.visible = a.s.visible = a.b.visible = false; if (mode !== 'title') nextCust(); })();
+  const { o, a } = cust, n = job.st, pay = Math.round(job.it.base * (.55 + .2 * n) * (has('gold') ? 1.25 : 1)), gear = GEAR[o.bp]; let skip = false; press = null; const beat = s => loop((d, e) => skip || e >= s);
+  S.shot([-1.0, 1.52, -2.0], [-1.22, 1.27, -4.7], 31, 2.2); say(''); $('#order').classList.remove('on'); await walk(rine, ST.cust.x, ST.cust.z); rine.flip = true; press = () => { skip = true; };
+  // 두 손으로 내밀고, 손님이 받아 든다
+  rine.play('offer', { loop: false }); await beat(.30); a.hold = 'reach'; await beat(.62); a.setGear(gear); rine.setGear(null); SFX.clank(.35); rine.play('idle'); S.scene.remove(job.m.mesh); job = null;
+  // 세워서 날을 보고, 눕혀서 결을 본다
+  const up = Math.max(0, gear.len - .9); S.shot([-1.16, 1.62, -2.15], [-1.46, 1.44 + up * .30, -4.7], 31 + up * 7, 1.7); await beat(.22); a.hold = 'look'; await beat(.55); a.glint(); await beat(.75); a.hold = 'turn'; a.nod(1, .05); await beat(.25); a.turnOver(1, .9); await beat(.85); a.glint(); await beat(.60);
+  if (n >= 4) { a.hold = 'up'; a.shut = true; a.nod(2); rine.play('glad', { loop: false }); SFX.fanfare(); await beat(.30); if (n === 5) for (let i = 0; i < 16; i++) { const p = a.gearAt(Math.random() * .7); P.add({ x: p.x, y: p.y, z: a.z + .05, vx: R(.12, -.12), vy: R(.20, .02), g: 0, dr: 1, s: R(.012, .005), life: R(1.5, .7), c: [1, .82, .45], tw: 9, nc: 1, a: .8 }); } await beat(.45); }
+  else if (n === 3) { a.hold = 'look'; a.nod(1); SFX.good(); await beat(.45); }
+  else { a.hold = 'low'; a.nod(1, .16); rine.play('sorry', { loop: false }); SFX.miss(); await beat(.70); }
+  a.shut = false; S.shot([-1.34, 1.52, -1.95], [-1.62, 1.30, -4.7], 32, 2.0); SFX.coin(); V.gold += pay; V.stars += n; V.max += 5; hud();
+  talk(WHO[o.who].name, `<strong>${stars(n)}</strong>${PRAISE[o.who][n - 1]}<small>+${G.fmt(pay)} 골드</small>`); let ok = false; press = () => { ok = true; }; await loop((d, e) => ok && e > .5); press = null; talk(); a.hold = 'rest'; rine.play('idle'); cust = null; (async () => { await wait(.25); await walk(a, -3.4, -4.62, 1.15); a.g.visible = a.s.visible = a.b.visible = false; if (mode !== 'title') nextCust(); })();
 }
-
 /* ---------- 달구기 ---------- */
 async function heatStep() {
   job.force = false;
@@ -169,8 +178,8 @@ async function quenchStep() {
 }
 async function reveal(q, parts) {
   const pr = G.gradeProbs(q); let r = Math.random(), g = 0; for (; g < pr.length - 1; g++) { if (r < pr[g]) break; r -= pr[g]; } const sel = { bp: job.o.bp, metal: 'iron', gem: 'none' }; job.it = G.makeItem(sel, g, q); job.done = true; job.at = 'hide'; job.st = q >= .91 ? 5 : q >= .80 ? 4 : q >= .55 ? 3 : q >= .35 ? 2 : 1; if (!V.best || q > V.best.q) V.best = { q, n: job.it.name };
-  hud(); S.shot([-.55, 1.45, -2.6], [-.05, 1.12, -5.1], 32); await walk(rine, -.45, -4.8); rine.flip = false; rine.play('cheer', { loop: false }); await wait(.42); SFX.reveal(g); flash = .4; sparks(rine.x + .15, 1.4, -4.8, 36, .9); await wait(.7); const gr = GRADES[g], w = v => v >= .9 ? '훌륭함' : v >= .72 ? '좋음' : v >= .5 ? '무난' : '아쉬움';
-  await card(`<img src="${A2}props/${job.o.bp}.webp" alt=""><div><small style="color:${gr.color}">${gr.name} 등급</small><h2>${job.it.name}</h2><dl>${parts.map(p => `<dt>${p[0]}</dt><dd>${w(p[1])}</dd>`).join('')}<dt>감정가</dt><dd>${G.fmt(job.it.base)} 골드</dd></dl><button>손님에게 가져가기</button></div>`); job.at = 'carry'; view();
+  hud(); S.shot([-.55, 1.45, -2.6], [-.05, 1.12, -5.1], 32); await walk(rine, -.45, -4.8); rine.flip = false; rine.setGear(GEAR[job.o.bp]); rine.play('cheer', { loop: false }); setTimeout(() => rine.glint(), 520); await wait(.42); SFX.reveal(g); flash = .4; sparks(rine.x + .15, 1.4, -4.8, 36, .9); await wait(.7); const gr = GRADES[g], w = v => v >= .9 ? '훌륭함' : v >= .72 ? '좋음' : v >= .5 ? '무난' : '아쉬움';
+  await card(`<img src="${A2}props/${job.o.bp}.webp" alt=""><div><small style="color:${gr.color}">${gr.name} 등급</small><h2>${job.it.name}</h2><dl>${parts.map(p => `<dt>${p[0]}</dt><dd>${w(p[1])}</dd>`).join('')}<dt>감정가</dt><dd>${G.fmt(job.it.base)} 골드</dd></dl><button>손님에게 가져가기</button></div>`); job.at = 'hide'; view();
 }
 const card = html => new Promise(r => { const c = $('#card'); c.innerHTML = html; c.classList.add('on'); dimTo = 1; say(''); c.querySelectorAll('button').forEach((b, i) => { b.onclick = () => { SFX.click(); c.classList.remove('on'); dimTo = 0; r(i); }; }); });
 
@@ -201,7 +210,7 @@ function frame(now) {
   const hk = job && job.m.mesh.visible ? Math.max(0, job.heat - .25) * 1.15 : 0; LP[1].set(mp.x, mp.y + .03, mp.z + .15, .5); LC[1].set(.95, .34, .09).multiplyScalar(hk); flash *= Math.exp(-dt * 11); LP[2].set(HIT.x, HIT.y + .08, -5.1, 1.1); if (job?.at !== 'anvil') LP[2].x = rine.x; LC[2].set(.62, .36, .16).multiplyScalar(flash);
   // 창밖: 아침 → 저녁
   const tk = dayMax ? 1 - (queue.length + (cust ? 1 : 0)) / dayMax : 0; dayK = lerp(dayK, tk, dt * .5); U.dusk.value = dayK; LP[3].set(-2.0, 2.0, -5.2, 1.9); LC[3].set(lerp(.05, .13, dayK), lerp(.075, .06, dayK), lerp(.12, .04, dayK)); shaftM.uniforms.c.value.set(lerp(.42, .95, dayK), lerp(.56, .50, dayK), lerp(.82, .28, dayK)); foreM.uniforms.k.value = smooth(-1.6, -.5, S.pos.z);
-  if (cust) { const e = $('#talk'); if (e.classList.contains('on')) { const s = S.toScreen(new THREE.Vector3(cust.a.x - .36, 1.60, cust.a.z)); e.style.left = clamp(s.x, 430, innerWidth - 30) + 'px'; e.style.top = Math.max(120, s.y) + 'px'; } }
+  if (cust) { const e = $('#talk'); if (e.classList.contains('on')) { const s = S.toScreen(new THREE.Vector3(cust.a.x - .40, 1.52, cust.a.z)); e.style.left = clamp(s.x, e.offsetWidth + 22, innerWidth - 30) + 'px'; e.style.top = Math.max(120, s.y) + 'px'; } }
   ambient(dt); P.tick(ad); const D = S.fin.uniforms.dim; D.value += (dimTo - D.value) * Math.min(1, dt * 4); S.frame(dt); S.heat(FIRE); drawGauge(); FPS.n++;
 }
 const FPS = { n: 0 }; window.__f = { S, rine, P, G, FPS, ST, room, anvil, actors, press: onP, release: offP, act, go: k => { want = k; moveTo = { x: ST[k].x, z: ST[k].z }; }, begin: d => begin({ ...fresh(), day: d || 0 }), leave: () => leave && leave(), seg: i => { useMouse = false; seg = i; }, get ring() { return ring; }, get mode() { return mode; }, get job() { return job; }, get cust() { return cust; }, get V() { return V; } };
