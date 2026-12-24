@@ -30,7 +30,7 @@ export class Stage {
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(34, 1, 0.1, 40); this.pos = new THREE.Vector3(0, EYE, 0.1); this.aim = new THREE.Vector3(0, 1.2, -5.3); this.to = { pos: this.pos.clone(), aim: this.aim.clone(), fov: 34 }; this.rate = 2.4; this.sh = 0; this.kick = 0; this.mx = this.my = this.px = this.py = 0; this.fp = new THREE.Vector3(); this.fk = this.fTo = this.jy = this.jv = 0; this.fR = 6;
     this.comp = new EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })); this.comp.addPass(new RenderPass(this.scene, this.cam)); this.comp.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.18, 0.5, 0.88));
     this.fin = new ShaderPass({ uniforms: { tDiffuse: { value: null }, t: TIME, asp: { value: 1 }, dim: { value: 0 }, hz: { value: new THREE.Vector4(0, 0, 26, 1) } }, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-      fragmentShader: NOISE + `uniform sampler2D tDiffuse; uniform float t, asp, dim; uniform vec4 hz; varying vec2 u; void main(){ vec2 p = u, d = (p - hz.xy) * vec2(asp, .62); float k = exp(-dot(d, d) * hz.z) * step(hz.y - .02, p.y); p.x += (ns(vec2(p.x * 60., p.y * 34. - t * 3.2)) - .5) * .0045 * k;
+      fragmentShader: NOISE + `uniform sampler2D tDiffuse; uniform float t, asp, dim; uniform vec4 hz; varying vec2 u; void main(){ vec2 p = u, d = (p - hz.xy) * vec2(asp, .62); float k = exp(-dot(d, d) * hz.z) * step(hz.y - .02, p.y); p.x += (ns(vec2(p.x * 60., p.y * 34. - t * 3.2)) - .5) * .0045 * k * hz.w;
       vec3 c = max(texture2D(tDiffuse, p).rgb, 0.); c = mix(c, .74 + .26 * (1. - exp(-(c - .74) / .26)), step(.74, c)); float l = dot(c, vec3(.3, .59, .11)); c = mix(vec3(l), c, 1.06); c = c * vec3(1.015, 1., .985) + (1. - smoothstep(0., .35, l)) * vec3(-.008, -.002, .014); c = mix(c, c * c * (3. - 2. * c), .28);
       vec2 q = (u - .5) * vec2(1.05, 1.15); c *= 1. - smoothstep(.28, .92, length(q)) * .6; c *= 1. - dim * .66; c += (h21(u * 913. + fract(t) * 7.) - .5) * .016; gl_FragColor = vec4(c, 1.); }` }); this.comp.addPass(this.fin);
     addEventListener('resize', () => this.size()); this.size(); addEventListener('pointermove', e => { this.mx = e.clientX / innerWidth - .5; this.my = e.clientY / innerHeight - .5; });
@@ -49,7 +49,7 @@ export class Stage {
     c.fov = this.fov * (1 - this.kick) * (1 - this.fk * .20) * (c.aspect < 1.7 ? Math.min(1.25, 1 + (1.7 - c.aspect) * .3) : 1); c.updateProjectionMatrix(); this.comp.render(); if (this.over?.on) { const r = this.r; r.autoClear = false; r.setRenderTarget(null); r.clearDepth(); r.render(this.over.scene, this.over.cam); r.autoClear = true; }
   }
   toScreen(v) { const p = _p.copy(v).project(this.cam); return { x: (p.x * .5 + .5) * innerWidth, y: (.5 - p.y * .5) * innerHeight }; }
-  heat(v) { const s = this.toScreen(v); this.fin.uniforms.hz.value.set(s.x / innerWidth, 1 - s.y / innerHeight, 26, 1); }
+  heat(v) { const s = this.toScreen(v); const q = this.fin.uniforms.hz.value; q.set(s.x / innerWidth, 1 - s.y / innerHeight, 26, q.w); }
   /** 화면 점 → 바닥 좌표 */
   floor(x, y) { const r = _p.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2, .5).unproject(this.cam).sub(this.cam.position); if (r.y > -.01) return null; return r.multiplyScalar(-this.cam.position.y / r.y).add(this.cam.position).clone(); }
 }
@@ -74,7 +74,7 @@ export function buildRoom(map) {
   for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + NX + 1; I.push(a, b, a + 1, b, b + 1, a + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();
   const m = mat(`uniform sampler2D map; uniform float fire, dusk; void main(){ vec2 f = (u - vec2(.683, .672)) / vec2(.055, .10); float k = exp(-dot(f, f) * 1.4); vec2 p = u + k * vec2((fbm(vec2(u.x * 30., u.y * 26. + t * 1.9)) - .47) * .013, (fbm(vec2(u.x * 26. + 9., u.y * 22. + t * 2.6)) - .47) * .024);
-    vec3 c = texture2D(map, p).rgb; { float l = dot(c, vec3(.3, .59, .11)); c = mix(c, l * vec3(1.42, .84, .50), dusk * smoothstep(-.02, .10, c.b - c.r) * smoothstep(.12, .4, l)); } vec3 a = c * (1. + k * (fire - 1.) * .9); a *= 1. + (fire - 1.) * .55 * smoothstep(.02, .3, c.r - c.b); vec2 b = (u - vec2(.289, .581)) / vec2(.050, .0085); if (dot(b, b) < 1.) a += (ns(vec2(u.x * 150. + t * .5, u.y * 700. - t * .8)) - .5) * .10;
+    vec3 c = texture2D(map, p).rgb; { float l = dot(c, vec3(.3, .59, .11)); c = mix(c, l * vec3(1.42, .84, .50), dusk * smoothstep(-.02, .10, c.b - c.r) * smoothstep(.12, .4, l)); } vec3 a = c * (1. + k * (fire - 1.) * .9); a *= 1. + (fire - 1.) * .55 * smoothstep(.02, .3, c.r - c.b); a = mix(a, a * vec3(.86, .66, .40), k * smoothstep(.62, 1.25, dot(a, vec3(.33))) * .8); vec2 b = (u - vec2(.289, .581)) / vec2(.050, .0085); if (dot(b, b) < 1.) a += (ns(vec2(u.x * 150. + t * .5, u.y * 700. - t * .8)) - .5) * .10;
     for (int i = 1; i < 4; i++) { vec3 q = w - lp[i].xyz; a += (c + .02) * lc[i] * exp(-dot(q, q) / (lp[i].w * lp[i].w)) * 1.1; } gl_FragColor = vec4(a, 1.); }`, { map: { value: map }, fire: { value: 1 }, dusk: { value: 0 } });
   const q = new THREE.Mesh(g, m); q.frustumCulled = false; return q;
 }

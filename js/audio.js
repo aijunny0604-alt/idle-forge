@@ -391,6 +391,19 @@ export const SFX = {
       return 1.05;
     });
   },
+  /** 풀무질 한 번: 사슬 → 바람 → 불길. heat 가 오를수록 낮은 울림이 커진다 */
+  bellows({ q = 1, heat = 0 } = {}) {
+    play('fire', { vol: .16 + .20 * q, rate: .92 + heat * .16, force: true });
+    synth('bellows', { force: true, vol: 1 }, (out, t) => {
+      for (let i = 0; i < 3; i++) nz(out, t + i * .035, .02, { type: 'bandpass', f0: R(2400, 3600), q: 6, v: .16, a: .001 });               // 쇠사슬 찰랑
+      nz(out, t + .03, .46, { type: 'bandpass', f0: 380, f1: 980 + heat * 420, q: .6, v: 1.25 * q, a: .12 });                                   // 후욱
+      nz(out, t + .10, .52, { type: 'lowpass', f0: 170 + heat * 90, f1: 70, q: .7, v: .14 + heat * .20, a: .10 });                             // 불길 울림
+      for (let i = 0; i < 4 + heat * 7; i++) nz(out, t + R(.12, .58), R(.004, .014), { type: 'bandpass', f0: R(1600, 5200), q: 2.5, v: R(.05, .17), a: .001 });   // 탁탁
+      return .66;
+    });
+  },
+  /** 쇠가 타들어 갈 때 */
+  sizzle() { synth('sizzle', { vol: .8 }, (out, t) => { nz(out, t, .16, { type: 'highpass', f0: 4200, q: .7, v: .20, a: .01 }); return .18; }); },
   /** 힘을 모을 때 눈금에 들어온 순간 */
   ready() { synth('ready', { vol: .5 }, (out, t) => { tn(out, t, .10, { type: 'triangle', f0: 1174, v: .16, a: .003 }); return .12; }); },
   perfect() { play('perfect'); },

@@ -28,6 +28,7 @@ const TAIL = [[560, 74], [452, 150], [368, 330], [312, 540], [276, 760], [250, 9
 const STAND = { p: [0, 0], r: 0, c: 0, h: 0, n: [-.185, .90], f: [.19, .905], ha: 1.45, ga: -1.45, ta: 0, a: [-.15, 0, 0], b: [.13, 0, 0], sq: 0, e: 'open', el: 1, ef: -1 };
 const K = (f, o, ease = 'io') => ({ f, ease, o: { ...STAND, ...o } });
 const HAM = { h: 1 }, TON = { t: 1 };
+const CHG = .967;   // 사슬 그림에서 쥐는 자리
 const FT = { a: [-.27, 0, -.02], b: [.24, 0, 0] };
 export const CLIPS = {
   idle: { n: 80, fps: 20, keys: [K(0, {}), K(40, { p: [.012, -.006], c: .012, h: -.02, n: [-.19, .896], f: [.195, .90] }), K(80, {})] },
@@ -116,7 +117,7 @@ export class Rig extends Puppet {
   constructor(stage, data, scale = 1) {
     super(stage, data, scale, CLIPS, { x0: X0, y0: Y0, m: M, view: VIEW, rt: RT }); const { T } = data, P = this.P, add = this.add;
     const F = [.80, .76, .84]; add('tail', 'tail', 8, 34, 0); add('armF', 'armF', 16, 14, 5, [.90, .87, .92]); add('fistF', 'fist', 2, 2, 4.5, [.88, .84, .9]); add('legF', 'leg', 6, 40, 8, F); add('legN', 'leg', 6, 40, 9); add('torso', 'torso', 14, 22, 12); add('skirt', 'skirt', 22, 18, 11); add('head', 'head_open', 24, 30, 16);
-    add('tongs', 'tongs', 1, 1, 4); add('hammer', 'hammer', 1, 1, 18, [1.06, .98, .90]); add('armN', 'armN', 14, 20, 21); add('fist', 'fist', 2, 2, 20); this.H = {}; for (const k of ['open', 'shut', 'joy', 'focus']) this.H[k] = T['head_' + k];
+    add('tongs', 'tongs', 1, 1, 4); add('hammer', 'hammer', 1, 1, 18, [1.06, .98, .90]); add('armN', 'armN', 14, 20, 21); add('fist', 'fist', 2, 2, 20); if (T.chain) add('chain', 'chain', 1, 24, 19); this.H = {}; for (const k of ['open', 'shut', 'joy', 'focus']) this.H[k] = T['head_' + k];
     this.addGear(T.hammer, 19);
     // 망치 궤적(내리칠 때만)
     const g = new THREE.BufferGeometry(); this.trN = 16; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.trN * 6), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.trN * 4), 2)); const ix = []; for (let i = 0; i < this.trN - 1; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(ix); for (let i = 0; i < this.trN; i++) { g.attributes.uv.setXY(i * 2, i / (this.trN - 1), 0); g.attributes.uv.setXY(i * 2 + 1, i / (this.trN - 1), 1); }
@@ -125,7 +126,8 @@ export class Rig extends Puppet {
   }
   get tip() { return this.tp && CLIPS[this.k].prop === TON ? { x: this.x + (this.flip ? -1 : 1) * (this.tp[0] - X0) / M * this.k0, y: (Y0 - this.tp[1]) / M * this.k0 } : null; }
   solve(dt) {
-    const c = CLIPS[this.k], T = this.T0, P = this.P; let o = sample(c, this.f);
+    const c = CLIPS[this.k], T = this.T0, P = this.P; let o = sample(c, this.f); const pl = this.k === 'heat' && this.pump != null, pd = pl ? (this.pump < .34 ? EASE.io(this.pump / .34) : 1 - EASE.io((this.pump - .34) / .66)) : 0;
+    if (pl) { o.n = [lerp(-.235, -.215, pd), lerp(1.47, 1.13, pd)]; o.p = [o.p[0] - .012 * pd, o.p[1] - .040 * pd]; o.c += .055 * pd - .05; o.h += -.05 * pd + .03; o.f = [o.f[0] + .022 * pd, o.f[1] - .010 * pd]; }
     if (c.gait) { // 걸음: 접지 → 밀기 → 들기, 골반 상하·비틀림
       const w = this.f / c.n * Math.PI * 2, mv = this.speed ? 1 : 0; this.mv = lerp(this.mv ?? mv, mv, Math.min(1, dt * 12)); const g = this.mv, foot = q => { const s = ((q / Math.PI / 2) % 1 + 1) % 1; if (s < .56) { const k = s / .56; return [lerp(.33, -.33, k), k > .72 ? (k - .72) * .20 : 0, k < .14 ? -.30 * (1 - k / .14) : k > .66 ? (k - .66) / .34 * .75 : 0]; } const k = (s - .56) / .44, e = EASE.io(k); return [lerp(-.33, .33, e), .055 + .10 * Math.sin(Math.min(1, k * 1.25) * Math.PI) * (1 - k * .5) - .055 * k, lerp(.75, -.30, e)]; };
       const A = foot(w), B = foot(w + Math.PI); o.a = [lerp(o.a[0], A[0] - .03, g), A[1] * g, A[2] * g]; o.b = [lerp(o.b[0], B[0] + .03, g), B[1] * g, B[2] * g]; o.p = [.01 * g, (-.030 + .020 * Math.cos(w * 2 - .9)) * g - .006]; o.r = .015 * Math.sin(w) * g; o.c += .018 * Math.sin(w * 2) * g; o.h -= .014 * Math.sin(w * 2 - .6) * g;
@@ -159,6 +161,7 @@ export class Rig extends Puppet {
     fist(P.fist, HN, aN, 0, 1, .9); fist(P.fistF, HF, aF, 0, 1, .86);
     /* 망치·집게: 그림은 세로, 손잡이 아래(망치)/위(집게) */
     const gear = this.gd && (c.gear || this.k === 'cheer'); P.gear.m.visible = !!gear; if (gear) { const two = c.gear; P.gear.m.renderOrder = two ? 22 : 19; this.putGear(two ? HF : HN, two ? o.ga : o.ha + Math.PI / 2, dt); } P.hammer.m.visible = prop === HAM && !gear; P.tongs.m.visible = prop === TON; this.hm = null; const put = (q, H, a, gx, gy, len, w = 1) => { const R = q.r, k = len / R[3], m = mul([1, 0, 0, 1, H[0], H[1]], mul([Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0], [k * w, 0, 0, k, -(R[0] + gx * R[2]) * k * w, -(R[1] + gy * R[3]) * k])); q.set((x, y) => ap(m, x, y)); return (u, v) => ap(m, R[0] + u * R[2], R[1] + v * R[3]); };
+    if (P.chain) { P.chain.m.visible = pl; if (pl) { const R = P.chain.r, k = .645, sw = this.spring('ch', clamp(-VX * 30, -40, 40), 60, 5, dt) + Math.sin(T * 1.2) * 5; P.chain.set((x, y) => { const v = (R[1] + R[3] * CHG - y) / R[3]; return [HN[0] + (x - R[0] - R[2] * .5) * k + sw * v * (1.2 - v) * 1.6 + v * 26, HN[1] - v * R[3] * k]; }); } }
     if (prop === HAM) { const h = put(P.hammer, HN, o.ha + Math.PI / 2, .52, .80, 500, 1.2); this.hm = [h(.5, .02), h(.5, .30)]; }
     if (prop === TON) { const h = put(P.tongs, HF, o.ta - Math.PI / 2, .5, .20, 540); this.tp = h(.5, .985); }
     /* 궤적 */
