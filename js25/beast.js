@@ -13,9 +13,9 @@ const POSE = {
   idle: { cr: 0, sx: 0, st: 0, r: 0, h: 0, t: 0, ex: 0, sh: 0 }, wind: { cr: .135, sx: .075, st: -.05, r: -.05, h: -.10, t: .35, ex: .02, sh: 1 }, lunge: { cr: -.05, sx: -.05, st: .11, r: .20, h: .14, t: -.30, ex: .17, sh: 0 },
   bite: { cr: .02, sx: -.05, st: .05, r: .02, h: -.20, t: -.1, ex: .06, sh: 0 }, hit: { cr: .05, sx: .055, st: -.05, r: .07, h: .24, t: .2, ex: 0, sh: 0 }, stun: { cr: .09, sx: .03, st: 0, r: -.02, h: -.18, t: -.25, ex: .03, sh: .3 }, roar: { cr: .03, sx: .03, st: 0, r: .08, h: .36, t: .3, ex: .03, sh: .8 }, dead: { cr: .46, sx: 0, st: .06, r: -.06, h: -.30, t: -.45, ex: .12, sh: 0 } };
 export class Beast extends Puppet {
-  constructor(stage, data, name) {
-    const d = BEAST[name]; super(stage, data, 1, CL, { x0: d.x0, y0: d.y0, m: d.m, view: { x: -262, y: -640, s: 1740 }, rt: 1536 }); this.d = d; this.name = name;
-    if (d.far) for (const [k] of d.far) this.add(k, k, 10, 22, 2, [.46, .46, .58]); this.add('body', 'body', 76, 56, 5); this.pz = 'idle'; this.gait = 0; this.fl = 0; this.al = 1; this.ready = true; this.play('idle'); this.tick(.016);
+  constructor(stage, data, name, q = {}) {
+    const d = BEAST[name]; super(stage, data, 1, CL, { x0: d.x0, y0: d.y0, m: d.m, view: { x: -262, y: -640, s: 1740 }, rt: q.rt || 1536 }); this.d = d; this.name = name;
+    if (d.far) for (const [k] of d.far) this.add(k, k, 10, 22, 2, [.46, .46, .58]); this.add('body', 'body', q.nx || 76, q.ny || 56, 5); this.pz = 'idle'; this.gait = 0; this.fl = 0; this.al = 1; this.ready = true; this.play('idle'); this.tick(.016);
   }
   pt(p) { const q = this.fn(...p), { x0, y0, m } = this.v; return { x: this.x + (this.flip ? -1 : 1) * (q[0] - x0) / m * this.k0, y: (y0 - q[1]) / m * this.k0 }; }
   solve(dt) {

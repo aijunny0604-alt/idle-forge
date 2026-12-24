@@ -17,3 +17,7 @@
 - out/font, post: 분수·이정표. Animagine XL 4.0, 배경 제거는 rembg isnet-anime(Apache-2.0). AI 생성 그림
 - out/fern: 앞쪽 고사리 그림자. 자체 코드로 그림
 - wolf, boar, alpha: 회색 늑대·멧돼지·흰갈기 원화. Animagine XL 4.0, 배경 제거는 rembg isnet-anime(Apache-2.0). 동작은 js25/beast.js 자체 코드. AI 생성 그림
+
+## 섞은 판(mix.html) 숲 질감
+- `out/g_leaf.webp`, `out/g_path.webp`, `out/g_stone.webp` — AI 생성(Animagine XL 4.0, CreativeML Open RAIL++-M), 이어 붙는 바닥·돌담 그림. 직접 프롬프트로 제작
+- `out/bark.webp` — 위 `out/wood.webp`(AI 생성)에서 나무껍질만 잘라 밝기 조정

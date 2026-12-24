@@ -1438,6 +1438,7 @@ export async function runDungeon(h, opt = {}) {
       shakeA *= Math.exp(-7 * dt);
     }
     camera.lookAt(camLook); if (roll) camera.rotateZ(roll);
+    window.__dgCam?.(camera, dt);   // 섞은 판(js25/mix.js): 이름표·숫자보다 먼저 카메라를 바꾼다
     moon.position.set(RP.x + sunOff.x, sunOff.y, RP.z + sunOff.z); moon.target.position.set(RP.x, 0, RP.z);
     if (MAP) {
       MAP.update?.(simDt, MAPAPI, dt);

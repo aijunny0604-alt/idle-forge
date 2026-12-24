@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>망치 하나로 — Hammer & Hearth</title>
+<link rel="icon" type="image/webp" href="assets/ui/i_fire.webp">
+<link rel="preload" href="vendor/fonts/NotoSerifKR-SemiBold-sub.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/scav.css">
+<link rel="stylesheet" href="css/hunt.css">
+<link rel="stylesheet" href="css/mine.css">
+<link rel="stylesheet" href="css/emoji.css">
+<link rel="stylesheet" href="css/fx.css">
+<link rel="stylesheet" href="css/cozy.css">
+<link rel="stylesheet" href="css/equip.css">
+<link rel="stylesheet" href="css/dungeon.css">
+<link rel="stylesheet" href="css/town.css">
+<link rel="stylesheet" href="css/intro.css">
+<link rel="stylesheet" href="css/cursor.css">
+<link rel="stylesheet" href="css/forge.gen.css">
+<link rel="stylesheet" href="css/forge.css">
+<link rel="stylesheet" href="css/forge-gauge.css">
+<link rel="stylesheet" href="css/gallery.css">
+<script>/* 시험판 저장은 본편과 따로 */ for (const k of ['getItem', 'setItem', 'removeItem']) { const f = Storage.prototype[k]; Storage.prototype[k] = function (n, ...a) { return f.call(this, 'mix:' + n, ...a); }; }</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/jsm/", "quarks.core": "./vendor/three.quarks/quarks.core.module.js", "@recast-navigation/core": "./vendor/recast-navigation/core.mjs", "@recast-navigation/wasm": "./vendor/recast-navigation/wasm-compat.js" } }</script>
+</head>
+<body>
+<div id="gl"></div>
+<div id="ui">
+  <div id="hud">
+    <div class="hcard brand"><div class="logo"><img src="assets/ui/i_craft.webp" alt="🔨" onerror="this.replaceWith(this.alt)"></div><div><h1>망치 하나로</h1><span id="stageName" class="chipS"></span></div></div>
+    <div class="hcard" id="goldBox" data-tip="보유 골드"><span id="goldIcon" class="coinI"></span><div><b id="gold">0</b><small id="gps"></small></div></div>
+    <div class="hcard" data-tip="명성 · 단계 승급에 필요"><span class="ic"><img src="assets/ui/i_rep.webp" alt="⭐" onerror="this.replaceWith(this.alt)"></span><div><b id="rep">0</b><small id="rps">명성</small></div></div>
+    <div class="hcard" id="lvBox" data-act="charSheet" data-tip="리네 · 레벨 · 경험치 (C: 캐릭터 정보)"><span class="ic pt"><img src="assets/portraits/rine.webp" alt="👩‍🔧" onerror="this.replaceWith(this.alt)"></span><div><b id="lv">Lv.1</b> <small>리네</small><div class="bar"><i id="xpbar"></i></div></div></div>
+    <button id="gearBtn" class="hcard" data-act="dock" data-id="settings" data-tip="설정 · 그래픽 · 소리 · 데이터" aria-label="설정"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><use href="#icoGear"/></svg></button>
+  </div>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="icoGear" viewBox="0 0 24 24"><path d="M10.3 3.2h3.4l.5 2.4 1.6.9 2.3-.8 1.7 2.9-1.8 1.6v1.8l1.8 1.6-1.7 2.9-2.3-.8-1.6.9-.5 2.4h-3.4l-.5-2.4-1.6-.9-2.3.8-1.7-2.9 1.8-1.6v-1.8L4.2 8.6l1.7-2.9 2.3.8 1.6-.9z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.8" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol></svg>
+  <div id="news"></div>
+  <div id="goal" class="hcard"></div>
+  <div id="apprBox" class="hcard hidden"></div>
+  <div id="auctionBox" class="hcard hidden"></div>
+  <div id="bubbles"></div>
+  <div id="battleBox"></div>
+  <button id="scavBtn" class="btn round" data-act="scav"><em>🧺</em><span>고물 뒤지기</span></button>
+  <nav id="dock">
+    <button data-act="town" data-tip="마을 · 들판 채집" id="townBtn"><em>🏘️</em><span>마을</span></button>
+    <button data-act="dock" data-id="craft" data-tip="제작"><em><img src="assets/ui/i_craft.webp" alt="🔨" onerror="this.replaceWith(this.alt)"></em><span>제작</span></button>
+    <button data-act="dock" data-id="inv" data-tip="창고 · 진열장"><em><img src="assets/ui/i_inv.webp" alt="📦" onerror="this.replaceWith(this.alt)"></em><span>창고</span></button>
+    <button data-act="dock" data-id="hunt" data-tip="모험 · 사냥 · 광산"><em><img src="assets/ui/i_adv.webp" alt="🏹" onerror="this.replaceWith(this.alt)"></em><span>모험</span></button>
+    <button data-act="dock" data-id="market" data-tip="시장"><em><img src="assets/ui/i_market.webp" alt="🛒" onerror="this.replaceWith(this.alt)"></em><span>시장</span></button>
+    <div class="dockMore">
+      <button data-act="dockMore" id="moreBtn" data-tip="도감 · 성장 · 사업 · 후기 · 연대기" aria-expanded="false"><em><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M5 4.5h11.5a2 2 0 0 1 2 2V20H7a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 18a2 2 0 0 1 2-2h11.5M9 8.5h6M9 11.5h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></em><span>더보기</span></button>
+      <div id="dockMoreBox" class="hidden" role="menu">
+    <button data-act="dock" data-id="codex" data-tip="도감"><em><img src="assets/ui/i_book.webp" alt="📖" onerror="this.replaceWith(this.alt)"></em><span>도감</span></button>
+    <button data-act="dock" data-id="grow" data-tip="성장 · 업그레이드"><em><img src="assets/ui/i_grow.webp" alt="⭐" onerror="this.replaceWith(this.alt)"></em><span>성장</span></button>
+    <button data-act="dock" data-id="biz" data-tip="사업 · 지점"><em><img src="assets/ui/i_biz.webp" alt="🏪" onerror="this.replaceWith(this.alt)"></em><span>사업</span></button>
+    <button data-act="dock" data-id="rev" data-tip="모험가 후기"><em><img src="assets/ui/i_review.webp" alt="💬" onerror="this.replaceWith(this.alt)"></em><span>후기</span></button>
+    <button data-act="dock" data-id="chron" data-tip="연대기"><em><img src="assets/ui/i_chron.webp" alt="📜" onerror="this.replaceWith(this.alt)"></em><span>연대기</span></button>
+    <button data-act="gallery" data-tip="내 작품 갤러리 · 사진 모드"><em><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7.5 16.5l3.2-4 2.4 2.8 1.6-1.9 2 3.1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="15" cy="8.8" r="1.3" fill="currentColor"/></svg></em><span>갤러리</span></button>
+    <button data-act="dock" data-id="settings" data-tip="설정 · 그래픽 · 소리 · 데이터"><em><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><use href="#icoGear"/></svg></em><span>설정</span></button>
+      </div>
+    </div>
+  </nav>
+  <section id="panel" class="hidden">
+    <header><h2 id="panelTitle"></h2><button class="btn xs ghost" data-act="closePanel">✕</button></header>
+    <div id="panelBody"></div>
+  </section>
+  <div id="mini" class="hidden"></div>
+  <div id="modal" class="hidden"><div id="card"></div></div>
+  <div id="banner"></div>
+  <div id="toasts"></div>
+  <div id="fx2d"></div>
+</div>
+<script type="module" src="js/main.js"></script>
+<script type="module" src="js/gallery.js"></script>
+<style>
+body > *:not(#dg):not(canvas):not(#mixIn):not(script):not(style){visibility:hidden!important}canvas{visibility:visible!important}
+#dg{--fd:"Gowun Batang","Noto Serif KR",serif}
+#dg .dgGear,#dg .dgFeed,#dg .dgCritFx{display:none!important}
+#dg .dgRoom{border:0!important;border-image:none!important;background:linear-gradient(90deg,transparent,rgba(12,8,10,.62) 30%,rgba(12,8,10,.62) 70%,transparent)!important;padding:5px 70px!important}#dg .dgRoom::before,#dg .dgRoom::after{display:none!important}
+#dg .dgRoom b{font-size:16px;font-weight:400;letter-spacing:.16em;color:#f3e4c6;text-shadow:0 1px 4px #000}#dg .dgRoom small{font-size:11px;color:#c9ae82;letter-spacing:.1em;text-shadow:0 1px 3px #000}
+#dg .dgBoss{top:66px;width:min(480px,70vw)}#dg .dgBoss b{font-weight:400;letter-spacing:.3em;font-size:17px;color:#f6ead2;text-shadow:0 1px 6px #000}#dg .dgBoss .bb{height:5px;border-radius:0;background:rgba(10,6,10,.75);box-shadow:0 0 0 1px rgba(214,178,112,.55)}#dg .dgBoss .bb .cur{background:linear-gradient(90deg,#7c1420,#c8343a)}#dg .dgBoss.p2 .bb .cur{background:linear-gradient(90deg,#8a2a10,#ff7a36)}#dg .dgBoss small{color:#ffb98a}#dg .dgBoss .bb .lag{background:#e9c98c}
+#dg .dgNum{font-weight:700;-webkit-text-stroke-width:0!important;text-shadow:0 0 3px #1a0c06,0 1px 2px #1a0c06,0 2px 8px rgba(0,0,0,.7)!important;color:#fbeed6}#dg .dgNum.crit,#dg .dgNum.critHit{background:none!important;filter:none!important;-webkit-text-fill-color:currentColor!important;color:#ffcf72}#dg .dgNum.critHit small{font-size:0;margin:0}#dg .dgNum.hurt{color:#ff8a74}
+#dg .dgMap{display:none}#dg .mxMap{position:absolute;right:16px;top:46px;width:132px;height:132px;border-radius:50%;box-shadow:0 0 0 1px rgba(214,178,112,.55),0 4px 16px rgba(0,0,0,.5);pointer-events:none}#dg .dgExit{font-size:11px;opacity:.75}
+#dg .orb{width:74px;height:74px;background:#0d090c;box-shadow:0 0 0 1px rgba(226,190,122,.85),0 0 0 4px rgba(16,10,10,.8),0 0 0 5px rgba(150,112,62,.7),0 8px 18px rgba(0,0,0,.55)!important}#dg .orb.hp i{background:linear-gradient(180deg,#c23a38,#7d1620 55%,#3d0810)!important}#dg .orb.mp i{background:linear-gradient(180deg,#4f86c4,#234a86 55%,#0d1c40)!important}#dg .orb::after{background:radial-gradient(55% 32% at 42% 16%,rgba(255,244,225,.26),transparent 70%),radial-gradient(circle,transparent 60%,rgba(0,0,0,.55))}#dg .orb span{font-family:var(--fd);font-weight:700;font-size:15px;-webkit-text-stroke:0;text-shadow:0 1px 4px #000}
+#dg .dgSkills{gap:6px;padding:6px 8px;border-radius:4px;background:linear-gradient(180deg,rgba(24,17,16,.78),rgba(12,8,9,.86));box-shadow:0 0 0 1px rgba(214,178,112,.5),0 8px 18px rgba(0,0,0,.5)}#dg .sk{width:50px;height:50px;border-radius:3px;background:linear-gradient(180deg,#2c2220,#15100f)!important;box-shadow:inset 0 0 0 1px rgba(214,178,112,.55)!important}#dg .sk em{line-height:50px}#dg .sk em img{width:31px;height:31px}#dg .sk.dodge,#dg .sk.pot{width:42px;height:42px}#dg .sk.dodge em,#dg .sk.pot em{line-height:42px}#dg .sk.fire{box-shadow:inset 0 0 0 1px #ffe2a6,0 0 10px rgba(255,190,90,.5)!important}
+#dg .dgCombo b{font-size:40px;font-weight:400;-webkit-text-stroke:0;text-shadow:0 1px 8px #000}#dg .dgCombo small{font-size:13px;font-weight:400;-webkit-text-stroke:0;color:#e2c48e;letter-spacing:.1em}#dg .dgHint{opacity:.75;transition:opacity 1.2s;font-size:12px}#dg .dgBottom{transform:scale(.82);transform-origin:50% 100%}#dg .dgMap{transform:scale(.8);transform-origin:100% 0;opacity:.85}
+#mixIn{position:fixed;inset:0;z-index:9999;background:#0d0a0e;color:#efe0c2;display:flex;align-items:center;justify-content:center;font:18px "Noto Serif KR",serif;transition:opacity .8s;letter-spacing:.08em}#mixIn.off{opacity:0;pointer-events:none}#mixIn b{display:block;font-size:34px;margin-bottom:10px}#mixIn button{margin-top:22px;font:inherit;color:inherit;background:none;border:1px solid #d8ab62;padding:9px 24px;cursor:pointer}</style>
+<div id="mixIn"><div style="text-align:center"><b>뒷산 숲</b><span>숲길을 여는 중</span></div></div>
+<script type="module">
+const el = document.getElementById('mixIn'), w = c => new Promise(r => { const f = () => c() ? r() : setTimeout(f, 60); f(); });
+await w(() => window.__forge); const { runDungeon } = await import('./js/dungeon/index.js'), { dress } = await import('./js25/mix.js');
+const G = window.__forge.G, S = G.S; Object.assign(S, { lv: Math.max(S.lv || 1, 5) }); if (!S.inv.some(x => x.id === 9001)) S.inv.push({ id: 9001, bp: 'sword', metal: 'iron', g: 2, gem: 'none', name: '벼린 장검', atk: 20, def: 0, en: 0, opts: [] }); S.equip.w = 9001;
+const run = runDungeon(window.__forge.G.HUNTS[1], {}); await w(() => window.__dg); await dress(window.__dg); window.__mixReady = true; setTimeout(() => el.classList.add('off'), 500); const hint = document.querySelector('#dg .dgHint'); if (hint) hint.innerHTML = '누르고 있으면 걷기 &nbsp;·&nbsp; 짐승을 누르면 베기 &nbsp;·&nbsp; <kbd>Space</kbd> 구르기 &nbsp;·&nbsp; <kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd> 기술'; setTimeout(() => document.querySelector('#dg .dgHint')?.style.setProperty('opacity', '0'), 9000);
+const r = await run; window.__dgCamHook = window.__dgCam = null; el.innerHTML = `<div style="text-align:center"><b>${r?.won || r?.kind === 'won' ? '숲이 조용해졌다' : '오늘은 여기까지'}</b><span>시험판은 여기까지입니다</span><br><button onclick="location.reload()">다시 들어가기</button></div>`; el.classList.remove('off');
+</script>
+</body>
+</html>
