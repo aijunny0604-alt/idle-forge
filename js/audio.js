@@ -458,6 +458,9 @@ export const SFX = {
     play('shing', { vol: 0.8 + 0.1 * p, rate: 1.05 }); play('hitflesh', { vol: 0.8, rate: 0.85, force: true });
     S.thump({ vol: 0.7 + 0.2 * p, f: 75 }); if (p >= 1.5) play('boom', { vol: 0.45, rate: 1.3 });
   },
+  /** 짐승: 덤비기 전 으르렁 · 우두머리 포효 (2.5D 사냥터) */
+  growl(r = 1) { play('roar', { vol: 0.32, rate: 1.55 * r, force: true }); play('breath', { vol: 0.18, rate: 0.8 * r, force: true }); },
+  breathe() { play('roar', { vol: 0.95, rate: 0.78, force: true }); play('breath', { vol: 0.5, rate: 0.7, force: true }); S.rumble({ vol: 0.8 }); },
   /** 적 사망 펑. big=보스/정예 */
   kill(big = false) {
     S.poof({ big, vol: big ? 1 : 0.8 });

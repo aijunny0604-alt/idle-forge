@@ -13,3 +13,7 @@
 
 스팀 등록 시 "사전 생성 AI 사용" 공개 대상.
 - rine2/chain: forge_bg의 사슬을 Animagine XL 4.0으로 크게 다시 그린 풀무 손잡이. AI 생성 그림
+- out/town, wood, den: 마을 광장·숲·달빛 공터 배경. Animagine XL 4.0으로 그리고 크게 덧칠한 그림(숲은 뿌리 얼룩을 직접 메움). AI 생성 그림
+- out/font, post: 분수·이정표. Animagine XL 4.0, 배경 제거는 rembg isnet-anime(Apache-2.0). AI 생성 그림
+- out/fern: 앞쪽 고사리 그림자. 자체 코드로 그림
+- wolf, boar, alpha: 회색 늑대·멧돼지·흰갈기 원화. Animagine XL 4.0, 배경 제거는 rembg isnet-anime(Apache-2.0). 동작은 js25/beast.js 자체 코드. AI 생성 그림

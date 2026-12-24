@@ -4,12 +4,15 @@ import * as THREE from 'three';
 import { Rig, loadRig } from './rig.js';
 import { Folk } from './folk.js';
 import { GEAR } from './gear.js';
-import { Stage, Particles, buildRoom, buildAnvil, tex, mat, at, LIGHTS, TIME, ADD, BW, BH, clamp, lerp, smooth } from './engine.js';
+import { SUNY, Stage, Particles, buildRoom, buildAnvil, tex, mat, at, LIGHTS, TIME, ADD, BW, BH, clamp, lerp, smooth } from './engine.js';
 import { Metal } from './metal.js';
-import { DAYS, SKILLS, WHO, WANT, BPN, PRAISE } from './story.js';
+import { Place } from './world.js';
+import { town, power } from './town.js';
+import { hunt } from './hunt.js';
+import { DAYS, MORE, SKILLS, WHO, WANT, BPN, PRAISE } from './story.js';
 import * as G from '../js/game.js';
 import { GRADES } from '../js/data.js';
-import { SFX, unlockAudio, setScene } from '../js/audio.js';
+import { SFX, unlockAudio, setScene, pushScene, popScene } from '../js/audio.js';
 const $ = s => document.querySelector(s), R = (a = 1, b = 0) => b + Math.random() * (a - b), pick = a => a[Math.random() * a.length | 0], A2 = 'assets/2d/', json = u => fetch(u).then(r => r.json());
 const S = new Stage($('#c')), names = Object.keys(WHO), META = {};
 await Promise.all(names.map(async n => { META[n] = await loadRig(`${A2}${n}2/`); }));
@@ -28,6 +31,7 @@ const FLAME = `uniform float k, air, front; void main(){ vec2 p = vec2(u.x * 2. 
 let air = 0; const airU = { value: 0 }; const flame = plane(.80, .92, FIRE.x, FIRE.y + .28, -6.40, mat(FLAME, { k: { value: 1 }, air: airU, front: { value: 0 } }, ADD), 5), lick = plane(.62, .34, FIRE.x + .02, FIRE.y + .13, -5.76, mat(FLAME, { k: { value: 0 }, air: airU, front: { value: 1 } }, ADD), 301);
 const shaftM = mat(`uniform vec3 c; void main(){ vec2 p = vec2(u.x, 1. - u.y); float x = p.x - p.y * .52; float b = smoothstep(.0, .06, x) * smoothstep(.40, .30, x); b *= .55 + .45 * smoothstep(.35, .7, ns(vec2(x * 22., 3.))); b *= .75 + .25 * fbm(vec2(x * 9. + t * .03, p.y * 2. - t * .02)); gl_FragColor = vec4(c * b * smoothstep(1., .25, p.y) * smoothstep(0., .1, p.y) * .16, 1.); }`, { c: { value: new THREE.Vector3(.42, .56, .82) } }, ADD); { const a = at(170, 130, 5.7), b = at(810, 890, 5.7); plane(b.x - a.x, a.y - b.y, (a.x + b.x) / 2, (a.y + b.y) / 2, -5.7, shaftM, 40); }
 const foreM = mat(`uniform float k; void main(){ vec2 p = vec2(u.x, 1. - u.y); float a = 0., e = .04; a = max(a, smoothstep(e, -e, abs(p.x - .06 - .01 * sin(p.y * 5.)) - .034)); a = max(a, smoothstep(e, -e, 1. - p.y - .05 - .05 * smoothstep(.75, 1., p.x) - .02 * ns(vec2(p.x * 8., 1.)))); a = max(a, smoothstep(.05, -.05, abs(p.x - .985) - .02 - .05 * smoothstep(.55, 1., p.y))); gl_FragColor = vec4(.035, .022, .035, a * .9 * k); }`, { k: { value: 1 } }, { transparent: true, depthWrite: false }); { const a = at(-170, -130, 2.1), b = at(BW + 170, BH + 130, 2.1); plane(b.x - a.x, a.y - b.y, 0, (a.y + b.y) / 2, -2.1, foreM, 400); }
+const SHOP = S.scene.children.slice();   // 대장간에 속한 것들
 const rine = new Rig(S, rigD), P = new Particles(S); rine.x = -.2; rine.z = -4.85;
 
 // 위에서 내려다본 쇠(실제 3D를 그대로 비춤)
@@ -58,8 +62,8 @@ function ambient(dt) {
 const pop = (txt, cls, v) => { const s = S.toScreen(v), d = document.createElement('div'); d.className = 'pop ' + cls; d.textContent = txt; d.style.left = s.x + 'px'; d.style.top = s.y + 'px'; $('#hud').append(d); setTimeout(() => d.remove(), 1100); };
 
 /* ---------- 진행 상태 ---------- */
-const KEY = 'hammer-25d', fresh = () => ({ day: 0, gold: 0, stars: 0, max: 0, sk: [], best: null });
-let V = fresh(); const load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }, save = () => { try { localStorage.setItem(KEY, JSON.stringify(V)); } catch {} };
+const KEY = 'hammer-25d', fresh = () => ({ day: 0, gold: 0, stars: 0, max: 0, sk: [], best: null, eve: 0, own: { bp: 'dagger', q: .5, t: 0, n: '낡은 단검' }, fang: 0, wolf: 0, hide: 0, tooth: 0, herb: 0, whet: 0, hunt: 0 });
+let V = fresh(); const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && { ...fresh(), ...v }; } catch { return null; } }, save = () => { try { localStorage.setItem(KEY, JSON.stringify(V)); } catch {} };
 const has = k => V.sk.includes(k);
 let mode = 'title', job = null, cust = null, queue = [], near = null, moveTo = null, want = null, run = 0;
 // job = { o, m:Metal, heat, burn, crack, hits:[], done, q }
@@ -68,13 +72,15 @@ const talk = (who, line) => { const e = $('#talk'); if (line) e.innerHTML = `<b>
 const stars = n => '<i class="s">' + '★'.repeat(n) + '</i><i class="s0">' + '★'.repeat(5 - n) + '</i>';
 function hud() {
   $('#top').innerHTML = `<b>${V.day + 1}일째</b><span>${G.fmt(V.gold)} 골드</span><span>별 ${V.stars}</span>`; const o = job?.o;
-  $('#order').innerHTML = o ? `<h3>${BPN[o.bp]}</h3><p>${WHO[o.who].name} · ${WANT[o.want].t}</p>` : ''; $('#order').classList.toggle('on', !!o && !job.done);
+  $('#order').innerHTML = o ? `<h3>${BPN[o.bp]}</h3><p>${job.own ? '내 무기' : `${WHO[o.who].name} · ${WANT[o.want].t}`}</p>` : ''; $('#order').classList.toggle('on', !!o && !job.done);
 }
+const dayTitle = (a, b) => { const e = $('#day'); e.innerHTML = `${a}<small>${b}</small>`; e.classList.add('on'); e.classList.toggle('hi', place === 'wood' || place === 'den'); clearTimeout(dayTitle.t); dayTitle.t = setTimeout(() => e.classList.remove('on'), 2300); };
 const guide = () => say('');
 
 /* ---------- 조작 ---------- */
 let down = false, press = null; const K = new Set(), onP = () => { unlockAudio(); down = true; press && press(); }, offP = () => { down = false; };
-addEventListener('pointerdown', e => { if (e.target.closest('button')) return; if (mode === 'free') { unlockAudio(); clickMove(e.clientX, e.clientY); } else onP(); });
+const mouse = { x: 0, y: 0 }; addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+addEventListener('pointerdown', e => { if (e.target.closest('button')) return; mouse.x = e.clientX; mouse.y = e.clientY; if (mode === 'free') { unlockAudio(); clickMove(e.clientX, e.clientY); } else onP(); });
 addEventListener('pointerup', offP); addEventListener('blur', () => { offP(); K.clear(); });
 addEventListener('keydown', e => { const c = e.code; if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return; K.add(c);
   if (c === 'Space' && mode !== 'free') onP(); });
@@ -198,20 +204,51 @@ async function quenchStep() {
 async function reveal(q, parts) {
   const pr = G.gradeProbs(q); let r = Math.random(), g = 0; for (; g < pr.length - 1; g++) { if (r < pr[g]) break; r -= pr[g]; } const sel = { bp: job.o.bp, metal: 'iron', gem: 'none' }; job.it = G.makeItem(sel, g, q); job.done = true; job.at = 'hide'; job.st = q >= .91 ? 5 : q >= .80 ? 4 : q >= .55 ? 3 : q >= .35 ? 2 : 1; if (!V.best || q > V.best.q) V.best = { q, n: job.it.name };
   hud(); S.shot([-.55, 1.45, -2.6], [-.05, 1.12, -5.1], 32); await walk(rine, -.45, -4.8); rine.flip = false; rine.setGear(GEAR[job.o.bp]); rine.play('cheer', { loop: false }); setTimeout(() => rine.glint(), 520); await wait(.42); SFX.reveal(g); flash = .4; sparks(rine.x + .15, 1.4, -4.8, 36, .9); await wait(.7); const gr = GRADES[g], w = v => v >= .9 ? '훌륭함' : v >= .72 ? '좋음' : v >= .5 ? '무난' : '아쉬움';
-  await card(`<img src="${A2}props/${job.o.bp}.webp" alt=""><div><small style="color:${gr.color}">${gr.name} 등급</small><h2>${job.it.name}</h2><dl>${parts.map(p => `<dt>${p[0]}</dt><dd>${w(p[1])}</dd>`).join('')}<dt>감정가</dt><dd>${G.fmt(job.it.base)} 골드</dd></dl><button>손님에게 가져가기</button></div>`); job.at = 'hide'; view();
+  await card(`<img src="${A2}props/${job.o.bp}.webp" alt=""><div>${job.own ? '<small>내 무기</small>' : `<small style="color:${gr.color}">${gr.name} 등급</small>`}<h2>${job.own ? `송곳니 ${BPN[job.o.bp]}` : job.it.name}</h2><dl>${parts.map(p => `<dt>${p[0]}</dt><dd>${w(p[1])}</dd>`).join('')}${job.own ? `<dt>힘</dt><dd>${Math.round(power(V) * 100)} → ${Math.round(power({ ...V, own: { q, t: V.own.t + 1 } }) * 100)}</dd>` : `<dt>감정가</dt><dd>${G.fmt(job.it.base)} 골드</dd>`}</dl><button>${job.own ? '허리에 차기' : '손님에게 가져가기'}</button></div>`); if (job.own) { V.own = { bp: job.o.bp, q: Math.round(q * 100) / 100, t: V.own.t + 1, n: `송곳니 ${BPN[job.o.bp]}` }; V.fang--; return fade(() => town(X, 'forge')); } job.at = 'hide'; view();
 }
 const card = html => new Promise(r => { const c = $('#card'); c.innerHTML = html; c.classList.add('on'); dimTo = 1; say(''); c.querySelectorAll('button').forEach((b, i) => { b.onclick = () => { SFX.click(); c.classList.remove('on'); dimTo = 0; r(i); }; }); });
 
 /* ---------- 하루 ---------- */
 let dayMax = 0;
-async function startDay() { const id = ++run; ticks.clear(); mode = 'free'; job = cust = null; for (const k in actors) { const a = actors[k]; a.g.visible = a.s.visible = a.b.visible = false; } queue = DAYS[V.day].slice(); dayMax = queue.length; rine.x = -.75; rine.z = -4.75; rine.play('idle'); $('#order').classList.remove('on'); hud(); view(); save(); const b = $('#day'); b.innerHTML = `${V.day + 1}일째<small>${['첫 손님', '소문', '이름난 손', '긴 줄', '기사의 대검'][V.day]}</small>`; b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 2400); await wait(1.4); if (id === run) nextCust(); }
+const newRun = () => { ++run; ticks.clear(); stop = 0; if (job) S.scene.remove(job.m.mesh); job = cust = null; press = null; spk = null; ring = null; rine.mood = null; rine.setGear(null); talk(); say(''); S.focus(null, 0, 9); $('#order').classList.remove('on'); $('#spots').classList.remove('on'); $('#card').classList.remove('on'); dimTo = 0; };
+async function startDay() { newRun(); enter('shop'); setScene('shop'); const id = run; mode = 'free'; for (const k in actors) { const a = actors[k]; a.g.visible = a.s.visible = a.b.visible = false; } queue = V.day < DAYS.length ? DAYS[V.day].slice() : [0, 1, 2].map(i => { const w = names[(V.day * 3 + i) % names.length]; return { who: w, bp: pick(Object.keys(BPN)), want: pick(Object.keys(WANT)), line: pick(MORE[w]) }; }); dayMax = queue.length; rine.x = -.75; rine.z = -4.75; rine.play('idle'); $('#order').classList.remove('on'); hud(); view(); S.pos.copy(S.to.pos); S.aim.copy(S.to.aim); save(); await wait(.7); if (id === run) nextCust(); }
 async function dayEnd() {
-  while (mode !== 'free') await wait(.1); mode = 'busy'; say(''); S.shot([-.25, 1.46, -2.1], [-.12, 1.16, -5.1], 33, 1.4); await wait(.9); if (V.day >= DAYS.length - 1) { SFX.fanfare(); const best = V.best; await card(`<div class="wide"><small>닷새가 지났다</small><h2>화덕은 다시 뜨겁다</h2><dl><dt>받은 별</dt><dd>${V.stars} / ${V.max}</dd><dt>번 돈</dt><dd>${G.fmt(V.gold)} 골드</dd><dt>가장 잘 만든 것</dt><dd>${best?.n || '-'}</dd></dl><button>처음부터 다시</button></div>`); V = fresh(); return startDay(); }
-  const pool = SKILLS.filter(s => !has(s.k)).sort(() => Math.random() - .5).slice(0, 3), i = await card(`<div class="wide"><small>${V.day + 1}일째가 저문다</small><h2>오늘 손에 익은 것</h2><div class="sk">${pool.map(s => `<button><b>${s.n}</b><span>${s.d}</span></button>`).join('')}</div></div>`); V.sk.push(pool[i].k); V.day++; startDay();
+  while (mode !== 'free') await wait(.1); mode = 'busy'; say(''); S.shot([-.25, 1.46, -2.1], [-.12, 1.16, -5.1], 33, 1.4); await wait(.9); if (V.day === DAYS.length - 1) { SFX.fanfare(); const best = V.best; await card(`<div class="wide"><small>닷새가 지났다</small><h2>화덕은 다시 뜨겁다</h2><dl><dt>받은 별</dt><dd>${V.stars} / ${V.max}</dd><dt>번 돈</dt><dd>${G.fmt(V.gold)} 골드</dd><dt>가장 잘 만든 것</dt><dd>${best?.n || '-'}</dd></dl><p>소문은 이제 산 너머까지 간다</p><button>계속하기</button></div>`); }
+  const pool = SKILLS.filter(s => !has(s.k)).sort(() => Math.random() - .5).slice(0, 3); if (pool.length) { const i = await card(`<div class="wide"><small>${V.day + 1}일째가 저문다</small><h2>오늘 손에 익은 것</h2><div class="sk">${pool.map(s => `<button><b>${s.n}</b><span>${s.d}</span></button>`).join('')}</div></div>`); V.sk.push(pool[i].k); } V.eve = 1; save(); fade(() => town(X, 'forge'));
 }
-const old = load(); if (old && (old.day > 0) && DAYS[old.day]) { $('#cont').hidden = false; $('#cont').textContent = `${old.day + 1}일째부터 이어하기`; }
-const begin = v => { V = v; unlockAudio(); setScene('shop'); SFX.click(); document.body.classList.add('play'); startDay(); };
+const old = load(); if (old && (old.day > 0 || old.eve)) { $('#cont').hidden = false; $('#cont').textContent = `${old.day + 1}일째부터 이어하기`; }
+const begin = (v, shop) => { V = v; unlockAudio(); setScene('shop'); SFX.click(); document.body.classList.add('play'); shop ? startDay() : fade(() => town(X)); };
 $('#start').onclick = () => begin(fresh()); $('#cont').onclick = () => begin(old);
+
+/* ---------- 바깥 ---------- */
+const O2 = A2 + 'out/', [tT, wT, dT, fernT, fontT, postT] = await Promise.all([tex(O2 + 'town.webp', true), tex(O2 + 'wood.webp', true), tex(O2 + 'den.webp', true), tex(O2 + 'fern.webp'), tex(O2 + 'font.webp'), tex(O2 + 'post.webp')]);
+const places = {
+  town: new Place(S, { map: tT, hz: .60, base: [[0, .845], [.09, .84], [.14, .80], [.21, .757], [.26, .742], [.33, .716], [.42, .70], [.56, .70], [.70, .738], [.765, .75], [.785, .835], [.88, .84], [.93, .85], [1, .85]], fog: [.95, .78, .52, .20], amb: [.80, .74, .74], sun: [-1.5, 3.2, -8.5, 5.5, .62, .44, .24] }),
+  wood: new Place(S, { map: wT, hz: .55, base: [[0, .67], [.09, .67], [.16, .69], [.20, .745], [.25, .745], [.30, .70], [.36, .665], [.46, .665], [.52, .74], [.57, .775], [.64, .765], [.70, .73], [.78, .70], [.86, .73], [.91, .77], [.96, .80], [1, .80]], fog: [.98, .84, .58, .42], lift: .84, amb: [.68, .67, .65], sun: [1.6, 3.4, -8.5, 5.0, .86, .62, .34] }),
+  den: new Place(S, { map: dT, hz: .50, base: [[0, .67], [.12, .64], [.17, .635], [.27, .665], [.32, .655], [.40, .61], [.50, .61], [.60, .63], [.68, .67], [.75, .72], [.86, .72], [.92, .70], [1, .70]], fog: [.30, .48, .78, .42], amb: [.50, .55, .72], sun: [-.5, 3.8, -8.5, 5.5, .50, .66, 1.0] }) };
+places.town.prop(fontT, 1.85, .55, -8.6, [.96, .92, .92]); places.town.prop(postT, 1.80, -3.95, -5.5, [.95, .90, .88]).scale.x = -1; places.town.fore(fernT, .02, .62, -2.35, 6, [.030, .022, .035], .96);
+places.wood.fore(fernT, .16, .95, -2.45, 5, [.018, .026, .024], .97); places.wood.fore(fernT, 3.02, .95, -2.7, 5, [.018, .024, .022], .95, true); places.den.fore(fernT, .10, .80, -2.45, 5, [.014, .018, .034], .97);
+let place = 'shop', spk = null, red = 0; const flashP = new THREE.Vector3(0, 1, -4.7);
+function enter(k) { place = k; SUNY.value = k === 'shop' ? 2.5 : 5.6; for (const o of SHOP) o.visible = k === 'shop'; for (const n in places) places[n].g.visible = n === k; for (const n in actors) { const a = actors[n]; a.g.visible = a.s.visible = a.b.visible = false; } burst.visible = false; P.p.length = 0; rine.U.amb.value.set(...(places[k]?.o.amb || [.68, .65, .78])); S.fin.uniforms.hz.value.w = 0; }
+const fadeE = $('#fade'), fadeP = async f => { fadeE.classList.add('on'); await new Promise(r => setTimeout(r, 420)); await f(); await new Promise(r => setTimeout(r, 160)); fadeE.classList.remove('on'); }, fade = f => { mode = 'busy'; fadeP(f); };
+/* 베는 순간의 빛줄기 */
+const cutU = { k: { value: 1 }, q: { value: 1 }, st: { value: 0 } }; let cutT = 9; const cutM = plane(1.5, 1.5, 0, 0, -4.5, mat(`uniform float k, q, st; void main(){ vec2 p = u * 2. - 1.; float a; if (st > .5) { float w = .030 * (1. - k) + .002; a = smoothstep(w, 0., abs(p.y) * (1. + 2. * abs(p.x))) * smoothstep(-1., -.2, p.x) * smoothstep(1., .5, p.x); } else { float r = length(p - vec2(-.55, .05)), g = atan(p.y - .05, p.x + .55); float w = .10 * smoothstep(-1.1, .2, g) * smoothstep(1.35, .35, g) * (1. - k * .8); a = smoothstep(w, w * .1, abs(r - 1.0 - k * .08)) * step(.01, w); a *= .6 + .4 * ns(vec2(g * 9., r * 40.)); } gl_FragColor = vec4(mix(vec3(1., .72, .36), vec3(1., .95, .82), a) * a * (1. - k) * q * .85, 1.); }`, cutU, ADD), 302); cutM.visible = false;
+const listCard = (t, sub, rows) => card(`<div class="wide"><small>${sub}</small><h2>${t}</h2><div class="sk">${rows.map(r => `<button${r[2] ? ' disabled' : ''}><b>${r[0]}</b><span>${r[1]}</span></button>`).join('')}</div></div>`);
+const X = { S, P, rine, SFX, $, R, GEAR, mouse, places, actorOf, setScene, pushScene, popScene, enter, fade, fadeP, card, list: listCard, talk, say, wait, loop, has, hud, save, title: dayTitle, fresh: newRun, pop: (t, c, v) => pop(t, c, v.clone()), get V() { return V; }, get place() { return place; }, get down() { return down; },
+  mode: m => { mode = m; }, modeIs: m => mode === m, press: f => { press = f; }, ring: r => { ring = r; }, bubble: a => { spk = a; }, hit: (s, f, p) => { stop = s; flash = f; flashP.copy(p); }, slash: (p, q, st) => { cutM.position.set(p.x - (st ? .15 : .25), p.y + .05, -4.5); cutM.scale.setScalar(st ? 1.2 : 1); cutU.q.value = q; cutU.st.value = st ? 1 : 0; cutT = 0; }, red: () => { red = 1; },
+  hearts: (n, m) => { $('#hp').innerHTML = m ? '<i>♥</i>'.repeat(n) + '<i class="x">♥</i>'.repeat(m - n) : ''; },
+  openShop: () => startDay(), openHunt: () => { hunt(X); }, openOwn: bp => { newRun(); enter('shop'); setScene('shop'); queue = []; job = { own: true, o: { who: 'me', bp, want: 'hand' }, m: new Metal(bp), heat: 0, hits: [], done: false }; S.scene.add(job.m.mesh); rine.x = -.75; rine.z = -4.75; rine.play('idle'); hud(); view(); S.pos.copy(S.to.pos); S.aim.copy(S.to.aim); mode = 'free'; } };
+/* 바깥의 빛·입자 */
+function outside(dt) {
+  const o = places[place].o, c = S.pos.x, e = X.eve && place === 'town', q = o.sun, d = e ? .30 : 1; LP[0].set(c + q[0], q[1], q[2], q[3]); LC[0].set(q[4], q[5], q[6]).multiplyScalar(d); LP[1].set(rine.x - 1.6, 2.0, rine.z + 1.1, 1.8); if (e) LC[1].set(.34, .21, .09); else LC[1].set(0, 0, 0); flash *= Math.exp(-dt * 11); LP[2].set(flashP.x, flashP.y, -4.4, 1.2); LC[2].set(.8, .56, .30).multiplyScalar(flash); LP[3].set(0, -9, 0, .1); LC[3].set(0, 0, 0);
+  const am = o.amb, k = e ? .70 : 1; for (const a of [rine, ...Object.values(actors), X.foe?.()]) if (a && a.g.visible) a.U.amb.value.set(am[0] * k, am[1] * k, am[2] * (e ? .92 : 1));
+  emT += dt; while (emT > .09) { emT -= .09; const x = c + R(4.4, -4.4);
+    if (place === 'town') { if (Math.random() < .5) P.add({ x, y: R(3.2, .3), z: R(-3.2, -6.5), vx: R(.10, .02), vy: R(.03, -.03), fl: .05, s: R(.012, .005), life: R(6, 3), nc: true, c: e ? [.5, .55, .8] : [1, .85, .55], a: .5, tw: 1.5 }); if (Math.random() < .10) P.add({ x: x + 1.5, y: 3.3, z: R(-4, -7), vx: R(-.2, -.6), vy: R(-.25, -.45), fl: .9, s: R(.022, .013), st: .02, life: 7, nc: true, c: [.72, .42, .12], a: .85 }); }
+    else if (place === 'wood') { P.add({ x, y: R(3, .2), z: R(-3, -7), vx: R(.06, -.10), vy: R(.05, -.03), fl: .08, s: R(.014, .005), life: R(6, 3), nc: true, c: [1, .86, .50], a: .55, tw: 1.7 }); if (Math.random() < .2) P.add({ x, y: 3.3, z: R(-3.4, -6.5), vx: R(.1, -.4), vy: R(-.25, -.5), fl: 1.0, s: R(.024, .013), st: .02, life: 7.5, nc: true, c: [.50, .52, .16], a: .85 }); if (Math.random() < .10) P.add({ kind: 1, x, y: R(.35, .05), z: R(-5.4, -7), vx: R(.12, -.05), s: R(.9, .5), gr: .10, vr: R(.05, -.05), r: R(6), life: R(7, 4), a: .10, c: [.95, .84, .62] }); }
+    else { if (Math.random() < .35) P.add({ x, y: R(1.8, .2), z: R(-3.4, -6.5), vx: R(.10, -.10), vy: R(.08, -.05), fl: .3, s: R(.018, .008), life: R(5, 2.5), c: [.45, .85, .75], a: .8, tw: 2.6 }); if (Math.random() < .22) P.add({ kind: 1, x, y: R(.4, .05), z: R(-4.2, -7), vx: R(.25, .08), s: R(1.0, .5), gr: .10, vr: R(.05, -.05), r: R(6), life: R(7, 4), a: .13, c: [.42, .56, .80] }); } }
+}
+/* 짐승 위의 가는 체력 줄 */
+function drawFoe() { const b = X.foe?.(); if (!b || !(b.bar > .01)) return; const H = innerHeight, k = H / 900, p = S.toScreen(new THREE.Vector3(b.x - .1, (b.d.y0 - 60) / b.d.m + .16, b.z)), w = (b.d.boss ? 300 : 170) * k, x = p.x - w / 2, y = Math.max(92 * k, p.y); gx.globalAlpha = b.bar; const bar = (v, c, h) => { const X1 = x + w * clamp(v); gx.fillStyle = c; gx.beginPath(); gx.moveTo(x - h, y + h); gx.lineTo(x, y); gx.lineTo(X1, y); gx.lineTo(X1 + h, y + h); gx.lineTo(X1, y + 2 * h); gx.lineTo(x, y + 2 * h); gx.fill(); }; gx.shadowColor = 'rgba(0,0,0,.8)'; gx.shadowBlur = 5 * k; bar(1, 'rgba(20,13,16,.78)', 3.4 * k); gx.shadowBlur = 0; bar(b.show, '#f0c27a', 2.4 * k); if (b.hp > 0) bar(b.hp / b.full, '#c4432c', 2.4 * k); gx.fillStyle = '#efe0c2'; gx.font = `${(b.d.boss ? 19 : 15) * k | 0}px "Noto Serif KR",serif`; gx.textAlign = 'center'; gx.shadowColor = '#000'; gx.shadowBlur = 6; gx.fillText(b.d.n, p.x, y - 9 * k); gx.shadowBlur = 0; gx.globalAlpha = 1; }
 
 /* ---------- 매 프레임 ---------- */
 let last = performance.now(), fl = 1, dayK = 0; const LP = LIGHTS.pos, LC = LIGHTS.col, U = room.material.uniforms, mp = new THREE.Vector3(0, -9, 0);
@@ -224,14 +261,17 @@ function placeMetal() {
 function frame(now) {
   requestAnimationFrame(frame); let dt = Math.min(.05, (now - last) / 1000 * (window.__spd || 1)); last = now; TIME.value += dt; const t = TIME.value; let ad = dt, pd = dt; const held = stop > 0; if (held) { stop -= dt; ad = 0; pd = dt * .16; }
   for (const f of [...ticks]) f(ad); if (mode === 'free') { freeMove(dt); if (mode === 'free') view(); } rine.tick(ad); for (const k in actors) if (actors[k].g.visible) actors[k].tick(ad);
+  if (X.foe?.() && !held) X.foe().tick(ad); cutT += dt / .20; cutM.visible = cutT < 1; cutU.k.value = clamp(cutT); if (red > 0) { red = Math.max(0, red - dt * 2.4); $('#red').style.opacity = red * .7; }
+  if (place === 'shop') {
   const n = .5 + .5 * Math.sin(t * 7.3) * Math.sin(t * 4.1 + 1) + .25 * Math.sin(t * 17.7); air *= Math.exp(-dt * 2.6); airU.value += (air - airU.value) * Math.min(1, dt * 12); lick.material.uniforms.k.value = lerp(lick.material.uniforms.k.value, mode === 'fire' ? .28 + airU.value * .45 : 0, Math.min(1, dt * 6)); S.fin.uniforms.hz.value.w = 1 + airU.value * 1.6; fl += ((.90 + n * .20) * (fireK + airU.value * .42) - fl) * Math.min(1, dt * 14); LP[0].set(FIRE.x, FIRE.y + .1, -6.0, 1.45); LC[0].set(1.30, .62, .24).multiplyScalar(fl); U.fire.value = fl; flame.material.uniforms.k.value = fl;
   if (job) { if (mode !== 'fire' && mode !== 'quench' && !job.done && mode !== 'busy') job.heat = Math.max(job.hot ? .62 : 0, job.heat - dt * .013); job.m.heat = job.heat; job.m.tick(dt, held); placeMetal(); }
   const hk = job && job.m.mesh.visible ? Math.max(0, job.heat - .25) * 1.15 : 0; LP[1].set(mp.x, mp.y + .03, mp.z + .15, .5); LC[1].set(.95, .34, .09).multiplyScalar(hk); flash *= Math.exp(-dt * 11); LP[2].set(HIT.x, HIT.y + .08, -5.1, 1.1); if (job?.at !== 'anvil') LP[2].x = rine.x; LC[2].set(.62, .36, .16).multiplyScalar(flash);
   // 창밖: 아침 → 저녁
   const tk = dayMax ? 1 - (queue.length + (cust ? 1 : 0)) / dayMax : 0; dayK = lerp(dayK, tk, dt * .5); U.dusk.value = dayK; LP[3].set(-2.0, 2.0, -5.2, 1.9); LC[3].set(lerp(.05, .13, dayK), lerp(.075, .06, dayK), lerp(.12, .04, dayK)); shaftM.uniforms.c.value.set(lerp(.42, .95, dayK), lerp(.56, .50, dayK), lerp(.82, .28, dayK)); foreM.uniforms.k.value = smooth(-1.6, -.5, S.pos.z);
-  if (cust) { const e = $('#talk'); if (e.classList.contains('on')) { const s = S.toScreen(new THREE.Vector3(cust.a.x - .40, 1.52, cust.a.z)); e.style.left = clamp(s.x, e.offsetWidth + 22, innerWidth - 30) + 'px'; e.style.top = Math.max(120, s.y) + 'px'; } }
-  burstT += (held ? .35 : 1) * dt / .15; burst.visible = burstT < 1; burstU.k.value = clamp(burstT); for (let i = 0; i < 4; i++) { bumpV += (-bump * 1100 - bumpV * 30) * dt / 4; bump += bumpV * dt / 4; } anvil.position.y = -bump * .10;
-  ambient(held ? pd : dt); P.tick(pd); const D = S.fin.uniforms.dim; D.value += (dimTo - D.value) * Math.min(1, dt * 4); S.frame(dt); S.heat(FIRE); drawGauge(); FPS.n++;
+  } else outside(dt);
+  const sp = spk || cust?.a; if (sp) { const e = $('#talk'), rs = !!spk && rine.x < spk.x; if (e.classList.contains('on')) { const s = S.toScreen(new THREE.Vector3(sp.x + (rs ? .40 : -.40), 1.52, sp.z)); e.style.transform = rs ? 'translate(0,-50%)' : ''; e.style.left = (rs ? clamp(s.x, 22, innerWidth - e.offsetWidth - 22) : clamp(s.x, e.offsetWidth + 22, innerWidth - 30)) + 'px'; e.style.top = Math.max(120, s.y) + 'px'; } }
+  if (place === 'shop') { burstT += (held ? .35 : 1) * dt / .15; burst.visible = burstT < 1; burstU.k.value = clamp(burstT); for (let i = 0; i < 4; i++) { bumpV += (-bump * 1100 - bumpV * 30) * dt / 4; bump += bumpV * dt / 4; } anvil.position.y = -bump * .10; }
+  if (place === 'shop') ambient(held ? pd : dt); P.tick(pd); const D = S.fin.uniforms.dim; D.value += (dimTo - D.value) * Math.min(1, dt * 4); S.frame(dt); S.heat(FIRE); drawGauge(); drawFoe(); FPS.n++;
 }
-const FPS = { n: 0 }; window.__f = { S, rine, P, G, FPS, ST, room, anvil, actors, press: onP, release: offP, act, go: k => { want = k; moveTo = { x: ST[k].x, z: ST[k].z }; }, begin: d => begin({ ...fresh(), day: d || 0 }), get ring() { return ring; }, get mode() { return mode; }, get job() { return job; }, get cust() { return cust; }, get V() { return V; } };
+const FPS = { n: 0 }; window.__f = { S, rine, P, G, FPS, ST, room, anvil, actors, press: onP, release: offP, act, go: k => { want = k; moveTo = { x: ST[k].x, z: ST[k].z }; }, X, begin: d => begin({ ...fresh(), day: d || 0 }, true), town: v => begin({ ...fresh(), ...v }), get place() { return place; }, get ring() { return ring; }, get mode() { return mode; }, get job() { return job; }, get cust() { return cust; }, get V() { return V; } };
 S.shot([.25, 1.5, -.9], [.35, 1.12, -5.3], 34, 9); requestAnimationFrame(frame); setTimeout(() => { S.rate = 1.9; document.body.classList.add('ready'); window.ready = true; }, 400);

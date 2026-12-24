@@ -12,6 +12,8 @@ const TL = new THREE.TextureLoader();
 export const tex = async (u, mir) => { const t = await TL.loadAsync(u); t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; if (mir) t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; return t; };
 export const TIME = { value: 0 }, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k, smooth = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); };
 export const LIGHTS = { pos: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 1)), col: Array.from({ length: 4 }, () => new THREE.Vector3()) };
+/** 그림자를 드리우는 빛의 높이: 실내 2.5, 바깥은 해·달 */
+export const SUNY = { value: 2.5 };
 export const NOISE = `float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
 float fbm(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 4; i++) { s += a * ns(p); p = p * 2.03 + 17.; a *= .5; } return s; }`;
@@ -90,8 +92,8 @@ export class Actor {
     this.g = new THREE.Mesh(PG, mat(FR + `uniform sampler2D map, nm; uniform vec3 amb; uniform float al; void main(){ vec2 s = cell(u); vec4 c = texture2D(map, s); if (c.a < .02) discard; vec3 n = texture2D(nm, s).xyz * 2. - 1.; if (flip > .5) n.x = -n.x; n = normalize(n + vec3(0., 0., .001));
       vec3 o = lit(c.rgb, n, amb, .62, w); o *= .93 + .14 * fbm(w.xy * 14.); gl_FragColor = vec4(o, c.a * al); }`, this.U, { transparent: true, depthWrite: false }));
     // 그림자: 불빛에서 바닥으로 실제 투영
-    this.s = new THREE.Mesh(PG, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...this.U, L: { value: LIGHTS.pos[0] } },
-      vertexShader: 'varying vec2 u; uniform vec4 L; void main(){ u = uv; vec3 p = (modelMatrix * vec4(position, 1.)).xyz, l = vec3(L.x, 2.5, L.z - .5); p = l + (p - l) * (l.y / max(l.y - p.y, .5)); p.y = .006; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); gl_Position.z -= .004 * gl_Position.w; }',
+    this.s = new THREE.Mesh(PG, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...this.U, L: { value: LIGHTS.pos[0] }, ly: SUNY },
+      vertexShader: 'varying vec2 u; uniform vec4 L; uniform float ly; void main(){ u = uv; vec3 p = (modelMatrix * vec4(position, 1.)).xyz, l = vec3(L.x, ly, L.z - .5); p = l + (p - l) * (l.y / max(l.y - p.y, .5)); p.y = .006; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); gl_Position.z -= .004 * gl_Position.w; }',
       fragmentShader: FR + 'uniform sampler2D map; uniform float al; varying vec2 u; void main(){ float up = 1. - u.y, s = 0.; for (int i = 0; i < 9; i++) s += texture2D(map, cell(u + (vec2(float(i % 3), float(i / 3)) - 1.) * (.005 + up * .03))).a; gl_FragColor = vec4(.03, .015, .05, s / 9. * .5 * al * (1. - up * .8)); }' }));
     this.b = new THREE.Mesh(new THREE.PlaneGeometry(.56, .22).rotateX(-Math.PI / 2), mat('void main(){ gl_FragColor = vec4(.03, .015, .05, .5 * smoothstep(1., .1, length(u * 2. - 1.))); }', {}, { transparent: true, depthWrite: false }));
     this.g.frustumCulled = this.s.frustumCulled = false; this.b.renderOrder = 1; this.s.renderOrder = 2; stage.scene.add(this.b, this.s, this.g); this.play('idle');
