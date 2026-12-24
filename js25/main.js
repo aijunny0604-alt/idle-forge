@@ -1,6 +1,7 @@
 /* 망치 하나로 — 2.5D. 손님 주문 → 달구기 ↔ 두드리기(쇠가 실제로 변형) → 담금질 → 건네기 → 하루 끝 기술 하나.
    본편 세이브는 건드리지 않는다. 이 판의 진행은 'hammer-25d'에만 저장. */
 import * as THREE from 'three';
+import { Rig, loadRig } from './rig.js';
 import { Stage, Actor, Particles, buildRoom, buildAnvil, tex, mat, at, LIGHTS, TIME, ADD, BW, BH, clamp, lerp, smooth } from './engine.js';
 import { Metal } from './metal.js';
 import { DAYS, SKILLS, WHO, WANT, BPN, PRAISE } from './story.js';
@@ -8,9 +9,9 @@ import * as G from '../js/game.js';
 import { GRADES } from '../js/data.js';
 import { SFX, unlockAudio, setScene } from '../js/audio.js';
 const $ = s => document.querySelector(s), R = (a = 1, b = 0) => b + Math.random() * (a - b), pick = a => a[Math.random() * a.length | 0], A2 = 'assets/2d/', json = u => fetch(u).then(r => r.json());
-const S = new Stage($('#c')), names = ['rine', ...Object.keys(WHO)], META = {}, TX = {};
+const S = new Stage($('#c')), names = Object.keys(WHO), META = {}, TX = {};
 await Promise.all(names.map(async n => { const m = META[n] = await json(`${A2}${n}/anims.json`), t = TX[n] = {}; await Promise.all(Object.keys(m).map(async k => { t[k] = await Promise.all([tex(`${A2}${n}/${k}.webp`), tex(`${A2}${n}/${k}_n.webp`)]); })); }));
-const [bgT, anT] = await Promise.all([tex(A2 + 'forge_bg.webp', true), tex(A2 + 'props/anvil.webp')]);
+const [bgT, anT, rigD] = await Promise.all([tex(A2 + 'forge_bg.webp', true), tex(A2 + 'props/anvil.webp'), loadRig(A2 + 'rine2/')]);
 
 /* ---------- 무대 ---------- */
 const FIRE = new THREE.Vector3(1.36, .52, -6.42), RIM = 1.0, AN = { x: .09, z: -5.32 }, HIT = { x: .013, y: .856 };
@@ -24,7 +25,7 @@ const flame = plane(.72, .72, FIRE.x, FIRE.y + .20, -6.40, mat(`uniform float k;
   vec3 c = mix(vec3(.75, .13, .02), vec3(1., .5, .10), smoothstep(.1, .6, f)); c = mix(c, vec3(1., .86, .45), smoothstep(.65, 1., f)); gl_FragColor = vec4(c * f * .55 * k, 1.); }`, { k: { value: 1 } }, ADD), 5);
 const shaftM = mat(`uniform vec3 c; void main(){ vec2 p = vec2(u.x, 1. - u.y); float x = p.x - p.y * .52; float b = smoothstep(.0, .06, x) * smoothstep(.40, .30, x); b *= .55 + .45 * smoothstep(.35, .7, ns(vec2(x * 22., 3.))); b *= .75 + .25 * fbm(vec2(x * 9. + t * .03, p.y * 2. - t * .02)); gl_FragColor = vec4(c * b * smoothstep(1., .25, p.y) * smoothstep(0., .1, p.y) * .16, 1.); }`, { c: { value: new THREE.Vector3(.42, .56, .82) } }, ADD); { const a = at(170, 130, 5.7), b = at(810, 890, 5.7); plane(b.x - a.x, a.y - b.y, (a.x + b.x) / 2, (a.y + b.y) / 2, -5.7, shaftM, 40); }
 const foreM = mat(`uniform float k; void main(){ vec2 p = vec2(u.x, 1. - u.y); float a = 0., e = .04; a = max(a, smoothstep(e, -e, abs(p.x - .06 - .01 * sin(p.y * 5.)) - .034)); a = max(a, smoothstep(e, -e, 1. - p.y - .05 - .05 * smoothstep(.75, 1., p.x) - .02 * ns(vec2(p.x * 8., 1.)))); a = max(a, smoothstep(.05, -.05, abs(p.x - .985) - .02 - .05 * smoothstep(.55, 1., p.y))); gl_FragColor = vec4(.035, .022, .035, a * .9 * k); }`, { k: { value: 1 } }, { transparent: true, depthWrite: false }); { const a = at(-170, -130, 2.1), b = at(BW + 170, BH + 130, 2.1); plane(b.x - a.x, a.y - b.y, 0, (a.y + b.y) / 2, -2.1, foreM, 400); }
-const rine = new Actor(S, META.rine, TX.rine), P = new Particles(S); rine.x = -.2; rine.z = -4.85;
+const rine = new Rig(S, rigD), P = new Particles(S); rine.x = -.2; rine.z = -4.85;
 
 // 위에서 내려다본 쇠(실제 3D를 그대로 비춤)
 const OV = S.over = { on: false, scene: new THREE.Scene(), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, .01, 10) }; OV.cam.position.y = 2; OV.cam.up.set(0, 0, -1); OV.cam.lookAt(0, 0, 0);
@@ -141,7 +142,7 @@ async function heatStep() {
 /* ---------- 두드리기 ---------- */
 const HOT = h => h >= .60 ? 1 : h >= .42 ? .66 : .22;
 async function hammerStep() {
-  S.shot([-.02, 1.76, -2.52], [-.20, .87, -5.25], 32); if (rine.x > .1) await walk(rine, .1, -4.7); await walk(rine, ST.anvil.x, ST.anvil.z); rine.flip = false; const m = job.m; job.at = 'anvil'; SFX.clank(.4); mode = 'anvil'; seg = m.p.indexOf(Math.min(...m.p)); let out = false, combo = 0, ch = 0; job.goal = null; $('#leave').classList.add('on'); leave = $('#leave').onclick = () => { out = true; if (avg() > .8) job.goal = 'tub'; else job.force = true; }; const lo = has('eye') ? .66 : .72, hi = .90; rine.play('swing', { loop: false, from: 0, to: 0 }); down = false; const hint = () => { say(combo >= 5 ? '신들린 망치' : '', avg() > .8 ? '모양이 잡혔다 · 더 다듬거나 담금질하기' : '마우스로 자리를 고르고, 누르고 있다가 눈금에서 놓기'); $('#leave').textContent = avg() > .8 ? '담금질하기' : '다시 달구기'; }; hint(); useMouse = false; let kd = false;
+  S.shot([-.02, 1.72, -2.40], [-.20, .985, -5.25], 35); if (rine.x > .1) await walk(rine, .1, -4.7); await walk(rine, ST.anvil.x, ST.anvil.z); rine.flip = false; const m = job.m; job.at = 'anvil'; SFX.clank(.4); mode = 'anvil'; seg = m.p.indexOf(Math.min(...m.p)); let out = false, combo = 0, ch = 0; job.goal = null; $('#leave').classList.add('on'); leave = $('#leave').onclick = () => { out = true; if (avg() > .8) job.goal = 'tub'; else job.force = true; }; const lo = has('eye') ? .66 : .72, hi = .90; rine.play('swing', { loop: false, speed: 0 }); down = false; const hint = () => { say(combo >= 5 ? '신들린 망치' : '', avg() > .8 ? '모양이 잡혔다 · 더 다듬거나 담금질하기' : '마우스로 자리를 고르고, 누르고 있다가 눈금에서 놓기'); $('#leave').textContent = avg() > .8 ? '담금질하기' : '다시 달구기'; }; hint(); useMouse = false; let kd = false;
   while (!out) {
     ch = 0; ring = { p: new THREE.Vector3(HIT.x - .03, 1.06, -5.2), r: 150, a0: 1.18, a1: 1.82, v: 0, lo, hi }; let go = false;
     await loop((dt, e) => {
@@ -159,7 +160,7 @@ async function hammerStep() {
 
 /* ---------- 담금질 ---------- */
 async function quenchStep() {
-  S.shot([-.92, 1.42, -2.75], [-1.0, 1.02, -5.4], 32); const m = job.m; if (rine.x > .1) await walk(rine, -.1, -4.75); const Q = META.rine.quench, tx = Q.tip.at(-1)[0] / Q.m; await walk(rine, -1.39 + tx, -5.40); rine.flip = true; rine.play('quench', { loop: false, from: 0, to: 2 }); job.at = 'tip'; mode = 'quench'; const lo = has('oil') ? .52 : .56, hi = has('oil') ? .74 : .69; say('담금질', '붉은빛이 알맞게 가라앉으면 누르기'); ring = { heat: 1, p: new THREE.Vector3(-1.39, 1.25, -5.4), v: job.heat, lo, hi }; let go = false, out = false; press = () => { go = true; }; leave = () => { out = true; };
+  S.shot([-.92, 1.42, -2.75], [-1.0, 1.02, -5.4], 32); const m = job.m; if (rine.x > .1) await walk(rine, -.1, -4.75); const tx = .69; await walk(rine, -1.39 + tx, -5.40); rine.flip = true; rine.play('quench', { loop: false, from: 0, to: 2 }); job.at = 'tip'; mode = 'quench'; const lo = has('oil') ? .52 : .56, hi = has('oil') ? .74 : .69; say('담금질', '붉은빛이 알맞게 가라앉으면 누르기'); ring = { heat: 1, p: new THREE.Vector3(-1.39, 1.25, -5.4), v: job.heat, lo, hi }; let go = false, out = false; press = () => { go = true; }; leave = () => { out = true; };
   await loop(dt => { job.heat = Math.max(0, job.heat - dt * .075); ring.v = job.heat; return go || out || job.heat < .3; }); press = leave = null; ring = null; if (!go) { job.at = 'carry'; view(); return; }
   const h = job.heat, qs = h >= lo && h <= hi ? 1 : clamp(1 - Math.min(Math.abs(h - lo), Math.abs(h - hi)) * 4.2, .2); SFX.whoosh(); await anim('quench', { from: 2, to: 6.4, speed: 1.3 }); SFX.hiss(); S.sh = 3; S.kick = .02; steam(-1.39, 1.0, -5.4, 34); for (let i = 0; i < 26; i++) P.add({ x: -1.39 + R(.13, -.13), y: 1, z: -5.38, vx: R(.6, -.6), vy: R(1.3, .4), vz: R(.3, 0), g: 3.6, s: R(.02, .009), st: .012, life: .8, nc: true, c: [.42, .52, .66], a: .6 });
   pop(qs === 1 ? '알맞다' : h > hi ? '너무 뜨거웠다' : '조금 식었다', qs === 1 ? 'p' : 'o', new THREE.Vector3(-1.3, 1.62, -5.4)); say(''); rine.play('quench', { loop: false, from: 6.4, speed: .9 }); let st = 0; await loop((dt, e) => { job.heat = Math.max(0, job.heat - dt * 1.1); st += dt; if (st > .07) { st = 0; steam(-1.39, 1, -5.4, 1, .8 * Math.max(.3, 1 - e / 2)); } return e > 1.7; }); qs === 1 ? SFX.good() : SFX.miss(); mode = 'busy';

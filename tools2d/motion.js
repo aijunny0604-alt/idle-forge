@@ -131,4 +131,10 @@ function standLayer(R, u) {
 }
 /* 손님 걷기: 고개를 들고 */
 function strollLayer(R, u) { R.rotBone('N_chest', Y, 0.05 * S(u * T)); R.rotBone('N_neck', X, -0.12); R.rotBone('N_head', X, -0.12 + 0.015 * S(u * T * 2)); }
-export const LAYERS = { stand: standLayer, stroll: strollLayer, carry: carryLayer, idle: idleLayer, swing: swingLayer, heat: heatLayer, quench: quenchLayer, cheer: cheerLayer, walk: walkLayer };
+/* 부위 나누기용 원화 밑그림: 팔은 몸에서 떼고 두 다리가 다 보이게, 성인 비율 */
+function rigLayer(R) {
+  R.rotBone('N_leftUpperLeg', Z, 0.07); R.rotBone('N_rightUpperLeg', Z, -0.07); const h = R.bone('N_head'); h && h.scale.setScalar(0.86);
+  aim(R, 'N_rightUpperArm', 'N_rightLowerArm', -0.72, -0.72, -0.1); aim(R, 'N_rightLowerArm', 'N_rightHand', -0.62, -0.76, 0.2);
+  aim(R, 'N_leftUpperArm', 'N_leftLowerArm', 0.72, -0.66, 0.35); aim(R, 'N_leftLowerArm', 'N_leftHand', 0.62, -0.5, 0.7);
+}
+export const LAYERS = { rigpose: rigLayer, stand: standLayer, stroll: strollLayer, carry: carryLayer, idle: idleLayer, swing: swingLayer, heat: heatLayer, quench: quenchLayer, cheer: cheerLayer, walk: walkLayer };
