@@ -376,6 +376,23 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const safe = fn => function (...a) { try { return fn.apply(this, a); } catch (e) { log('sfx err', e && e.message); } };
 export const SFX = {
   clank(q = 1) { play('clank', { vol: clamp(0.35 + 0.55 * q, 0.3, 1.1), rate: 0.96 + 0.06 * clamp(q, 0, 1.5) }); },
+  /** 달군 쇠 치는 소리: q 힘, kind ok|over|weak|cold, prog 얇아진 정도(높아짐), step 연속 완벽 */
+  strike({ q = 1, kind = 'ok', prog = 0, step = 0 } = {}) {
+    const p = clamp(prog, 0, 1.15), v = clamp(.35 + .6 * q, .3, 1), cold = kind === 'cold', weak = kind === 'weak', over = kind === 'over';
+    play('clank', { vol: v * (weak ? .85 : over ? .8 : .72), rate: (cold ? 1.16 : over ? .84 : .92) + p * .10, force: true });
+    if (!weak && !cold) play('hitheavy', { vol: v * (over ? .5 : .34), rate: over ? .62 : .72, force: true });
+    synth('strike', { force: true, vol: 1 }, (out, t) => {
+      nz(out, t, .022, { type: 'highpass', f0: cold ? 5200 : 3400, q: .6, v: v * .5, a: .001 });                                    // 닿는 순간
+      if (!weak) { tn(out, t, .17, { f0: over ? 132 : 158, f1: over ? 42 : 52, v: v * (cold ? .3 : .85), a: .002 }); nz(out, t, .09, { type: 'lowpass', f0: 420, f1: 120, q: .8, v: v * .5, a: .002 }); }   // 모루가 받는 무게
+      const sc = [0, 2, 4, 7, 9, 12, 14, 16], n = kind === 'ok' ? sc[Math.min(step, sc.length - 1)] : 0, f = (over ? 392 : cold ? 1040 : 587) * Math.pow(2, (n + p * 3) / 12), g = v * (kind === 'ok' ? .34 : over ? .15 : cold ? .18 : .10);   // 쇠 울림
+      tn(out, t, over ? .35 : .95, { f0: f, f1: f * .998, v: g, a: .002 }); tn(out, t, .55, { f0: f * 2.76, v: g * .42, a: .001 }); tn(out, t, .26, { f0: f * 5.40, v: g * .20, a: .001 });
+      if (kind === 'ok') { tn(out, t + .17, .30, { f0: f * 2, v: g * .34, a: .001 }); nz(out, t + .17, .014, { type: 'highpass', f0: 5200, v: v * .10, a: .001 }); }   // 되튄 망치가 모루를 톡
+      if (!cold) for (let i = 0; i < 5 + q * 5; i++) nz(out, t + R(.05, .55), R(.006, .02), { type: 'bandpass', f0: R(2600, 6800), q: 3, v: v * R(.03, .11), a: .001 });   // 불똥 튀는 소리
+      return 1.05;
+    });
+  },
+  /** 힘을 모을 때 눈금에 들어온 순간 */
+  ready() { synth('ready', { vol: .5 }, (out, t) => { tn(out, t, .10, { type: 'triangle', f0: 1174, v: .16, a: .003 }); return .12; }); },
   perfect() { play('perfect'); },
   good() { play('good'); },
   miss() { play('miss'); },
