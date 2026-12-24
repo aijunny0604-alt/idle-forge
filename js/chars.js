@@ -313,6 +313,7 @@ async function preload() {
   }
   // 손님 VRM은 타이틀 화면 동안 바로 백그라운드로 불러온다(진행 표시). 준비 전 손님은 world.js가 등장을 미룬다(나무인형 폴백 금지)
   const bgLoad = (async () => {
+    if (window.__heroOnly) lazyVRM.splice(0, lazyVRM.length, ...lazyVRM.filter(v => (window.__heroKeep || []).includes(v.name)));   // 전투 전용 장면(forest.html)은 린만 쓴다
     const total = lazyVRM.length; let done = 0;
     const bar = document.createElement('div');
     bar.style.cssText = 'position:fixed;left:10px;bottom:10px;z-index:9999;padding:4px 10px;border-radius:10px;background:rgba(40,28,20,.72);color:#ffe9c8;font:12px sans-serif;pointer-events:none';

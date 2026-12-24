@@ -1,0 +1,52 @@
+// 액션 화면 효과: 칼바람(여섯 가지 모양) · 불티와 먹물 · 땅 얼룩 · 달아오르는 칼 게이지
+import * as THREE from 'three';
+import { clamp } from './engine.js';
+const BL = { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor };
+
+/** 칼바람. flat 가로 · up 올려베기 · down 내려찍기 · stab 찌르기 · ring 회전 · wave 날아가는 칼바람 */
+export function makeArcs(scene, EL) {
+  const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), P = []; let n = 0;
+  const mat = () => new THREE.ShaderMaterial({ ...BL, uniforms: { t: { value: 1 }, th: { value: 0 }, sg: { value: 1 }, hot: { value: 0 }, sd: { value: 0 } }, vertexShader: 'varying vec2 u; void main(){ u = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `uniform float t, th, sg, hot, sd; varying vec2 u; float h(float x){ return fract(sin(x * 91.7 + sd) * 4375.5); } float n1(float x){ float i = floor(x), f = fract(x); return mix(h(i), h(i + 1.), f * f * (3. - 2. * f)); }
+      void main(){ float a, core = 0.; float r = length(u);
+        if (th < .5) { float q = atan(u.x * sg, u.y) / 2.2, hd = mix(-1., 1.1, smoothstep(0., .34, t)), k = clamp((q + 1.) * .5, 0., 1.), w = .40 * pow(sin(k * 3.1416), .8) * (1. - .45 * t) + .008, e = .95 - r; float body = step(0., e) * smoothstep(w, w * .12, e) * smoothstep(0., .02, e); float br = .35 + .65 * smoothstep(.25, .75, n1(r * 38.) * .6 + n1(r * 90. + q * 3.) * .4 + (1. - e / w) * .45); a = body * br * smoothstep(hd, hd - .08, q) * smoothstep(hd - 1.7 + t * 1.0, hd - .3, q) * step(abs(q), 1.); core = smoothstep(.10, .0, e) * smoothstep(hd - .9, hd, q); }
+        else if (th < 1.5) { float x = (u.y + 1.) * .5, hd = smoothstep(0., .28, t) * 1.08, w = pow(1. - x, .7) * .20 + .006; a = smoothstep(w, w * .12, abs(u.x)) * smoothstep(hd, hd - .06, x) * smoothstep(t * 1.25 - .45, t * 1.25, x) * (.45 + .55 * n1(u.x * 70. + 3.)); core = smoothstep(w * .35, 0., abs(u.x)); }
+        else if (th < 2.5) { float q = atan(u.x * sg, u.y) / 3.1416, hd = mix(-1., 1.35, smoothstep(0., .45, t)), w = .26 * (1. - .4 * t), e = .95 - r; a = step(0., e) * smoothstep(w, w * .1, e) * smoothstep(0., .02, e) * smoothstep(hd, hd - .06, q) * smoothstep(hd - 1.5, hd - .2, q) * (.4 + .6 * n1(r * 44.)); core = smoothstep(.07, 0., e); }
+        else { float q = atan(u.x, u.y) / 1.35, w = .42 * cos(clamp(q, -1., 1.) * 1.5708) + .005, e = .95 - r; a = step(abs(q), 1.) * step(0., e) * smoothstep(w, w * .1, e) * smoothstep(0., .03, e) * (.45 + .55 * n1(r * 30. + q * 2.)); core = smoothstep(.12, 0., e); }
+        a *= 1. - smoothstep(.42, 1., t); vec3 edge = mix(vec3(1., .74, .42), vec3(1., .30, .06), hot), mid = mix(vec3(1., .95, .86), vec3(1., .78, .40), hot); vec3 c = mix(edge, mid, clamp(core + a * .4, 0., 1.)); gl_FragColor = vec4(c * a, a * .85); }` });
+  for (let i = 0; i < 9; i++) { const q = new THREE.Mesh(g, mat()); q.visible = false; q.frustumCulled = false; q.renderOrder = 18; scene.add(q); P.push({ q, t: 1, d: .3, v: 0, dir: 0 }); }
+  return {
+    fire(kind, X, dir, k = 1, hot = false) {
+      const o = P[n++ % P.length], q = o.q, U = q.material.uniforms, s = Math.sin(dir) < 0 ? -1 : 1, fx = Math.sin(dir), fz = Math.cos(dir), y = X.y || 0; q.visible = true; o.t = 0; o.d = .26; o.v = 0; o.dir = dir; U.hot.value = hot ? 1 : 0; U.sd.value = Math.random() * 9; U.sg.value = 1; U.t.value = 0; U.th.value = 0;
+      if (kind === 'flat') { q.position.set(X.x + fx * .15, .80 + y, X.z + fz * .15); q.rotation.set(0, dir + Math.PI, -.24 * s, 'YXZ'); q.scale.set(5.0 * k, 1, 5.0 * k); }
+      else if (kind === 'up' || kind === 'down' || kind === 'cut') { const up = kind === 'up', z = up ? 3.5 : kind === 'cut' ? 3.4 : 4.3, d = Math.abs(fx) < .35 ? .6 : 1; q.position.set(X.x + s * .25 * d + fx * .12, 1.02 + y * .5, X.z + .35 + fz * .25); q.rotation.set(Math.PI / 2 - EL, -s * (up ? 1.25 : 1.05), 0, 'XYZ'); q.scale.set(z * k, 1, z * k * (kind === 'cut' ? .86 : 1)); U.sg.value = up ? -s : s; o.d = kind === 'down' ? .34 : .25; }
+      else if (kind === 'stab') { U.th.value = 1; q.position.set(X.x + fx * 1.75, .92, X.z + fz * 1.75); q.rotation.set(0, dir + Math.PI, 0, 'YXZ'); q.scale.set(1.7 * k, 1, 4.4 * k); o.d = .22; }
+      else if (kind === 'ring') { U.th.value = 2; q.position.set(X.x, .82, X.z); q.rotation.set(0, dir + Math.PI * .4, .06, 'YXZ'); q.scale.set(4.9 * k, 1, 4.9 * k); o.d = .36; }
+      else { U.th.value = 3; q.position.set(X.x + fx * .8, .75, X.z + fz * .8); q.rotation.set(0, dir + Math.PI, 0, 'YXZ'); q.scale.set(2.7 * k, 1, 2.7 * k); o.d = .40; o.v = 16; }
+    },
+    tick(dt) { for (const o of P) { if (!o.q.visible) continue; o.t = Math.min(1, o.t + dt / o.d); o.q.material.uniforms.t.value = o.t; if (o.v) { o.q.position.x += Math.sin(o.dir) * o.v * dt; o.q.position.z += Math.cos(o.dir) * o.v * dt; } if (o.t >= 1) o.q.visible = false; } }
+  };
+}
+
+/** 튀는 조각: 불티(밝은 주황 줄기)와 먹물(검붉은 방울). 날아가는 쪽으로 길게 늘어난다 */
+export function makeBits(scene, N = 260) {
+  const g = new THREE.InstancedBufferGeometry(), b = new THREE.PlaneGeometry(1, 1); g.index = b.index; g.setAttribute('position', b.attributes.position); g.setAttribute('uv', b.attributes.uv); const A = new Float32Array(N * 3), V = new Float32Array(N * 3), C = new Float32Array(N * 4), at = (n, a, k) => { const q = new THREE.InstancedBufferAttribute(a, k); q.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, q); return q; }, qa = at('ip', A, 3), qv = at('iv', V, 3), qc = at('ic', C, 4); g.instanceCount = N;
+  const m = new THREE.ShaderMaterial({ ...BL, vertexShader: 'attribute vec3 ip, iv; attribute vec4 ic; varying vec2 u; varying vec4 c; void main(){ u = uv * 2. - 1.; c = ic; vec4 p = viewMatrix * vec4(ip, 1.); vec2 d = (viewMatrix * vec4(iv, 0.)).xy; float l = length(d); d = l > .01 ? d / l : vec2(1., 0.); float w = ic.y, L = w + min(l * (ic.z < .5 ? .055 : .022), .75) ; p.xy += d * position.x * L + vec2(-d.y, d.x) * position.y * w; gl_Position = projectionMatrix * p; }',
+    fragmentShader: 'varying vec2 u; varying vec4 c; void main(){ if (c.x <= 0.) discard; float r = length(u), a = smoothstep(1., c.z < .5 ? .1 : .72, r) * smoothstep(0., .25, c.x); vec3 k = c.z < .5 ? mix(vec3(1., .36, .08), vec3(1., .88, .62), smoothstep(.3, 1., c.x) * smoothstep(.8, .1, r)) : mix(vec3(.16, .012, .022), vec3(.42, .03, .035), c.w * smoothstep(.9, .2, r)); gl_FragColor = vec4(k * a, a); }' });
+  const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.renderOrder = 19; scene.add(q); const L = Array.from({ length: N }, () => ({ l: 0 })); let n = 0;
+  const go = (x, y, z, vx, vy, vz, s, ty, d) => { const o = L[n++ % N]; Object.assign(o, { x, y, z, vx, vy, vz, s, ty, l: 1, d, w: Math.random() }); }, r = v => (Math.random() - .5) * v;
+  const fan = (p, dir, k, y, cnt, ty) => { for (let i = 0; i < cnt; i++) { const a = dir + r(ty ? 1.3 : 1.9), v = (ty ? 3 : 5) + Math.random() * (ty ? 5 : 8) * k; go(p.x + r(.3), y + r(.35), p.z + .15 + r(.2), Math.sin(a) * v, 1.2 + Math.random() * (ty ? 3.6 : 4.4), Math.cos(a) * v, ty ? .05 + Math.random() * .10 * k : .035 + Math.random() * .035, ty, ty ? .55 + Math.random() * .3 : .22 + Math.random() * .28); } };
+  return { ink: (p, d, k, y) => fan(p, d, k, y, Math.round(8 * k), 1), spark: (p, d, k, y) => fan(p, d, k, y, Math.round(11 * k), 0), ember: (x, y, z) => go(x, y, z + .1, r(.8), .6 + Math.random(), r(.4), .04, 0, .5),
+    tick(dt) { for (let i = 0; i < N; i++) { const o = L[i]; if (o.l > 0) { o.l -= dt / o.d; o.vy -= (o.ty ? 13 : 9) * dt; const f = Math.exp(-dt * (o.ty ? 2 : 3.4)); o.vx *= f; o.vz *= f; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; if (o.y < .04) { o.y = .04; if (o.ty) { o.vx = o.vz = o.vy = 0; } else o.vy *= -.4; } A[i * 3] = o.x; A[i * 3 + 1] = o.y; A[i * 3 + 2] = o.z; V[i * 3] = o.vx; V[i * 3 + 1] = o.vy; V[i * 3 + 2] = o.vz; C[i * 4 + 1] = o.s; C[i * 4 + 2] = o.ty; C[i * 4 + 3] = o.w; } C[i * 4] = Math.max(0, o.l); } qa.needsUpdate = qv.needsUpdate = qc.needsUpdate = true; } };
+}
+
+/** 땅에 튄 먹물 얼룩 (몇 초 뒤 스민다) */
+export function makeStains(scene) {
+  const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), P = []; let n = 0; for (let i = 0; i < 22; i++) { const q = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { a: { value: 0 }, sd: { value: 0 } }, vertexShader: 'varying vec2 u; void main(){ u = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform float a, sd; varying vec2 u; float h(float x){ return fract(sin(x * 57.3 + sd * 7.1) * 4375.5); } void main(){ float q = atan(u.y, u.x), r = length(u), e = .42 + .16 * sin(q * 3. + sd) + .12 * sin(q * 7. + sd * 2.) + .10 * sin(q * 13. + sd * 5.), k = smoothstep(e, e - .10, r); for (int i = 0; i < 5; i++) { float f = float(i), b = h(f) * 6.28, d = .55 + .35 * h(f + 9.); k = max(k, smoothstep(.07 + .05 * h(f + 3.), .03, length(u - vec2(cos(b), sin(b)) * d))); } gl_FragColor = vec4(.12, .012, .02, k * a * .62); }' })); q.visible = false; q.renderOrder = 1; scene.add(q); P.push({ q, t: 0 }); }
+  return { add(x, z, s) { const o = P[n++ % P.length]; o.t = 7; o.q.visible = true; o.q.position.set(x, .03 + (n % 5) * .002, z); o.q.scale.set(s * 1.5, 1, s * 1.2); o.q.rotation.y = Math.random() * 6; o.q.material.uniforms.sd.value = Math.random() * 20; }, tick(dt) { for (const o of P) { if (!o.q.visible) continue; o.t -= dt; o.q.material.uniforms.a.value = clamp(o.t / 3); if (o.t <= 0) o.q.visible = false; } } };
+}
+
+/** 달굼 게이지: 눕혀 놓은 칼 한 자루가 자루 쪽부터 달아오른다 */
+export function heatGauge(view) {
+  const root = view.closest('#dg') || view.parentElement, el = document.createElement('div'); el.className = 'mxHeat'; el.innerHTML = '<i class="a"></i><i class="b"></i>'; root.appendChild(el); const b = el.querySelector('.b'); let v = 0, was = -1, on = null; return (x, hot, dt) => { v += (x - v) * Math.min(1, dt * 10); const k = Math.round(v * 2) / 2; if (k !== was) { was = k; b.style.clipPath = `inset(${(100 - k * .80 - (k > .5 ? 14 : 0)).toFixed(1)}% -20% 0 -20%)`; el.style.opacity = k > .5 ? 1 : 0; } if (hot !== on) { on = hot; el.classList.toggle('hot', hot); } };
+}

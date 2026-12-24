@@ -99,3 +99,7 @@ All CC BY 4.0. Refitted to each VRoid body, reskinned, recoloured and smoothed (
 - `appr_girl.vrm`: 같은 레이아웃의 원피스 텍스처를 캔버스 작업 앞치마 + 녹회색 치마로 다시 칠함.
 - `appr_boy.vrm`, `appr_boy2.vrm` (2026-12-18): 튜닉(npcwear_tabard) 텍스처 앞판에 가죽 작업 앞치마(가슴받이·목끈·점선 스티치·주머니·허리끈+황동 버클)를 그림. 메시 삼각형의 3D 위치로 앞판 UV를 찾아 칠해서 몸에 붙어 함께 움직인다.
 - 전부 이 프로젝트에서 Python/numpy로 직접 칠한 것(외부 에셋·AI 생성 이미지 없음). 원본 베이스는 위의 VRoid CC0 샘플 그대로라 라이선스 CC0 유지.
+
+## 달빛 숲의 린 `rine_blade` (2026-12-25)
+- 몸·코트·얼굴: VRoid 공식 샘플 AvatarSample_D (Darkness), 머리: AvatarSample_F — 둘 다 CC0. 비율·얼굴·머리 다발을 고치고 코트·부츠·장갑·옷깃을 직접 다시 칠했다 (C:/ai/vrm/customize.py, rk_extra.py).
+- 장검과 어깨 갑옷: 이 프로젝트에서 코드로 만든 모델 (js3d/gear.js). 외부 에셋 없음.

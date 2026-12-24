@@ -160,6 +160,11 @@
   "appr_boy2": {
    "vrm": true,
    "pool": 1
+  },
+  "rine_blade": {
+   "vrm": true,
+   "pool": 1,
+   "height": 1.72
   }
  }
 }

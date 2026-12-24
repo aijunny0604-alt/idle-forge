@@ -1,0 +1,22 @@
+import * as THREE from 'three';
+import { buildWorld, U, MOON } from './world.js';
+import { makePost } from './post.js';
+import { loadHero, measure, load, CHAR_RIM, CH } from './hero.js';
+import { Wolf, prepWolf } from './wolf.js';
+import { makeFx } from './fx.js';
+import { makeUI } from './ui.js';
+import { makeGame } from './game.js';
+import { S } from './snd.js';
+const Qs = new URLSearchParams(location.search), cv = document.getElementById('c'), ren = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' }); ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFSoftShadowMap; ren.toneMapping = THREE.NoToneMapping; ren.info.autoReset = false;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(38, 1, .1, 220), post = makePost(ren, scene, cam), W = buildWorld(scene);
+const fit = () => { ren.setPixelRatio(1); ren.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); post.size(innerWidth, innerHeight); }; fit(); addEventListener('resize', fit);
+const H = await loadHero(scene), WP = prepWolf(await load('assets/beasts/wolf.glb')); let AP = WP, AO = { scale: 3.3, tint: '#8d97b4', sat: .5, rk: 1.5, eye: '#ff9a3a', eyeS: 1.5, dzs: 7 };
+if (window.__alpha !== 0) try { AP = prepWolf(await load('assets/beasts/alpha.glb'), { tail: {} }); AO = { scale: 3.2, tint: '#d3d9e8', sat: .9, rk: 1.3, eye: '#ff8a2a', eyeS: 1.4, dzs: 7, tail0: [-.18, -.42, -.42, -.2] }; } catch (e) { console.warn('alpha'); }
+const fx = makeFx(scene), ui = makeUI(document.getElementById('ui'), cam, () => location.reload()), game = makeGame({ scene, cam, post, W, H, fx, ui, protos: { wolf: WP, alpha: AP, alphaO: AO } }), m = game.m;
+addEventListener('pointermove', e => { m.x = e.clientX / innerWidth * 2 - 1; m.y = 1 - e.clientY / innerHeight * 2; const l = !!(e.buttons & 1), r = !!(e.buttons & 2); if (l && !m.l) m.lp = .22; if (r && !m.r) m.rp = .2; m.l = l; m.r = r; });
+addEventListener('pointerdown', e => { S.start(); if (e.button === 0) { m.l = true; m.lp = .22; } if (e.button === 2) { m.r = true; m.rp = .2; } }); addEventListener('pointerup', e => { m.l = !!(e.buttons & 1); m.r = !!(e.buttons & 2); }); addEventListener('contextmenu', e => e.preventDefault()); addEventListener('blur', () => { m.l = m.r = false; });
+const F = window.F = { THREE, scene, cam, post, W, H, U, CH, fx, game, ui, S, ren, CHAR_RIM, run: true, sim: 1, measure: c => measure(H, c), rdt: 0, slowest: 0 };
+let last = performance.now(); const loop = now => { requestAnimationFrame(loop); const rdt = Math.max(0, Math.min(.04, (now - last) / 1000)); last = now; if (!F.run) return; frame(rdt); };
+const frame = F.frame = rdt => { ren.info.reset(); const t0 = performance.now(), dt = game.step(rdt); W.tick(dt, H.root.position); U.hero.value.copy(H.root.position); CHAR_RIM.pos.value.copy(H.root.position).addScaledVector(MOON, 4).setY(3); CHAR_RIM.col.value.setRGB(1.1, 1.7, 2.1).lerp(new THREE.Color(2.4, 1.6, 1.0), U.dawn.value); post.render(); F.ms = performance.now() - t0; F.calls = ren.info.render.calls; F.tris = ren.info.render.triangles; };
+game.step(.016); ren.compile(scene, cam); if (Qs.has('at')) { ui.fade(0); game.begin(Qs.get('at')); } else ui.start(() => { S.start(); game.begin(); });
+requestAnimationFrame(loop); window.ready = true;

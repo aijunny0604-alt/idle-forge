@@ -623,13 +623,14 @@ export async function runDungeon(h, opt = {}) {
   hud.view.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
   const kick = (dir, a) => { if (QUALITY.reduceMotion) return; camKickV.addScaledVector(dir, a * 9); };   // 타격 방향 카메라 임펄스(스프링 복귀)
   const shake = a => { shakeA = Math.max(shakeA, QUALITY.reduceMotion ? Math.min(a, 0.03) : a); };
-  const stop = s => { hitStop = Math.max(hitStop, s); };
+  const stop = s => { hitStop = Math.max(hitStop, s * (window.__dgAct?.stopK ?? 1)); };
   const heavyW = ['great', 'axe', 'hammer'].includes(L.wk);
   const hitLog = [];   // 검증용: [{t, ev:'start'|'hit', step, clip, hitAt}]
 
   /** 적에게 피해 — 숫자·번쩍임·밀침·흡혈·경직을 한곳에서 */
   function hurtEnemy(e, base, o = {}) {
     if (e.dead || e.state === 'dormant' || e.inv) return 0;
+    if (window.__dgAct) base *= window.__dgAct.mul(e, o);
     const crit = o.forceCrit || (!o.noCrit && Math.random() < L.crit + (o.critBonus || 0));
     let dmg = base * rnd(0.9, 1.1) * (crit ? L.critDmg : 1) * (1 + L.undead) * (1 + (e.st.vuln > 0 ? 0.2 : 0)) * (P.buffs.cry > 0 ? 1 + L.guard.buff : 1);
     dmg = Math.max(1, Math.round(dmg));
@@ -650,7 +651,7 @@ export async function runDungeon(h, opt = {}) {
     if (crit && !o.quiet) fx.light?.(e.pos.clone().setY(1.2), '#fff2c0', 5, 0.08, 4);   // 치명타 섬광
     if (o.launch && !e.boss && !e.breakable && e.hp > 0) { e.air = { t: 0, v: o.launch }; e.st.stun = Math.max(e.st.stun, 0.5 + o.launch * 0.12); e.play('Hit_B', { fade: 0.04, speed: 1 }); e.hitAnim = 0.6; }   // 띄우기
     if (e.boss && e.hp > 0 && !o.quiet) {   // 보스 강인도: 마무리·강타가 쌓이면 경직
-      e.poise = (e.poise ?? 100) - (o.finisher ? 26 : crit ? 12 : 6) - big * 40;
+      e.poise = (e.poise ?? 100) - ((o.finisher ? 26 : crit ? 12 : 6) + big * 40) * (window.__dgAct?.poiseK ?? 1);
       if (e.poise <= 0) { e.poise = 100; e.st.stun = Math.max(e.st.stun, 1.6); e.tele?.cancel(); e.tele = null; if (e.state === 'windup') e.state = 'chase'; e.play('Hit_A', { fade: 0.04, speed: 0.8 }); e.hitAnim = 1.2;
         hud.num(e.pos.clone().setY(3.2), '경직!', 'crit', 1.6); fx.groundSlam(e.pos, 2.2, '#fff0c0'); shake(0.35); stop(0.12); hitLog.push({ t: performance.now(), ev: 'bossStagger' }); }
     }
@@ -672,7 +673,8 @@ export async function runDungeon(h, opt = {}) {
     // 피격 경직(맞는 동작 클립) — 공격 준비 중인 적·보스는 번쩍임만 (예고가 끊기지 않게)
     if (e.st.stun <= 0 && !e.boss && !e.breakable && e.state !== 'windup' && !o.quiet && e.hp > 0) { e.play(Math.random() < 0.5 ? 'Hit_A' : 'Hit_B', { fade: 0.05, speed: 1.3 }); e.hitAnim = 0.32; }
     if (e.state === 'dormant') wake(e);
-    if (e.hp <= 0) killEnemy(e, o);
+    window.__dgAct?.hit(e, dmg, crit, o);
+    if (e.hp <= 0) { killEnemy(e, o); window.__dgAct?.killed(e, o); }
     return dmg;
   }
   function heal(n, show = true) {
@@ -794,7 +796,7 @@ export async function runDungeon(h, opt = {}) {
   }
   function resolveAct(dt) {
     const a = P.act; if (!a) return;
-    a.t += dt;
+    a.t += dt; if (a.kind === 'combo') window.__dgAct?.act(a, dt);
     const ab = a.ab;
     // 무게 이동: 루트 모션 클립(점프 내려찍기 등)은 클립의 앞 이동 곡선 그대로(발 고정), 아니면 맞기 직전 앞으로 밀고 들어감(이즈 인·아웃, 마무리는 크게)
     if (a.kind === 'basic') {
@@ -872,6 +874,7 @@ export async function runDungeon(h, opt = {}) {
   function basicRange() { const s = L.basic.shape; return (s.t === 'line' ? s.len : s.r) * 0.8; }
   function thinkPlayer() {
     if (P.dead || result) return;
+    if (window.__dgAct) return window.__dgAct.player(DT);
     const holding = mouse.down && !mouse.shift;
     // 땅을 누른 채: 커서 쪽으로 계속 이동 (디아블로식)
     if (holding && !mouse.onEnemy && !P.target && (!P.act || P.act.hitsDone >= 1)) {
@@ -1009,7 +1012,7 @@ export async function runDungeon(h, opt = {}) {
     if (P.act) hitLog.push({ t: performance.now(), ev: 'dodgeCancel', from: P.act.clip, at: +P.act.t.toFixed(3) });
     if (P.act?.charge) P.act.charge.stop();
     P.act = null; P.target = null; P.path = []; P.atkQueued = false; P.recall = 0;
-    P.dodgeT = 0.3; P.dodgeDir = dir; P.face = dir; P.iframe = 0.4; cds.dodge.left = cds.dodge.max;
+    window.__dgAct?.dodge(dir); P.dodgeT = 0.3; P.dodgeDir = dir; P.face = dir; P.iframe = 0.4; cds.dodge.left = cds.dodge.max;
     const nat = anim.dur(MV.dodge); anim.play(MV.dodge, { speed: clamp(nat / 0.34, 0.8, 2.5), fade: 0.05, fadeOut: 0.12 }); SFX.whoosh();
     fx.spawnFx('dustPuff', P.pos.clone().setY(0.1), 4, { exact: true, color: '#9a8a7a', size: 1.6 });
     if (L.has('storm')) { const at = P.pos.clone(); setTimeout(() => { if (result) return; fx.chain([at.clone().setY(8), at], '#c48bff'); rebuildHash(); for (const e of inShape({ t: 'circle', r: 2.2 }, at, 0)) hurtEnemy(e, L.atk * 1.5, { elem: 'shock', color: '#c48bff', quiet: true, stun: 0.4 }); }, 150); }
@@ -1052,7 +1055,7 @@ export async function runDungeon(h, opt = {}) {
   /* ---------- 플레이어 피격 · 사망 ---------- */
   function hurtPlayer(raw, from, o = {}) {
     if (P.dead || result) return;
-    if (P.iframe > 0) { hud.num(P.pos.clone().setY(1.8), '회피', 'miss', 0.9); return; }
+    if (P.iframe > 0) { if (window.__dgAct?.dodged(from)) return; hud.num(P.pos.clone().setY(1.8), '회피', 'miss', 0.9); return; }
     let dmg = raw * 60 / (60 + L.def) * rnd(0.88, 1.12);
     if (Math.random() < L.blockC) { dmg *= 0.3; hud.num(P.pos.clone().setY(2), '막기', 'miss', 0.9); }
     if (P.buffs.block > 0) {
@@ -1062,7 +1065,7 @@ export async function runDungeon(h, opt = {}) {
     if (P.buffs.iron > 0) dmg *= 1 - L.guard.red;
     dmg = Math.max(1, Math.round(dmg));
     if (P.ward > 0) { const a = Math.min(P.ward, dmg); P.ward -= a; dmg -= a; if (!dmg) return; }
-    P.hp -= dmg; P.hitT = 0.25;
+    P.hp -= dmg; P.hitT = 0.25; window.__dgAct?.hurt(dmg, from);
     if (L.reflect && from?.hp != null && !from.dead) {   // 세트: 받은 피해 반사
       const r = Math.max(1, Math.round(dmg * L.reflect)); hurtEnemy(from, r, { noCrit: true, quiet: true, color: '#cfe4ff' });
       fx.chain([P.pos.clone().setY(1.1), from.pos.clone().setY(1)], '#cfe4ff'); setLog.push({ f: 'reflect', dmg: r });
@@ -1163,6 +1166,7 @@ export async function runDungeon(h, opt = {}) {
   }
   function thinkEnemy(e, dt) {
     if (e.dead || e.breakable) return;
+    if (e.reserve) return;   // 숲 속에서 차례를 기다리는 무리
     const d = e.def, st = e.st;
     if (e.state === 'dormant') {
       const pr = level.roomAt(P.pos.x, P.pos.z);
@@ -1189,6 +1193,7 @@ export async function runDungeon(h, opt = {}) {
     if (st.bleed) { st.bleed.t -= dt; e._bl = (e._bl || 0) + dt; if (e._bl >= 0.6) { e._bl = 0; hurtEnemy(e, st.bleed.dps * 0.6, { elem: 'bleed', quiet: true, noCrit: true }); } if (st.bleed && st.bleed.t <= 0) st.bleed = null; }
     if (e.dead) return;
     st.vuln = Math.max(0, st.vuln - dt); st.slow = Math.max(0, st.slow - dt);
+    if (window.__dgAct?.enemy(e, dt)) return;
     if (st.freeze > 0) { st.freeze -= dt; e.frozen = true; e.tele?.cancel(); e.tele = null; if (e.state === 'windup') e.state = 'chase'; return; }
     e.frozen = false;
     if (st.stun > 0) { st.stun -= dt; e.tele?.cancel(); e.tele = null; if (e.state === 'windup') e.state = 'chase'; return; }
@@ -1288,8 +1293,8 @@ export async function runDungeon(h, opt = {}) {
     for (const e of enemies) {
       if (e.state === 'dormant' || e.gone) continue;
       if (e.breakable) { const dx = P.pos.x - e.pos.x, dz = P.pos.z - e.pos.z, d = Math.hypot(dx, dz), m = e.r + P.r; if (!e.dead && d < m && d > 1e-4 && P.dodgeT <= 0) { const k = (m - d) / d; P.pos.x += dx * k; P.pos.z += dz * k; } continue; }
-      if (e.vel.lengthSq() > 0.001) { const to = e.pos.clone().addScaledVector(e.vel, dt); if (level.walkable(to.x, to.z, e.r * 0.6)) e.pos.copy(to); else e.vel.set(0, 0, 0); e.vel.multiplyScalar(Math.exp(-8 * dt)); }
-      if (e.dead) continue;
+      if (e.vel.lengthSq() > 0.001) { const to = e.pos.clone().addScaledVector(e.vel, dt); if (level.walkable(to.x, to.z, e.r * 0.6)) e.pos.copy(to); else e.vel.set(0, 0, 0); e.vel.multiplyScalar(Math.exp(-(e.drag ?? 8) * dt)); }
+      if (e.dead || e.hy > 0.2) continue;
       for (const o of query(e.pos.x, e.pos.z, 2)) {
         if (o === e || o.dead) continue;
         if (o.breakable) { const dx = e.pos.x - o.pos.x, dz = e.pos.z - o.pos.z, d = Math.hypot(dx, dz), m = e.r + o.r; if (d < m && d > 1e-4) { e.pos.x += dx * (m - d) / d; e.pos.z += dz * (m - d) / d; } continue; }
@@ -1299,7 +1304,7 @@ export async function runDungeon(h, opt = {}) {
       const dx = P.pos.x - e.pos.x, dz = P.pos.z - e.pos.z, d = Math.hypot(dx, dz), m = e.r + P.r;
       if (d < m && d > 1e-4 && P.dodgeT <= 0) { const k = (m - d) / d; const to = P.pos.clone().add(v3(dx * k * 0.5, 0, dz * k * 0.5)); if (level.walkable(to.x, to.z, P.r * 0.8)) P.pos.copy(to); }
     }
-    resolveAct(dt);
+    resolveAct(dt); window.__dgAct?.step(dt);
     if (!P.act) P.comboIdle += dt;
     updateFields(dt);
     for (const k in P.buffs) {
@@ -1507,7 +1512,8 @@ export async function runDungeon(h, opt = {}) {
   hud.feed(`⚔️ <b>${L.w ? L.w.name : '낡은 망치'}</b> — 초당 피해 ${G.fmt(Math.round(L.dps))}`);
   raf = requestAnimationFrame(frame);
   window.__dg = { composer, renderer, fx, setLog, person, moveTo, P, L, enemies, loots, level, nav, cds, castSkill, dodge, hurtEnemy, recall, portals, hitLog, rigKind, comboClips, CLIPM, runStride, mouse, refreshEquip, finish: r => finish(r), stats, camera, scene, project,
-    kill: () => enemies.forEach(e => !e.dead && killEnemy(e)), tp: (x, z) => { P.pos.set(x, 0, z); P.path = []; P.vel.set(0, 0, 0); }, openGate, aggro, spawn: spawnEnemy, D };
+    kill: () => enemies.forEach(e => !e.dead && killEnemy(e)), tp: (x, z) => { P.pos.set(x, 0, z); P.path = []; P.vel.set(0, 0, 0); }, openGate, aggro, spawn: spawnEnemy, D,
+    A: { hurtPlayer, killEnemy, inShape, rebuildHash, canAct, shake, stop, kick, slow: v => { slowmo = Math.max(slowmo, v); }, bossPhase2, moveEnemy, hud, anim } };
 
   async function askLeave() {
     if (result) return;
