@@ -36,3 +36,7 @@ CC0 플립북 11장(OpenGameArt Cethiel·Calinou·Luke.RUSTLTD·System G6, GitHu
 
 ## 불 계열 실루엣 분리·서리/독 정리 (2026-12-17) — 새 외부 에셋 없음
 운석 구덩이·바위 파편·바닥 균열(`crackGeo`)·불꽃 망치(궁극기)·독 웅덩이/거품/해골 연기 뭉치·옅은 서리 팔레트(`frostLite`)는 전부 `js/dungeon/vfx.js`·`vfx_toon.js` 코드로 그린 프로젝트 자체 제작. 기존 REEBOO 노이즈(MIT)·Kenney(CC0) 텍스처만 재사용.
+
+## forest/ (달빛 숲 전투)
+
+- `fx_noise.png`, `fx_ground.png`, `fx_flake.png`: 직접 만든 파이썬 스크립트(numpy·PIL)로 생성. 외부 원본 없음

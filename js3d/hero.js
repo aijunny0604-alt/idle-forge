@@ -29,7 +29,10 @@ export async function loadHero(scene) {
   for (const c of [...sw.mesh.children]) if (c !== sw.tip) sw.mesh.remove(c); sw.mesh.add(makeSword(1.04)); sw.tip.position.y = 1.0;   // 직접 깎은 장검
   const pd = wearPauldron(person.root, 'L'); if (pd) { const u0 = R.update.bind(R); R.update = dt => { u0(dt); pd.tick(); }; }
   const act = { kind: 'basic', step: 0, hitAt: .1, t: 0, on: false }; const cm = createCombatMotion(person, { getAct: () => act.on ? act : null, comboLen: () => 5 });
-  return { person, R, sw, act, cm, root: person.root };
+  // 내려다보는 시점: 정수리에 달빛이 몰려 붉은 머리가 타고 검은 옷은 땅에 묻힌다 → 머리는 낮추고 옷은 올린다
+  const VM = []; person.root.traverse(o => { for (const m of [].concat(o.material || [])) if (m.isMToonMaterial && !m.isOutline && m.color && !VM.some(v => v.m === m)) { const n = m.name || '', a = /_HAIR/.test(n) ? .40 : /Tops|Bottoms|Shoes|_CLOTH/.test(n) ? 1.5 : 1; if (a !== 1) VM.push({ m, a, c: m.color.clone(), s: m.shadeColorFactor?.clone(), e: a < 1 && m.emissive?.clone() }); } }); let vq = -1;
+  const view = q => { if (Math.abs(q - vq) < .004) return; vq = q; for (const v of VM) { const k = 1 + (v.a - 1) * q; v.m.color.copy(v.c).multiplyScalar(k); if (v.s) v.m.shadeColorFactor.copy(v.s).multiplyScalar(k * (v.e ? 1 - .35 * q : 1)); if (v.e) { v.m.emissive.copy(v.e).multiplyScalar(1 - .8 * q); v.m.color.g += .012 * q; v.m.color.b += .020 * q; } } };
+  return { person, R, sw, act, cm, root: person.root, view };
 }
 /** 검끝 속도로 클립마다 베는 순간을 잰다 (개발용) */
 export function measure(H, clips) {
